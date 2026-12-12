@@ -26,7 +26,7 @@
 
 The new identity takes inspiration from the idea of *intent* in cultivation fiction: a quiet determination that shapes one's path. The open-book emblem represents the stories themselves; the celestial seal gives the project its subtle xianxia-inspired character.
 
-The goal is straightforward: make a comfortable, capable home for novel readers, with a clean library, a dependable reading experience and a flexible provider ecosystem.
+The goal is straightforward: make a comfortable, capable home for novel readers, with a clean library, a dependable reading experience and a flexible provider ecosystem. See [BRAND.md](BRAND.md) for the visual identity, colour palette, typography and interface principles.
 
 > **Project status:** Novel Intent is an evolving fork. Features, provider compatibility and interface work can change between builds. Check the latest release notes and issue tracker for the state of a particular feature.
 
