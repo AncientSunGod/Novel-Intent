@@ -1,45 +1,37 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="380" height="330" viewBox="0 0 380 330" role="img" aria-labelledby="title desc">
-  <title id="title">Novel Intent emblem</title>
-  <desc id="desc">An open book crossed by an ornate diagonal sword, surrounded by a halo ring, rays, drifting petals and stars on a deep indigo rounded square.</desc>
-  <rect x="60" y="30" width="260" height="260" rx="58" fill="#17173A"/>
-  <rect x="72" y="42" width="236" height="236" rx="47" fill="none" stroke="#E8B64C" stroke-width="0.75" opacity="0.6"/>
-  <g stroke="#E8B64C" stroke-width="1" opacity="0.4" stroke-linecap="round">
-    <line x1="190" y1="56" x2="190" y2="68"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(30 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(60 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(90 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(120 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(150 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(180 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(210 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(240 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(270 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(300 190 150)"/>
-    <line x1="190" y1="56" x2="190" y2="68" transform="rotate(330 190 150)"/>
-  </g>
-  <circle cx="190" cy="150" r="76" fill="none" stroke="#E8B64C" stroke-width="0.75" opacity="0.45"/>
-  <circle cx="190" cy="150" r="66" fill="none" stroke="#E8B64C" stroke-width="1" stroke-dasharray="2 6" opacity="0.5"/>
-  <path d="M78 204 C92 164 130 174 142 132 C150 104 132 88 152 66" fill="none" stroke="#E8B64C" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
-  <path d="M302 196 C288 164 262 180 248 154 C240 138 252 122 240 104" fill="none" stroke="#E8B64C" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
-  <circle cx="122" cy="84" r="2.2" fill="#F4E9D0"/>
-  <circle cx="150" cy="116" r="1.6" fill="#E8B64C"/>
-  <circle cx="262" cy="118" r="2" fill="#F4E9D0"/>
-  <circle cx="100" cy="128" r="1.6" fill="#E8B64C"/>
-  <circle cx="284" cy="56" r="1.6" fill="#F4E9D0"/>
-  <g transform="translate(0 0)">
-    <path d="M92 236 C115 214 148 211 190 226 C232 211 265 214 288 236 L288 259 C253 243 222 244 190 264 C158 244 127 243 92 259 Z" fill="#F4E9D0" stroke="#E8B64C" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M190 226 L190 264" stroke="#D7C7A1" stroke-width="2"/>
-    <path d="M104 239 C132 230 157 235 181 247 M276 239 C248 230 223 235 199 247" fill="none" stroke="#C6B99C" stroke-width="1.5" opacity="0.8"/>
-    <path d="M104 248 C132 239 157 244 181 256 M276 248 C248 239 223 244 199 256" fill="none" stroke="#C6B99C" stroke-width="1.5" opacity="0.8"/>
-  </g>
-  <g transform="rotate(34 190 170)">
-    <path d="M190 72 L198 155 L190 193 L182 155 Z" fill="#F4E9D0" stroke="#E8B64C" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M190 82 L190 179" stroke="#A9B6D0" stroke-width="1.5"/>
-    <path d="M173 154 L207 154 L207 161 L173 161 Z" fill="#E8B64C" stroke="#B7832E" stroke-width="1.5"/>
-    <path d="M190 160 L190 211" stroke="#E8B64C" stroke-width="7" stroke-linecap="round"/>
-    <path d="M190 202 L181 218 L190 226 L199 218 Z" fill="#D9475A" stroke="#E8B64C" stroke-width="1.5"/>
-    <circle cx="190" cy="214" r="3" fill="#F4E9D0"/>
-  </g>
-  <path d="M284 56 L285.6 64.4 L294 66 L285.6 67.6 L284 76 L282.4 67.6 L274 66 L282.4 64.4 Z" fill="#F4E9D0"/>
+<title id="title">Novel Intent emblem</title>
+<desc id="desc">An open book with an ornate diagonal sword crossing in front of it, surrounded by a halo ring, rays, drifting petals and stars on a deep indigo rounded square.</desc>
+<rect x="60" y="30" width="260" height="260" rx="58" fill="#17173A"/>
+<rect x="72" y="42" width="236" height="236" rx="47" fill="none" stroke="#E8B64C" stroke-width="0.75" opacity="0.6"/>
+<g stroke="#E8B64C" stroke-width="1" opacity="0.4" stroke-linecap="round">
+<line x1="190" y1="56" x2="190" y2="68"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(30 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(60 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(90 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(120 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(150 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(180 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(210 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(240 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(270 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(300 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(330 190 150)"/>
+</g>
+<circle cx="190" cy="150" r="76" fill="none" stroke="#E8B64C" stroke-width="0.75" opacity="0.45"/>
+<circle cx="190" cy="150" r="66" fill="none" stroke="#E8B64C" stroke-width="1" stroke-dasharray="2 6" opacity="0.5"/>
+<path d="M78 204 C92 164 130 174 142 132 C150 104 132 88 152 66" fill="none" stroke="#E8B64C" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
+<path d="M302 196 C288 164 262 180 248 154 C240 138 252 122 240 104" fill="none" stroke="#E8B64C" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
+<circle cx="122" cy="84" r="2.2" fill="#F4E9D0"/><circle cx="150" cy="116" r="1.6" fill="#E8B64C"/><circle cx="262" cy="118" r="2" fill="#F4E9D0"/><circle cx="100" cy="128" r="1.6" fill="#E8B64C"/><circle cx="214" cy="74" r="1.8" fill="#E8B64C"/>
+<ellipse cx="112" cy="110" rx="5" ry="2.6" fill="#E7869B" transform="rotate(-30 112 110)"/><ellipse cx="98" cy="154" rx="4.5" ry="2.4" fill="#E7869B" transform="rotate(20 98 154)"/><ellipse cx="284" cy="198" rx="5" ry="2.6" fill="#E7869B" transform="rotate(-20 284 198)"/><ellipse cx="244" cy="146" rx="4" ry="2.2" fill="#E7869B" transform="rotate(40 244 146)"/>
+<path d="M84 242 C116 234 160 238 190 258 C220 238 264 234 296 242 L296 251 C264 245 220 249 190 269 C160 249 116 245 84 251 Z" fill="#C9953A"/>
+<path d="M92 237 C120 229 160 233 190 253 C220 233 260 229 288 237" fill="none" stroke="#C8B88F" stroke-width="1.5"/>
+<path d="M190 248 C160 230 120 226 92 234 L92 178 C120 170 160 174 190 194 Z" fill="#F4E9D0"/>
+<path d="M190 248 C220 230 260 226 288 234 L288 178 C260 170 220 174 190 194 Z" fill="#EADBB8"/>
+<path d="M190 194 L190 248" stroke="#C9953A" stroke-width="2" fill="none"/>
+<path d="M106 198 C128 194 154 198 176 208 M106 212 C128 208 154 212 176 222 M106 226 C124 223 146 226 164 233" stroke="#B9A57A" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<path d="M274 198 C252 194 226 198 204 208 M274 212 C252 208 226 212 204 222 M274 226 C256 223 234 226 216 233" stroke="#B9A57A" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<g transform="translate(190 150) rotate(48)">
+<path d="M-2 90 C-8 104 6 112 -3 126" fill="none" stroke="#D9475A" stroke-width="2" stroke-linecap="round"/>
+<path d="M-3 126 L-7 140 M-3 126 L-3 142 M-3 126 L1 140" stroke="#D9475A" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M0 -120 L7 -98 L7 20 L-7 20 L-7 -98 Z" fill="#EEF2FA"/>
+<path d="M0 -120 L7 -98 L7 20 L0 20 Z" fill="#B9C3D8"/>
+<path d="M0 -94 L0 12" stroke="#7F8CA8" stroke-width="1" fill="none"/>
+<rect x="-5" y="32" width="10" height="44" fill="#7A2F3A"/>
+<path d="M-5 38 L5 44 M-5 46 L5 52 M-5 54 L5 60 M-5 62 L5 68 M-5 70 L5 76" stroke="#E8B64C" stroke-width="1" fill="none"/>
+<path d="M-36 26 C-26 14 -10 20 0 20 C10 20 26 14 36 26 L31 36 C20 29 10 31 0 31 C-10 31 -20 29 -31 36 Z" fill="#E8B64C"/>
+<path d="M-36 26 C-40 22 -40 16 -36 14 C-35 20 -32 22 -30 22" fill="#E8B64C"/>
+<path d="M36 26 C40 22 40 16 36 14 C35 20 32 22 30 22" fill="#E8B64C"/>
+<circle cx="0" cy="26" r="4" fill="#D9475A"/><circle cx="0" cy="84" r="8" fill="#E8B64C"/><circle cx="0" cy="84" r="3.5" fill="#17173A"/>
+</g>
+<path d="M284 56 L285.6 64.4 L294 66 L285.6 67.6 L284 76 L282.4 67.6 L274 66 L282.4 64.4 Z" fill="#F4E9D0"/>
 </svg>
