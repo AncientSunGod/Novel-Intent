@@ -156,7 +156,7 @@ Novel Intent is a fork of **[QuickNovel by LagradOst](https://github.com/LagradO
 
 This fork retains the upstream project's lineage while developing its own identity and changes. Please consult the upstream repository for the original project's history, notices and contribution information. Changes in this fork do not imply endorsement by the upstream maintainers.
 
-- **Fork repository:** [AncientSunGod/qn](https://github.com/AncientSunGod/Novel-Intent)
+- **Fork repository:** [AncientSunGod/Novel-Intent](https://github.com/AncientSunGod/Novel-Intent)
 - **Original project:** [LagradOst/QuickNovel](https://github.com/LagradOst/QuickNovel)
 
 ## Legal and content notice
