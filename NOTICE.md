@@ -23,9 +23,12 @@ Do not replace the upstream licence with a more restrictive licence or remove ex
 ## Upstream and component credits
 
 - **QuickNovel** — original Android novel-reader project and inherited codebase, by [LagradOst](https://github.com/LagradOst/QuickNovel).
-- **CloudStream** — this codebase includes components and ideas from the [CloudStream project](https://github.com/recloudstream/cloudstream). Retain the applicable notices and component-specific licence files present in the repository.
-- **Mihon** — this codebase includes components under `com.mihon`; retain the applicable notices and licence files included with those components.
-- **Other libraries and bundled components** — dependencies and vendored code may have their own copyright and licence terms. Their licences are not automatically replaced by the repository's top-level GPL-3.0 file. Review dependency metadata and every bundled component's local `LICENSE` or `NOTICE` file before redistribution.
+- **CloudStream-related code** — this codebase contains code under `com.lagradost.cloudstream4`. The exact licence and attribution for each inherited component must be checked against the original CloudStream repository and the relevant file history; preserve all notices included in this fork.
+- **Mihon** — `app/src/main/java/com/mihon/LICENSE` contains Apache License 2.0. Preserve this licence and its required notices for the covered code.
+- **me.ag2s components** — `app/src/main/java/me/ag2s/LICENSE` contains GNU Lesser General Public License v3. Preserve the licence and comply with its applicable source, relinking and notice requirements for covered components.
+- **LNReader-derived test/source material** — `app/src/test/resources/lnreader/LICENSE` contains an MIT licence attributed to Rajarshee Chatterjee (2021). Preserve its copyright and permission notice wherever the covered material is redistributed.
+- **Compose color picker** — `app/src/main/java/com/lagradost/cloudstream4/compose/colorpicker/LICENSE` contains an MIT licence attributed to zt64 (2025). Preserve its copyright and permission notice.
+- **Other libraries and bundled components** — dependencies and vendored code may have their own copyright and licence terms. Their licences are not automatically replaced by the repository's top-level GPL-3.0 file. Review Gradle dependency metadata and every bundled component's local `LICENSE` or `NOTICE` file before redistribution.
 
 This list is a starting point, not a complete software bill of materials or legal audit. Do not delete component-level licence files. When adding a dependency or copying code, record its exact upstream project, version or commit, licence, and required attribution.
 
