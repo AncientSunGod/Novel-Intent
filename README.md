@@ -111,6 +111,10 @@ Get available Novel Intent builds from the repository's **[Releases](https://git
 
 If no release is published yet, there may not be a ready-to-install Novel Intent APK. Development builds and release builds may differ; read the notes attached to each release before installing.
 
+## Licensing, credits and legal notices
+
+Novel Intent is a modified fork of [QuickNovel by LagradOst](https://github.com/LagradOst/QuickNovel), not an official upstream release. The repository retains its **GNU GPL v3** licence. Please read [LICENSE](LICENSE) and the fork's [NOTICE.md](NOTICE.md) for upstream attribution, component credits, third-party provider/content disclaimers and distribution reminders. Existing component-level licence files must also be preserved.
+
 ## Build from source
 
 Novel Intent is an Android project maintained in this repository.
