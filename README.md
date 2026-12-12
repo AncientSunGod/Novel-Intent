@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AncientSunGod/qn/releases">Releases</a>
+  <a href="https://github.com/AncientSunGod/Novel-Intent/releases">Releases</a>
   ·
-  <a href="https://github.com/AncientSunGod/qn/issues">Issues</a>
+  <a href="https://github.com/AncientSunGod/Novel-Intent/issues">Issues</a>
   ·
   <a href="https://github.com/LagradOst/QuickNovel">Original QuickNovel project</a>
 </p>
@@ -22,7 +22,7 @@
 
 ## About Novel Intent
 
-**Novel Intent** is an independently maintained, reader-focused fork of [QuickNovel](https://github.com/LagradOst/QuickNovel), an open-source Android application for finding and downloading novels, with an EPUB reading capability.
+**Novel Intent** is an independently maintained, modified fork of [QuickNovel](https://github.com/LagradOst/QuickNovel), an open-source Android application for finding and downloading novels, with an EPUB reading capability. This fork is maintained by the GitHub account [AncientSunGod](https://github.com/AncientSunGod). It is not an official QuickNovel release. Modifications are ongoing; see the repository history for the exact changes and dates.
 
 The new identity takes inspiration from the idea of *intent* in cultivation fiction: a quiet determination that shapes one's path. The open-book emblem represents the stories themselves; the celestial seal gives the project its subtle xianxia-inspired character.
 
@@ -38,7 +38,7 @@ The goal is straightforward: make a comfortable, capable home for novel readers,
 - **Keep reading in one place** with a dedicated library and reader experience.
 - **Explore provider integrations** as the fork develops. Compatibility depends on each provider, its website and the version of the app.
 
-Provider websites can change without notice. A source listed below is not a guarantee that it is currently reachable or fully functional.
+Provider websites can change without notice. A source listed below is not a guarantee that it is currently reachable or fully functional. Listing a website does not establish permission to access, copy, download, or redistribute its content.
 
 ## Screenshots
 
@@ -107,13 +107,13 @@ Third-party sites own and operate their respective services and content. Their a
 
 ## Download
 
-Get available Novel Intent builds from the repository's **[Releases](https://github.com/AncientSunGod/qn/releases)** page.
+Get available Novel Intent builds from the repository's **[Releases](https://github.com/AncientSunGod/Novel-Intent/releases)** page.
 
-If no release is published yet, there may not be a ready-to-install Novel Intent APK. Development builds and release builds may differ; read the notes attached to each release before installing.
+If no release is published yet, there may not be a ready-to-install Novel Intent APK. Development builds and release builds may differ; read the notes attached to each release before installing. Every distributed APK must link to the exact source revision used to build it; do not assume the current `main` branch matches an older APK.
 
 ## Licensing, credits and legal notices
 
-Novel Intent is a modified fork of [QuickNovel by LagradOst](https://github.com/LagradOst/QuickNovel), not an official upstream release. The repository retains its **GNU GPL v3** licence. Please read [LICENSE](LICENSE) and the fork's [NOTICE.md](NOTICE.md) for upstream attribution, component credits, third-party provider/content disclaimers and distribution reminders. Existing component-level licence files must also be preserved.
+Novel Intent is a modified fork of [QuickNovel by LagradOst](https://github.com/LagradOst/QuickNovel), not an official upstream release. The repository retains its **GNU GPL v3** licence. Please read [LICENSE](LICENSE), [NOTICE.md](NOTICE.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The third-party inventory is preliminary and must be verified against the exact source and build before each public release. Preserve all upstream and component-level notices. See [AI_STUDIO_SYNC.md](AI_STUDIO_SYNC.md) before syncing or editing this repository with Google AI Studio.
 
 ## Build from source
 
@@ -121,8 +121,8 @@ Novel Intent is an Android project maintained in this repository.
 
 1. Clone this repository:
    ```bash
-   git clone https://github.com/AncientSunGod/qn.git
-   cd qn
+   git clone https://github.com/AncientSunGod/Novel-Intent.git
+   cd Novel-Intent
    ```
 2. Open the project in Android Studio and allow Gradle sync to complete.
 3. Build the debug APK using the included Gradle wrapper:
@@ -148,7 +148,7 @@ If a source, download or reading feature is not working:
 
 Please do not post passwords, session cookies, private account data or other secrets in an issue.
 
-Report bugs and request improvements through [GitHub Issues](https://github.com/AncientSunGod/qn/issues).
+Report bugs and request improvements through [GitHub Issues](https://github.com/AncientSunGod/Novel-Intent/issues).
 
 ## Credits and upstream
 
@@ -156,7 +156,7 @@ Novel Intent is a fork of **[QuickNovel by LagradOst](https://github.com/LagradO
 
 This fork retains the upstream project's lineage while developing its own identity and changes. Please consult the upstream repository for the original project's history, notices and contribution information. Changes in this fork do not imply endorsement by the upstream maintainers.
 
-- **Fork repository:** [AncientSunGod/qn](https://github.com/AncientSunGod/qn)
+- **Fork repository:** [AncientSunGod/qn](https://github.com/AncientSunGod/Novel-Intent)
 - **Original project:** [LagradOst/QuickNovel](https://github.com/LagradOst/QuickNovel)
 
 ## Legal and content notice
