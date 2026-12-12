@@ -17,5 +17,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "QuickNovel"
+rootProject.name = "Novel Intent"
 include(":app")
