@@ -54,6 +54,34 @@ For documentation-only or workspace-metadata changes, do not rebuild the APK unl
 - For a release APK, identify and publish the exact Corresponding Source revision and satisfy the applicable licence requirements.
 - Treat `THIRD_PARTY_NOTICES.md` as a starting inventory until the full dependency, vendored-code and asset audit is complete.
 
+
+## One-task continuation boundary (when instructed to finish the legal review)
+
+If the owner provides a prompt to finish the repository legal review, that is the **only task**. Do not start feature development, UI work, provider debugging, APK/build work, dependency upgrades, refactors, branding redesign, release publishing or unrelated cleanup.
+
+Allowed scope:
+- inspect repository history, source headers, bundled resources, provider/extension files and the actual Gradle-resolved dependency graph;
+- verify licences and attribution against authoritative upstream source/release records;
+- update only `NOTICE.md` and `THIRD_PARTY_NOTICES.md` with evidence-backed findings, exact source links, licence texts/attribution requirements and clearly labelled unresolved items;
+- report any item that cannot be verified instead of guessing.
+
+Not allowed:
+- editing Android/Kotlin/Java/JavaScript application source, resources, providers, Gradle files, version catalog, package identity, signing, CI workflows or APKs;
+- adding, removing or upgrading dependencies;
+- changing app behaviour or attempting to "fix" unrelated technical issues;
+- claiming legal clearance, permission, or licence compatibility without evidence.
+
+Execution order:
+1. Sync the latest `main` and state the exact starting SHA.
+2. Inventory the full Gradle-resolved graph for the actual app variants, plus plugins, vendored code, fonts, images, icons, provider scripts and bundled files.
+3. Verify each item from authoritative upstream sources. Preserve exact notices and source revisions.
+4. Update only the two legal documentation files listed above.
+5. Run a diff check proving no application/build/CI files changed. Do not build an APK.
+6. Commit the documentation-only result to `main`; report the final full SHA, changed files, evidence links, and a short list of anything still blocked.
+7. Stop. Do not suggest or begin another task unless the owner asks.
+
+If an upstream licence or permission cannot be found, leave that component marked **UNVERIFIED — DO NOT CLAIM CLEARED**. Do not remove it, replace it, or change code without the owner's separate approval.
+
 ## Owner's instruction
 
 The owner is not asking for a fresh app or an upstream replacement. Continue the existing Novel Intent project from its latest GitHub state. Ask before any destructive, identity-changing, broad refactor, or compatibility-breaking action.
