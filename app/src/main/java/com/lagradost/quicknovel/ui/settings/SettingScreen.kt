@@ -185,7 +185,7 @@ enum class SettingCategory(
         id = "advanced",
         title = "Advanced & Info",
         subtitle = "Live Logcat viewer, diagnostics & community links",
-        iconRes = R.drawable.info_24px,
+        iconRes = R.drawable.article_24px,
     );
 
     companion object {
