@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Novel Intent emblem</title>
+  <desc id="desc">An open book beneath a circular celestial seal, drawn in warm gold on an obsidian background.</desc>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F1D58B"/>
+      <stop offset="0.52" stop-color="#D6AD55"/>
+      <stop offset="1" stop-color="#9E7430"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5DB5A0"/>
+      <stop offset="1" stop-color="#287D70"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#101116"/>
+  <circle cx="256" cy="205" r="124" fill="none" stroke="url(#gold)" stroke-width="7" opacity=".95"/>
+  <circle cx="256" cy="205" r="105" fill="none" stroke="#D6AD55" stroke-width="2" opacity=".35"/>
+  <path d="M256 91l12 22-12 22-12-22z" fill="url(#gold)"/>
+  <path d="M256 275l12 22-12 22-12-22z" fill="url(#gold)"/>
+  <path d="M142 205l22-12 22 12-22 12zM326 205l22-12 22 12-22 12z" fill="url(#gold)"/>
+  <path d="M256 150c-24 0-43 19-43 43 0 16 9 31 23 38l20 11 20-11c14-7 23-22 23-38 0-24-19-43-43-43z" fill="none" stroke="url(#jade)" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M256 169c-13 0-23 10-23 23 0 9 5 17 13 21l10 6 10-6c8-4 13-12 13-21 0-13-10-23-23-23z" fill="none" stroke="url(#gold)" stroke-width="5"/>
+  <path d="M256 181l8 11-8 11-8-11z" fill="url(#gold)"/>
+  <path d="M112 331c49-18 98-13 144 15 46-28 95-33 144-15v66c-50-16-98-9-144 22-46-31-94-38-144-22z" fill="#171A20" stroke="url(#gold)" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M256 346v72" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M132 349c40-11 78-7 112 12v48c-36-20-74-25-112-14z" fill="none" stroke="#D6AD55" stroke-width="3" opacity=".7"/>
+  <path d="M380 349c-40-11-78-7-112 12v48c36-20 74-25 112-14z" fill="none" stroke="#D6AD55" stroke-width="3" opacity=".7"/>
+  <path d="M180 446h152" stroke="url(#gold)" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+  <path d="M205 462h102" stroke="url(#jade)" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+</svg>
