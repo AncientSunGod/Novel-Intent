@@ -1,5 +1,5 @@
 {
-  "name": "QuickNovel",
-  "description": "Browse, search, download as EPUB, and read web novels across multiple online sources with customizable reader themes, bionic reading, and text-to-speech.",
+  "name": "Novel Intent",
+  "description": "An independently maintained, modified QuickNovel fork: discover and read novels through configurable sources, manage a personal library, and read EPUBs with customizable reader features.",
   "requestFramePermissions": []
 }
