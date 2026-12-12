@@ -32,6 +32,67 @@ A recursive scan of the current repository tree found:
 | Gradle dependencies | `app/build.gradle`, `build.gradle.kts`, `settings.gradle.kts`, and `gradle/libs.versions.toml` | Direct declarations are visible; resolved direct/transitive licence inventory is not | Generate a dependency/SBOM report from the exact release variant and record every resolved component and notice. |
 | Provider implementations and extension fixtures | Provider Kotlin sources and JavaScript files under `app/src/main` and `app/src/test/resources/lnreader/` | Not fully inventoried | Record origin, author, licence, source revision and any redistribution conditions. Separately review each website's current terms and content rights. |
 
+
+## Direct Gradle declarations observed (not a resolved SBOM)
+
+The following direct dependency declarations were visible in `app/build.gradle` and `gradle/libs.versions.toml` during this review. This is a declaration snapshot only: it does **not** establish the complete resolved graph, transitive dependencies, embedded licences, or redistribution compliance. Versions must be re-read from the live build before a release.
+
+| Declared dependency | Version shown in repository | Licence verification status |
+|---|---:|---|
+| androidx.core:core-ktx | 1.16.0 | Not independently verified |
+| androidx.appcompat:appcompat | 1.7.1 | Not independently verified |
+| androidx.constraintlayout:constraintlayout | 2.2.1 | Not independently verified |
+| androidx.compose.ui:ui-text | 1.11.4 (catalog) | Not independently verified |
+| org.jsoup:jsoup | 1.22.2 | Not independently verified |
+| org.mozilla:rhino | 1.7.15 | Not independently verified |
+| androidx.navigation:navigation-fragment-ktx | 2.9.6 | Not independently verified |
+| androidx.navigation:navigation-ui-ktx | 2.9.6 | Not independently verified |
+| androidx.swiperefreshlayout:swiperefreshlayout | 1.1.0 | Not independently verified |
+| androidx.work:work-runtime-ktx | 2.10.0 | Not independently verified |
+| junit:junit | 4.13.2 (test) | Not independently verified |
+| androidx.test.ext:junit | 1.3.0 (androidTest) | Not independently verified |
+| androidx.test:core | 1.7.0 (androidTest) | Not independently verified |
+| androidx.test:runner | 1.7.0 (androidTest) | Not independently verified |
+| androidx.test.espresso:espresso-core | 3.7.0 (androidTest) | Not independently verified |
+| com.fasterxml.jackson.module:jackson-module-kotlin | 2.13.1 | Not independently verified |
+| androidx.preference:preference-ktx | 1.2.1 | Not independently verified |
+| me.xdrop:fuzzywuzzy | 1.4.0 | Not independently verified |
+| org.slf4j:slf4j-android | 1.7.36 | Not independently verified |
+| androidx.recyclerview:recyclerview | 1.4.0 | Not independently verified |
+| android.arch.lifecycle:extensions | 1.1.1 | Not independently verified |
+| io.reactivex.rxjava2:rxjava | 2.2.21 | Not independently verified |
+| io.reactivex.rxjava2:rxandroid | 2.1.1 | Not independently verified |
+| com.google.android.material:material | 1.13.0 | Not independently verified |
+| androidx.media:media | 1.7.1 | Not independently verified |
+| com.jaredrummler:colorpicker | 1.1.0 | Not independently verified |
+| com.github.lagradost:simplestorage | commit `3ed3a412b701106b4ee11ac230d21bda365f4833` | Custom fork; source and licence need explicit review |
+| com.github.Blatzar:NiceHttp | 0.4.18 | Not independently verified |
+| io.coil-kt.coil3:coil | 3.5.0 | Not independently verified |
+| io.noties.markwon:core | 4.6.2 | Not independently verified |
+| io.noties.markwon:html | 4.6.2 | Not independently verified |
+| com.facebook.shimmer:shimmer | 0.5.0 | Not independently verified |
+| com.google.mlkit:translate | 17.0.3 | Not independently verified |
+| com.tom-roush:pdfbox-android | 2.0.27.0 | Not independently verified |
+| org.jetbrains.compose.foundation:foundation | 1.11.1 (catalog) | Not independently verified |
+| org.jetbrains.compose.material3:material3 | 1.11.0-alpha07 (catalog) | Not independently verified |
+| org.jetbrains.compose.components:components-resources | 1.11.1 (catalog) | Not independently verified |
+| org.jetbrains.compose.runtime:runtime | 1.11.1 (catalog) | Not independently verified |
+| org.jetbrains.compose.ui:ui | 1.11.1 (catalog) | Not independently verified |
+| org.jetbrains.compose.ui:ui-tooling-preview | 1.11.1 (catalog) | Not independently verified |
+| org.jetbrains.compose.ui:ui-tooling | 1.11.1 (catalog) | Not independently verified |
+| org.jetbrains.kotlinx:kotlinx-collections-immutable | 0.5.1 | Not independently verified |
+| androidx.lifecycle:lifecycle-viewmodel-compose | 2.11.0 | Not independently verified |
+| io.coil-kt.coil3:coil-compose | 3.5.0 | Not independently verified |
+| io.coil-kt.coil3:coil-network-okhttp | 3.5.0 | Not independently verified |
+| androidx.activity:activity-compose | 1.13.0 | Not independently verified |
+| org.jetbrains.kotlinx:kotlinx-io-core | 0.9.1 | Not independently verified |
+| me.zhanghai.compose.preference:preference | 2.2.0 (catalog entry; confirm whether resolved/used) | Not independently verified |
+| androidx.navigation:navigation-compose | 2.9.8 (catalog entry; confirm whether resolved/used) | Not independently verified |
+
+Build plugins/tooling also require a separate inventory: Android Gradle Plugin 9.1.0, Kotlin Gradle Plugin 2.4.10, Compose Multiplatform plugin 1.11.1, Kotlin Compose compiler plugin 2.4.10, Kover 0.9.11, and Gradle wrapper 9.4.1. Do not treat build-tool licences as automatically covering app dependencies.
+
+**Required next verification:** run the Gradle dependency reports for the actual release variant and collect the full resolved direct/transitive component graph, including plugin/buildscript dependencies and any platform-provided or embedded artefacts. Then verify each component's exact licence from its authoritative upstream release/source. Do not infer licence from a Maven group name or a general web search result.
+
 ## Release gate
 
 A maintainer must not mark this inventory complete until every shipped direct/transitive dependency, vendored source file, binary, font, image, icon, provider script and other third-party asset has been accounted for. Record at least:
