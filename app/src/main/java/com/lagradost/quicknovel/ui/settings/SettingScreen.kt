@@ -608,7 +608,7 @@ object SettingScreen : SearchableSettings {
                                         )
                                     }
                                     Text(
-                                        "When a site returns a browser-verification response, QuickNovel can open its browser session once and retry with the site's returned cookies. The site still controls access.",
+                                        "When a site returns a browser-verification response, Novel Intent can open its browser session once and retry with the site's returned cookies. The site still controls access.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -990,7 +990,7 @@ object SettingScreen : SearchableSettings {
                                     title = { Text(if (isUpdate) "Update ${entry.name}?" else "Install ${entry.name}?") },
                                     text = {
                                         Text(
-                                            "Extensions are third-party JavaScript. This compatibility runtime is partial and currently executes extension code inside QuickNovel's app process. Only install from a source you trust."
+                                            "Extensions are third-party JavaScript. This compatibility runtime is partial and currently executes extension code inside Novel Intent's app process. Only install from a source you trust."
                                         )
                                     },
                                     confirmButton = {
@@ -1031,7 +1031,7 @@ object SettingScreen : SearchableSettings {
                                     title = { Text("Update ${targets.size} extension(s)?") },
                                     text = {
                                         Text(
-                                            "Updates will download the latest extension bundles (${targets.joinToString { it.name }}). Extensions execute JavaScript inside QuickNovel's process."
+                                            "Updates will download the latest extension bundles (${targets.joinToString { it.name }}). Extensions execute JavaScript inside Novel Intent's process."
                                         )
                                     },
                                     confirmButton = {
@@ -1691,10 +1691,26 @@ object SettingScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TextPreference(
                         icon = painterResource(R.drawable.ic_github_logo),
-                        title = "Github",
-                        subtitle = "https://github.com/LagradOst/QuickNovel",
+                        title = "Novel Intent source code",
+                        subtitle = "https://github.com/AncientSunGod/qn",
+                        onClick = {
+                            openInBrowser("https://github.com/AncientSunGod/qn")
+                        }
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        icon = painterResource(R.drawable.ic_github_logo),
+                        title = "Original QuickNovel project",
+                        subtitle = "Created by LagradOst · GPL-3.0",
                         onClick = {
                             openInBrowser("https://github.com/LagradOst/QuickNovel")
+                        }
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        icon = painterResource(R.drawable.info_24px),
+                        title = "Open-source licences & credits",
+                        subtitle = "Upstream attribution, GPL-3.0 and third-party notices",
+                        onClick = {
+                            openInBrowser("https://github.com/AncientSunGod/qn/blob/main/NOTICE.md")
                         }
                     ),
                     Preference.PreferenceItem.TextPreference(
@@ -1905,7 +1921,7 @@ fun LogcatDialog(dismiss: () -> Unit) {
                 WhiteButton(
                     text = "Copy crash report",
                     onClick = {
-                        clipboardHelper(txt("QuickNovel crash report"), crashReport)
+                        clipboardHelper(txt("Novel Intent crash report"), crashReport)
                     }
                 )
             }
