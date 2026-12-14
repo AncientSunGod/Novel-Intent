@@ -525,5 +525,47 @@ class ReaderProgressTest {
         )
         assertEquals(-500, upDelta)
     }
+
+    @Test
+    fun originalTtsSticksAtStartPositionAndDoesNotTeleportAfterManualScroll() {
+        val viewportTop = 100
+        val viewportBottom = 1900
+        val comfortMargin = 60
+        val classicTopOffset = 252
+
+        // Starting TTS mid-screen anchors right at current lineTop (960) without yanking to top
+        val initialAnchor = resolveOriginalTtsAnchorTop(
+            currentLockTop = null,
+            lineTop = 960,
+            lineBottom = 1020,
+            viewportTop = viewportTop,
+            viewportBottom = viewportBottom,
+            comfortMargin = comfortMargin,
+            fallbackAnchorOffset = classicTopOffset,
+        )
+        assertEquals(960, initialAnchor)
+        assertEquals(
+            0,
+            computeTtsScrollDelta(
+                lineTop = 960,
+                lineBottom = 1020,
+                viewportTop = viewportTop,
+                viewportBottom = viewportBottom,
+                comfortMargin = comfortMargin,
+                readingAnchorOffset = initialAnchor - viewportTop,
+            ),
+        )
+
+        // Manual scroll pauses follow in CLASSIC_TOP so TTS never teleports back
+        assertEquals(
+            true,
+            shouldSkipTtsAutoScroll(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isUserTouchingReader = false,
+                isUserScrollingReader = false,
+                ttsUserPausedFollow = true,
+            ),
+        )
+    }
 }
 

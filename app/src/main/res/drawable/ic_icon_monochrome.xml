@@ -1,9 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M54,13 A22,22 0,1 0,54.1 13 M54,22 L58,31 L68,33 L60,40 L62,50 L54,45 L46,50 L48,40 L40,33 L50,31 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M17,60 C29,55 42,59 52,68 L52,91 C41,82 29,80 17,84 Z M91,60 C79,55 66,59 56,68 L56,91 C67,82 79,80 91,84 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M52,66 L56,66 L56,93 L54,96 L52,93 Z" />
+    <group
+        android:translateX="8.02"
+        android:translateY="15.28"
+        android:scaleX="0.242"
+        android:scaleY="0.242">
+
+        <!-- Outer halo -->
+        <path
+            android:pathData="M114.000,150.000 a76.000,76.000 0 1,0 152.000,0 a76.000,76.000 0 1,0 -152.000,0"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.0"
+            android:strokeAlpha="0.55" />
+
+        <!-- Open book (softened alpha so crossing sword stays distinct) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.72"
+            android:pathData="M84,242 C116,234 160,238 190,258 C220,238 264,234 296,242 L296,251 C264,245 220,249 190,269 C160,249 116,245 84,251 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.58"
+            android:pathData="M188,247 C158,229 120,226 92,234 L92,178 C120,170 158,174 188,194 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.50"
+            android:pathData="M192,247 C222,229 260,226 288,234 L288,178 C260,170 222,174 192,194 Z" />
+
+        <!-- Diagonal ornate sword -->
+        <group
+            android:translateX="190"
+            android:translateY="150"
+            android:rotation="48">
+            <path
+                android:pathData="M-2,90 C-8,104 6,112 -3,126 M-3,126 L-7,140 M-3,126 L-3,142 M-3,126 L1,140"
+                android:strokeColor="#FFFFFF"
+                android:strokeWidth="2.0"
+                android:strokeLineCap="round" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M0,-120 L7,-98 L7,20 L-7,20 L-7,-98 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M-5,32 L5,32 L5,76 L-5,76 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M-36,26 C-26,14 -10,20 0,20 C10,20 26,14 36,26 L31,36 C20,29 10,31 0,31 C-10,31 -20,29 -31,36 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M-36,26 C-40,22 -40,16 -36,14 C-35,20 -32,22 -30,22 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M36,26 C40,22 40,16 36,14 C35,20 32,22 30,22 Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M-8.000,84.000 a8.000,8.000 0 1,0 16.000,0 a8.000,8.000 0 1,0 -16.000,0" />
+        </group>
+
+        <!-- Four-point sparkle star -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M284,56 L285.6,64.4 L294,66 L285.6,67.6 L284,76 L282.4,67.6 L274,66 L282.4,64.4 Z" />
+    </group>
 </vector>

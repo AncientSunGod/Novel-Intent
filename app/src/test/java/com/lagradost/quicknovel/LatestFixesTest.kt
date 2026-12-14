@@ -17,6 +17,8 @@ import com.lagradost.quicknovel.providers.ReadOnlineFreeBookProvider
 import com.lagradost.quicknovel.providers.RedditProvider
 import com.lagradost.quicknovel.providers.WtrLabProvider
 import com.lagradost.quicknovel.ui.settings.SettingCategory
+import com.lagradost.quicknovel.ui.settings.formatByteSize
+import com.lagradost.quicknovel.ui.settings.formatReadingDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -128,5 +130,20 @@ class LatestFixesTest {
         ).forEach { provider ->
             assertNotNull("Expected iconId for ${provider.name}", provider.iconId)
         }
+    }
+
+    @Test
+    fun storageAndDurationFormattersHandleEdgeCases() {
+        assertEquals("0 B", formatByteSize(0L))
+        assertEquals("0 B", formatByteSize(-12L))
+        assertEquals("512 B", formatByteSize(512L))
+        assertEquals("1.5 KB", formatByteSize(1536L))
+        assertEquals("2.0 MB", formatByteSize(2L * 1024L * 1024L))
+
+        assertEquals("0m", formatReadingDuration(0L))
+        assertEquals("1m", formatReadingDuration(10_000L))
+        assertEquals("45m", formatReadingDuration(45L * 60_000L))
+        assertEquals("2h", formatReadingDuration(120L * 60_000L))
+        assertEquals("2h 15m", formatReadingDuration(135L * 60_000L))
     }
 }

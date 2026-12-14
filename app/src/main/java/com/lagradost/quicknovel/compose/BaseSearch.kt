@@ -69,10 +69,11 @@ fun BaseSearchBar(
 
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
     val hasWallpaper = glassStyle.hasWallpaper
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
     val headerWashAlpha = if (hasWallpaper) {
-        (glassStyle.containerAlpha * 0.24f).coerceIn(0.10f, 0.30f)
+        (glassStyle.containerAlpha * 0.22f + blurBoost).coerceIn(0.10f, 0.34f)
     } else {
-        (glassStyle.containerAlpha * 0.72f).coerceIn(0.45f, 0.78f)
+        (glassStyle.containerAlpha * 0.70f + blurBoost * 0.5f).coerceIn(0.45f, 0.80f)
     }
     CustomFlexibleTopAppBar(scrollBehavior = scrollBehavior) {
         Column(
@@ -98,7 +99,7 @@ fun BaseSearchBar(
                     .height(1.dp)
                     .background(
                         MaterialTheme.colorScheme.onBackground.copy(
-                            alpha = if (hasWallpaper) (glassStyle.borderAlpha * 0.75f) else 0.12f
+                            alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.85f, 0.12f) else 0.14f
                         )
                     )
             )
@@ -120,11 +121,12 @@ fun RootBaseSearchBar(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
-    val searchShape = RoundedCornerShape(18.dp)
+    val searchShape = RoundedCornerShape(glassStyle.cornerRadiusDp.coerceIn(14, 24).dp)
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
     val glassAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.56f).coerceIn(0.24f, 0.58f)
+        (glassStyle.containerAlpha * 0.54f + blurBoost).coerceIn(0.24f, 0.62f)
     } else {
-        (glassStyle.containerAlpha * 0.85f).coerceIn(0.48f, 0.88f)
+        (glassStyle.containerAlpha * 0.84f + blurBoost * 0.5f).coerceIn(0.48f, 0.88f)
     }
     SearchBar(
         windowInsets = windowInsets,
@@ -132,11 +134,15 @@ fun RootBaseSearchBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .liquidGlass(shape = searchShape, containerAlpha = glassAlpha)
+            .liquidGlass(
+                shape = searchShape,
+                containerAlpha = glassAlpha,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+            )
             .semantics { traversalIndex = 0f },
         colors = SearchBarColors(
             containerColor = if (containerColor == Color.Transparent) {
-                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = glassAlpha)
+                Color.Transparent
             } else {
                 containerColor
             },

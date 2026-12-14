@@ -12,10 +12,10 @@
         <shape>
             <gradient
                 android:angle="270"
-                android:centerColor="#04FFFFFF"
-                android:centerY="0.28"
+                android:centerColor="#07FFFFFF"
+                android:centerY="0.26"
                 android:endColor="#00FFFFFF"
-                android:startColor="#14FFFFFF"
+                android:startColor="#1CFFFFFF"
                 android:type="linear" />
             <corners
                 android:topLeftRadius="24dp"

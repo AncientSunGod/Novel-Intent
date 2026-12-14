@@ -7,11 +7,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -28,6 +30,7 @@ import coil3.request.allowHardware
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Collections
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -153,6 +156,7 @@ fun WallpaperBackdropOverlay(
     grainPercent: Int,
     performanceMode: Boolean,
     modifier: Modifier = Modifier,
+    glassBlurPercent: Int = 55,
 ) {
     if (wallpaperUri.isBlank()) return
     val context = LocalContext.current
@@ -164,9 +168,14 @@ fun WallpaperBackdropOverlay(
             .build()
     }
 
-    val blurModifier = remember(blurLevel, performanceMode) {
-        if (!performanceMode && blurLevel > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur((blurLevel.coerceIn(1, 25)).dp)
+    val effectiveBlurDp = (
+        blurLevel.coerceIn(0, 25) +
+            (glassBlurPercent.coerceIn(0, 100) / 100f * 10f).roundToInt()
+        ).coerceIn(0, 35)
+
+    val blurModifier = remember(effectiveBlurDp, performanceMode) {
+        if (!performanceMode && effectiveBlurDp > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.blur(effectiveBlurDp.dp)
         } else {
             Modifier
         }
@@ -226,5 +235,71 @@ fun WallpaperBackdropOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun AmbientCrystalBackdrop(
+    blurPercent: Int,
+    performanceMode: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (performanceMode || blurPercent <= 0) return
+    val factor = (blurPercent.coerceIn(0, 100)) / 100f
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val blurModifier = remember(blurPercent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.blur(((18 + factor * 38f).roundToInt()).dp)
+        } else {
+            Modifier
+        }
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .then(blurModifier),
+    ) {
+        val w = size.width
+        val h = size.height
+        val radiusMain = maxOf(w, h) * 0.56f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    primary.copy(alpha = (0.14f * factor).coerceAtMost(0.18f)),
+                    Color.Transparent,
+                ),
+                center = Offset(w * 0.18f, h * 0.14f),
+                radius = radiusMain,
+            ),
+            radius = radiusMain,
+            center = Offset(w * 0.18f, h * 0.14f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    secondary.copy(alpha = (0.11f * factor).coerceAtMost(0.14f)),
+                    Color.Transparent,
+                ),
+                center = Offset(w * 0.86f, h * 0.42f),
+                radius = radiusMain * 0.85f,
+            ),
+            radius = radiusMain * 0.85f,
+            center = Offset(w * 0.86f, h * 0.42f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    tertiary.copy(alpha = (0.08f * factor).coerceAtMost(0.11f)),
+                    Color.Transparent,
+                ),
+                center = Offset(w * 0.35f, h * 0.88f),
+                radius = radiusMain * 0.78f,
+            ),
+            radius = radiusMain * 0.78f,
+            center = Offset(w * 0.35f, h * 0.88f),
+        )
     }
 }

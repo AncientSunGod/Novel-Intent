@@ -169,6 +169,7 @@ class UIPreferences(preferences: PreferenceStore) {
 
     val lightGlareDim = preferences.getInt("light_glare_dim_percent", 0)
     val glassOpacity = preferences.getInt("glass_opacity_percent", 80)
+    val glassBlurPercent = preferences.getInt("glass_blur_percent", 55)
     val glassBorderIntensity = preferences.getInt("glass_border_percent", 14)
     val glassCornerRadius = preferences.getInt("glass_corner_radius_dp", 18)
     val glassAccentGlow = preferences.getBoolean("glass_accent_glow", false)
@@ -202,6 +203,7 @@ class UIPreferences(preferences: PreferenceStore) {
                 customSurfaceColor.set(0xFF131B2E.toInt())
                 customTextEnabled.set(false)
                 glassOpacity.set(74)
+                glassBlurPercent.set(72)
                 glassBorderIntensity.set(18)
                 glassCornerRadius.set(20)
                 glassAccentGlow.set(true)
@@ -220,6 +222,7 @@ class UIPreferences(preferences: PreferenceStore) {
                 customSurfaceColor.set(0xFF0D0F14.toInt())
                 customTextEnabled.set(false)
                 glassOpacity.set(84)
+                glassBlurPercent.set(40)
                 glassBorderIntensity.set(14)
                 glassCornerRadius.set(16)
                 glassAccentGlow.set(false)
@@ -240,6 +243,7 @@ class UIPreferences(preferences: PreferenceStore) {
                 customTextColor.set(0xFF231F20.toInt())
                 lightGlareDim.set(8)
                 glassOpacity.set(88)
+                glassBlurPercent.set(48)
                 glassBorderIntensity.set(12)
                 glassCornerRadius.set(16)
                 glassAccentGlow.set(false)
@@ -274,6 +278,7 @@ class UIPreferences(preferences: PreferenceStore) {
 
     fun resetGlassToDefaults() {
         glassOpacity.delete()
+        glassBlurPercent.delete()
         glassBorderIntensity.delete()
         glassCornerRadius.delete()
         glassAccentGlow.delete()

@@ -26,19 +26,23 @@ fun PreferenceScaffold(
     itemsProvider: @Composable () -> List<Preference>,
 ) {
     val (top, bottom) = remember { FocusRequester.createRefs() }
-    val hasWallpaper = LocalGlassStyle.current.hasWallpaper
+    val glassStyle = LocalGlassStyle.current
+    val hasWallpaper = glassStyle.hasWallpaper
+    val useTransparentBackdrop = hasWallpaper || (!glassStyle.performanceMode && glassStyle.glassBlurPercent > 0)
     val layoutDirection = LocalLayoutDirection.current
 
     Scaffold(
-        containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = if (useTransparentBackdrop) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             AppBar(
                 modifier = Modifier.focusRequester(top).focusProperties {
                     down = bottom
                 },
-                backgroundColor = if (hasWallpaper) {
-                    MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                backgroundColor = if (useTransparentBackdrop) {
+                    MaterialTheme.colorScheme.surfaceContainer.copy(
+                        alpha = if (hasWallpaper) 0.55f else 0.78f
+                    )
                 } else {
                     null
                 },

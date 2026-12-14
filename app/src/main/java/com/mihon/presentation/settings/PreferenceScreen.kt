@@ -3,15 +3,20 @@ package com.mihon.presentation.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
+import com.lagradost.cloudstream4.compose.GlassCardShape
+import com.lagradost.cloudstream4.compose.liquidGlass
 import com.mihon.presentation.settings.widget.PreferenceGroupHeader
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -52,29 +57,50 @@ fun PreferenceScreen(
                     if (!preference.enabled) return@fastForEachIndexed
 
                     item {
-                        Column {
-                            PreferenceGroupHeader(title = preference.title)
-                        }
+                        PreferenceGroupHeader(title = preference.title)
                     }
-                    items(preference.preferenceItems) { item ->
-                        PreferenceItem(
-                            item = item,
-                            highlightKey = highlightKey,
-                        )
+                    item {
+                        val visibleItems = preference.preferenceItems.filter { it.enabled }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .liquidGlass(shape = GlassCardShape()),
+                        ) {
+                            visibleItems.fastForEachIndexed { itemIdx, item ->
+                                PreferenceItem(
+                                    item = item,
+                                    highlightKey = highlightKey,
+                                )
+                                if (itemIdx < visibleItems.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                                    )
+                                }
+                            }
+                        }
                     }
                     item {
                         if (i < items.lastIndex) {
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
                     }
                 }
 
                 // Create Preference Item
                 is Preference.PreferenceItem<*, *> -> item {
-                    PreferenceItem(
-                        item = preference,
-                        highlightKey = highlightKey,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .liquidGlass(shape = GlassCardShape()),
+                    ) {
+                        PreferenceItem(
+                            item = preference,
+                            highlightKey = highlightKey,
+                        )
+                    }
                 }
             }
         }
@@ -82,15 +108,24 @@ fun PreferenceScreen(
 }
 
 private fun List<Preference>.findHighlightedIndex(highlightKey: String): Int {
-    return flatMap {
-        if (it is Preference.PreferenceGroup) {
-            buildList<String?> {
-                add(null) // Header
-                addAll(it.preferenceItems.map { groupItem -> groupItem.title })
-                add(null) // Spacer
+    var index = 0
+    for (item in this) {
+        when (item) {
+            is Preference.PreferenceGroup -> {
+                if (!item.enabled) continue
+                index++ // Header
+                if (item.preferenceItems.any { it.title == highlightKey }) {
+                    return index
+                }
+                index++ // Group card
+                index++ // Spacer
             }
-        } else {
-            listOf(it.title)
+
+            is Preference.PreferenceItem<*, *> -> {
+                if (item.title == highlightKey) return index
+                index++
+            }
         }
-    }.indexOfFirst { it == highlightKey }
+    }
+    return -1
 }

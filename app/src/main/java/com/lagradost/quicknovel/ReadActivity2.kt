@@ -111,12 +111,36 @@ internal fun shouldSkipTtsAutoScroll(
     scrollMode: TtsScrollMode,
     isUserTouchingReader: Boolean,
     isUserScrollingReader: Boolean = false,
+    ttsUserPausedFollow: Boolean = false,
 ): Boolean {
-    return scrollMode == TtsScrollMode.MANUAL || isUserTouchingReader || isUserScrollingReader
+    return scrollMode == TtsScrollMode.MANUAL ||
+        isUserTouchingReader ||
+        isUserScrollingReader ||
+        (ttsUserPausedFollow && scrollMode == TtsScrollMode.CLASSIC_TOP)
 }
 
 internal fun shouldSyncTtsAfterUserDrag(scrollMode: TtsScrollMode): Boolean {
     return scrollMode == TtsScrollMode.STICKY_LOCK
+}
+
+internal fun resolveOriginalTtsAnchorTop(
+    currentLockTop: Int?,
+    lineTop: Int,
+    lineBottom: Int,
+    viewportTop: Int,
+    viewportBottom: Int,
+    comfortMargin: Int,
+    fallbackAnchorOffset: Int,
+): Int {
+    return resolveTtsLockTargetTop(
+        currentLockTop = currentLockTop,
+        lineTop = lineTop,
+        lineBottom = lineBottom,
+        viewportTop = viewportTop,
+        viewportBottom = viewportBottom,
+        comfortMargin = comfortMargin,
+        fallbackAnchorOffset = fallbackAnchorOffset,
+    )
 }
 
 internal fun computeClassicTopTtsScrollDelta(
@@ -802,6 +826,16 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     var lockBottom: Int? = null
     var currentScroll: Int = 0
     private var needsTtsResyncAfterDrag: Boolean = false
+    private var ttsUserPausedFollow: Boolean = false
+    private var touchDownY: Float = 0f
+
+    private fun updateTtsFollowPillVisibility() {
+        val isRunning = viewModel.ttsStatus.value != TTSHelper.TTSStatus.IsStopped
+        val showPill = isRunning &&
+            ttsUserPausedFollow &&
+            viewModel.ttsScrollMode == TtsScrollMode.CLASSIC_TOP
+        binding.ttsResumeFollowButton.isVisible = showPill
+    }
 
     private fun updateTTSLine(line: TTSHelper.TTSLine?, depth: Int = 0) {
         textAdapter.updateTTSLine(line)
@@ -812,9 +846,12 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
 
         val scrollMode = viewModel.ttsScrollMode
-        if (line == null || shouldSkipTtsAutoScroll(scrollMode, isUserTouchingReader, isUserScrollingReader)) {
-            lockTop = null
-            lockBottom = null
+        updateTtsFollowPillVisibility()
+        if (line == null || shouldSkipTtsAutoScroll(scrollMode, isUserTouchingReader, isUserScrollingReader, ttsUserPausedFollow)) {
+            if (line == null) {
+                lockTop = null
+                lockBottom = null
+            }
             return
         }
 
@@ -861,18 +898,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             if (depth < 4) {
                 textLayoutManager.scrollToPositionWithOffset(adapterPosition, savedOffset)
                 binding.realText.post {
-                    if (shouldSkipTtsAutoScroll(viewModel.ttsScrollMode, isUserTouchingReader)) return@post
+                    if (shouldSkipTtsAutoScroll(viewModel.ttsScrollMode, isUserTouchingReader, isUserScrollingReader, ttsUserPausedFollow)) return@post
                     val refreshedLines = getAllLines()
                     val matchedLine = refreshedLines.firstOrNull {
                         it.index == line.index && it.endChar > line.startChar
                     }
                     if (matchedLine != null) {
-                        val targetOffset = if (viewModel.ttsScrollMode == TtsScrollMode.CLASSIC_TOP) {
-                            classicTopOffset
-                        } else {
-                            lockTop?.let { (it - getTopY()).coerceAtLeast(comfortMargin) }
-                                ?: fallbackAnchorOffset
-                        }
+                        val targetOffset = lockTop?.let { (it - getTopY()).coerceAtLeast(comfortMargin) }
+                            ?: fallbackAnchorOffset
                         val lineOffset = matchedLine.top - (getTopY() + targetOffset)
                         if ((lineOffset > 0 && binding.realText.canScrollVertically(1)) ||
                             (lineOffset < 0 && binding.realText.canScrollVertically(-1))
@@ -886,19 +919,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             return
         }
 
-        val delta = if (scrollMode == TtsScrollMode.CLASSIC_TOP) {
-            lockTop = null
-            lockBottom = null
-            computeClassicTopTtsScrollDelta(
+        val targetTop = if (scrollMode == TtsScrollMode.CLASSIC_TOP) {
+            resolveOriginalTtsAnchorTop(
+                currentLockTop = lockTop,
                 lineTop = top.top,
                 lineBottom = bottom.bottom,
                 viewportTop = viewportTop,
                 viewportBottom = viewportBottom,
                 comfortMargin = comfortMargin,
-                topAnchorOffset = classicTopOffset,
+                fallbackAnchorOffset = classicTopOffset,
             )
         } else {
-            val targetTop = resolveTtsLockTargetTop(
+            resolveTtsLockTargetTop(
                 currentLockTop = lockTop,
                 lineTop = top.top,
                 lineBottom = bottom.bottom,
@@ -907,18 +939,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 comfortMargin = comfortMargin,
                 fallbackAnchorOffset = fallbackAnchorOffset,
             )
-            lockTop = targetTop
-            lockBottom = targetTop + (bottom.bottom - top.top)
-
-            computeTtsScrollDelta(
-                lineTop = top.top,
-                lineBottom = bottom.bottom,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = targetTop - viewportTop,
-            )
         }
+        lockTop = targetTop
+        lockBottom = targetTop + (bottom.bottom - top.top)
+
+        val delta = computeTtsScrollDelta(
+            lineTop = top.top,
+            lineBottom = bottom.bottom,
+            viewportTop = viewportTop,
+            viewportBottom = viewportBottom,
+            comfortMargin = comfortMargin,
+            readingAnchorOffset = targetTop - viewportTop,
+        )
         if ((delta > 0 && binding.realText.canScrollVertically(1)) ||
             (delta < 0 && binding.realText.canScrollVertically(-1))
         ) {
@@ -1620,24 +1652,49 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         textLayoutManager = LinearLayoutManager(binding.realText.context)
 
         binding.ttsActionPausePlay.setOnClickListener {
+            ttsUserPausedFollow = false
+            lockTop = null
+            lockBottom = null
+            updateTtsFollowPillVisibility()
             viewModel.pausePlayTTS()
         }
 
         binding.ttsActionStop.setOnClickListener {
+            ttsUserPausedFollow = false
+            updateTtsFollowPillVisibility()
             viewModel.stopTTS()
         }
 
         binding.readActionTts.setOnClickListener {
-            //scrollToDesired()
+            ttsUserPausedFollow = false
+            lockTop = null
+            lockBottom = null
+            updateTtsFollowPillVisibility()
             viewModel.startTTS()
         }
 
         binding.ttsActionForward.setOnClickListener {
+            ttsUserPausedFollow = false
+            lockTop = null
+            lockBottom = null
+            updateTtsFollowPillVisibility()
             viewModel.forwardsTTS()
         }
 
         binding.ttsActionBack.setOnClickListener {
+            ttsUserPausedFollow = false
+            lockTop = null
+            lockBottom = null
+            updateTtsFollowPillVisibility()
             viewModel.backwardsTTS()
+        }
+
+        binding.ttsResumeFollowButton.setOnClickListener {
+            ttsUserPausedFollow = false
+            lockTop = null
+            lockBottom = null
+            updateTtsFollowPillVisibility()
+            updateTTSLine(viewModel.ttsLine.value)
         }
 
         observe(viewModel.orientationLive) { position ->
@@ -1733,14 +1790,16 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     TTSHelper.TTSStatus.IsStopped -> R.drawable.ic_baseline_play_arrow_24
                 }
             )
-            if (status == TTSHelper.TTSStatus.IsRunning && viewModel.ttsScrollMode != TtsScrollMode.MANUAL) {
+            if (status == TTSHelper.TTSStatus.IsRunning && viewModel.ttsScrollMode != TtsScrollMode.MANUAL && !ttsUserPausedFollow) {
                 binding.realText.post {
                     updateTTSLine(viewModel.ttsLine.value)
                 }
-            } else if (status != TTSHelper.TTSStatus.IsRunning) {
+            } else if (status == TTSHelper.TTSStatus.IsStopped) {
+                ttsUserPausedFollow = false
                 lockTop = null
                 lockBottom = null
             }
+            updateTtsFollowPillVisibility()
         }
 
         binding.apply {
@@ -1764,7 +1823,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 hideSystemUI()
                 // otherwise we have a shitty bug with tts locking range
                 binding.root.post {
-                    updateTTSLine(viewModel.ttsLine.value)
+                    if (!ttsUserPausedFollow && viewModel.ttsScrollMode != TtsScrollMode.MANUAL) {
+                        updateTTSLine(viewModel.ttsLine.value)
+                    }
                 }
             }
         }
@@ -1861,17 +1922,21 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         isUserTouchingReader = true
-                        isUserScrollingReader = true
-                        lockTop = null
-                        lockBottom = null
-                        needsTtsResyncAfterDrag = true
+                        touchDownY = event.y
                     }
                     MotionEvent.ACTION_MOVE -> {
                         isUserTouchingReader = true
-                        isUserScrollingReader = true
-                        lockTop = null
-                        lockBottom = null
-                        needsTtsResyncAfterDrag = true
+                        val touchSlop = android.view.ViewConfiguration.get(this@ReadActivity2).scaledTouchSlop
+                        if (kotlin.math.abs(event.y - touchDownY) > touchSlop) {
+                            isUserScrollingReader = true
+                            lockTop = null
+                            lockBottom = null
+                            needsTtsResyncAfterDrag = true
+                            if (viewModel.isTTSRunning() && viewModel.ttsScrollMode == TtsScrollMode.CLASSIC_TOP) {
+                                ttsUserPausedFollow = true
+                                updateTtsFollowPillVisibility()
+                            }
+                        }
                         lastUserManualScrollMs = System.currentTimeMillis()
                         if (event.historySize <= 1) return@setOnTouchListener false
                         val start = event.getHistoricalY(0, event.historySize - 1)
@@ -1955,6 +2020,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         lockTop = null
                         lockBottom = null
                         needsTtsResyncAfterDrag = true
+                        if (viewModel.isTTSRunning() && viewModel.ttsScrollMode == TtsScrollMode.CLASSIC_TOP) {
+                            ttsUserPausedFollow = true
+                            updateTtsFollowPillVisibility()
+                        }
                         lastUserManualScrollMs = System.currentTimeMillis()
                     }
                     if (newState == RecyclerView.SCROLL_STATE_SETTLING || newState == RecyclerView.SCROLL_STATE_IDLE) {
@@ -2482,12 +2551,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     readSettingsLockTts.isChecked = mode != TtsScrollMode.MANUAL
                     readSettingsLockTts.setOnCheckedChangeListener { _, isChecked ->
                         viewModel.setTtsFollowEnabled(isChecked)
+                        ttsUserPausedFollow = false
                         refreshTtsScrollModeUi()
                         if (isChecked) {
                             lockTop = null
                             lockBottom = null
                             updateTTSLine(viewModel.ttsLine.value)
                         }
+                        updateTtsFollowPillVisibility()
                     }
                     readSettingsTtsScrollMode.text = modeText
                     readVoiceTtsScrollMode.text = modeText
@@ -2507,12 +2578,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     ) { which ->
                         val selected = modes.getOrNull(which) ?: TtsScrollMode.CLASSIC_TOP
                         viewModel.ttsScrollMode = selected
+                        ttsUserPausedFollow = false
                         lockTop = null
                         lockBottom = null
                         refreshTtsScrollModeUi()
                         if (selected != TtsScrollMode.MANUAL) {
                             updateTTSLine(viewModel.ttsLine.value)
                         }
+                        updateTtsFollowPillVisibility()
                     }
                 }
 

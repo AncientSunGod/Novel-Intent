@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 data class GlassStyleConfig(
     val cornerRadiusDp: Int = 18,
     val containerAlpha: Float = 0.80f,
+    val glassBlurPercent: Int = 55,
     val borderAlpha: Float = 0.14f,
     val accentGlow: Boolean = false,
     val compactDensity: Boolean = false,
@@ -63,10 +64,12 @@ fun Modifier.liquidGlass(
     accentGlow: Boolean = LocalGlassStyle.current.accentGlow,
 ): Modifier {
     val style = LocalGlassStyle.current
+    val blurFactor = (style.glassBlurPercent.coerceIn(0, 100)) / 100f
     val clampedAlpha = if (style.performanceMode) {
         containerAlpha.coerceIn(0.82f, 0.99f)
     } else {
-        containerAlpha.coerceIn(0.35f, 0.99f)
+        val frostShift = if (style.hasWallpaper) blurFactor * 0.08f else blurFactor * 0.04f
+        (containerAlpha + frostShift).coerceIn(0.32f, 0.99f)
     }
     val clampedBorder = borderAlpha.coerceIn(0f, 0.45f)
     val containerBase = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = clampedAlpha)
@@ -97,11 +100,16 @@ fun Modifier.liquidGlass(
     }
 
     val effectiveBorderStyle = style.borderStyle
-    val drawSheen = accentGlow || effectiveBorderStyle == "glow" || effectiveBorderStyle == "subtle" || effectiveBorderStyle == "gradient"
+    val drawSheen = blurFactor > 0.04f ||
+        accentGlow ||
+        effectiveBorderStyle == "glow" ||
+        effectiveBorderStyle == "subtle" ||
+        effectiveBorderStyle == "gradient"
+    val frostAlpha = (0.025f + blurFactor * 0.065f).coerceIn(0f, 0.11f)
     val sheenColor = if (accentGlow) {
-        primary.copy(alpha = 0.095f)
+        primary.copy(alpha = (0.06f + blurFactor * 0.07f).coerceAtMost(0.15f))
     } else {
-        Color.White.copy(alpha = 0.06f)
+        Color.White.copy(alpha = (0.035f + blurFactor * 0.065f).coerceAtMost(0.12f))
     }
 
     return this
@@ -112,11 +120,29 @@ fun Modifier.liquidGlass(
                 Brush.verticalGradient(
                     colors = listOf(
                         sheenColor,
-                        Color.White.copy(alpha = 0.015f),
+                        Color.White.copy(alpha = frostAlpha * 0.42f),
                         Color.Transparent,
                     ),
                     startY = 0f,
-                    endY = (size.height * 0.42f).coerceAtLeast(24.dp.toPx()),
+                    endY = (size.height * (0.38f + blurFactor * 0.24f)).coerceAtLeast(28.dp.toPx()),
+                )
+            } else {
+                null
+            }
+
+            val refractionBrush = if (blurFactor > 0.08f) {
+                val diagStart = if (accentGlow || effectiveBorderStyle == "gradient" || effectiveBorderStyle == "glow") {
+                    primary.copy(alpha = (0.045f * blurFactor).coerceAtMost(0.06f))
+                } else {
+                    Color.White.copy(alpha = (0.032f * blurFactor).coerceAtMost(0.045f))
+                }
+                val diagEnd = secondaryAccent.copy(alpha = (0.035f * blurFactor).coerceAtMost(0.05f))
+                Brush.linearGradient(
+                    colors = listOf(
+                        diagStart,
+                        Color.Transparent,
+                        diagEnd,
+                    ),
                 )
             } else {
                 null
@@ -132,19 +158,21 @@ fun Modifier.liquidGlass(
                 effectiveBorderStyle == "none" -> null
                 effectiveBorderStyle == "gradient" -> Brush.linearGradient(
                     colors = listOf(
+                        Color.White.copy(alpha = (0.14f + blurFactor * 0.14f).coerceAtMost(0.36f)),
                         primary.copy(alpha = maxOf(0.45f, clampedBorder)),
                         secondaryAccent.copy(alpha = maxOf(0.35f, clampedBorder * 0.9f)),
-                        onBackground.copy(alpha = clampedBorder * 0.4f),
+                        onBackground.copy(alpha = clampedBorder * 0.35f),
                     )
                 )
 
                 effectiveBorderStyle == "neon" -> SolidColor(
-                    primary.copy(alpha = maxOf(0.65f, clampedBorder + 0.2f).coerceAtMost(0.9f))
+                    primary.copy(alpha = maxOf(0.65f, clampedBorder + 0.2f).coerceAtMost(0.92f))
                 )
 
                 effectiveBorderStyle == "glow" || accentGlow -> Brush.verticalGradient(
                     colors = listOf(
-                        primary.copy(alpha = maxOf(0.42f, clampedBorder)),
+                        Color.White.copy(alpha = (0.16f + blurFactor * 0.14f).coerceAtMost(0.38f)),
+                        primary.copy(alpha = maxOf(0.40f, clampedBorder)),
                         onBackground.copy(alpha = clampedBorder * 0.35f),
                     ),
                     startY = 0f,
@@ -153,7 +181,9 @@ fun Modifier.liquidGlass(
 
                 clampedBorder > 0.005f -> Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (clampedBorder * 0.9f + 0.05f).coerceAtMost(0.35f)),
+                        Color.White.copy(
+                            alpha = (clampedBorder * 0.95f + 0.06f + blurFactor * 0.08f).coerceAtMost(0.42f)
+                        ),
                         onBackground.copy(alpha = clampedBorder * 0.55f),
                         onBackground.copy(alpha = clampedBorder * 0.25f),
                     ),
@@ -164,10 +194,33 @@ fun Modifier.liquidGlass(
                 else -> null
             }
 
+            val innerSpecularBrush = if (effectiveBorderStyle != "none" && blurFactor > 0.12f) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (0.09f + blurFactor * 0.12f).coerceAtMost(0.24f)),
+                        Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = (size.height * 0.22f).coerceAtLeast(12.dp.toPx()),
+                )
+            } else {
+                null
+            }
+
             onDrawBehind {
                 drawOutline(outline = outline, color = containerBase)
+                if (refractionBrush != null) {
+                    drawOutline(outline = outline, brush = refractionBrush)
+                }
                 if (sheenBrush != null) {
                     drawOutline(outline = outline, brush = sheenBrush)
+                }
+                if (innerSpecularBrush != null) {
+                    drawOutline(
+                        outline = outline,
+                        brush = innerSpecularBrush,
+                        style = Stroke(width = 0.8.dp.toPx()),
+                    )
                 }
                 if (borderBrush != null) {
                     drawOutline(

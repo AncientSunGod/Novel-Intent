@@ -149,10 +149,11 @@ fun KototoroBottomNav(
     val dockShape = RoundedCornerShape(dockCornerDp.dp)
     val pillShape = RoundedCornerShape((dockCornerDp - 4).coerceIn(14, 24).dp)
 
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
     val dockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.52f).coerceIn(0.22f, 0.54f)
+        (glassStyle.containerAlpha * 0.50f + blurBoost).coerceIn(0.22f, 0.58f)
     } else {
-        (glassStyle.containerAlpha * 0.84f).coerceIn(0.45f, 0.86f)
+        (glassStyle.containerAlpha * 0.82f + blurBoost * 0.5f).coerceIn(0.45f, 0.88f)
     }
 
     Box(
@@ -179,7 +180,7 @@ fun KototoroBottomNav(
                 .liquidGlass(
                     shape = dockShape,
                     containerAlpha = dockAlpha,
-                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
                     accentGlow = true,
                 ),
         ) {
@@ -282,8 +283,8 @@ fun KototoroBottomNav(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        activeColor.copy(alpha = if (isDragging) 0.32f else 0.24f),
-                                        activeColor.copy(alpha = if (isDragging) 0.16f else 0.11f),
+                                        activeColor.copy(alpha = if (isDragging) 0.34f else 0.26f),
+                                        activeColor.copy(alpha = if (isDragging) 0.17f else 0.12f),
                                     )
                                 )
                             )
@@ -291,8 +292,9 @@ fun KototoroBottomNav(
                                 width = 1.dp,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        activeColor.copy(alpha = if (isDragging) 0.72f else 0.54f),
-                                        activeColor.copy(alpha = 0.22f),
+                                        Color.White.copy(alpha = if (isDragging) 0.32f else 0.22f),
+                                        activeColor.copy(alpha = if (isDragging) 0.72f else 0.52f),
+                                        activeColor.copy(alpha = 0.20f),
                                     )
                                 ),
                                 shape = pillShape,

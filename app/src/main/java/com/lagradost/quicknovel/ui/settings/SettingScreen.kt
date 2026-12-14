@@ -1,6 +1,8 @@
 package com.lagradost.quicknovel.ui.settings
 
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
@@ -11,7 +13,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,8 +33,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -40,110 +51,130 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.edit
 import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.GlassCardShape
+import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
-import com.mihon.presentation.settings.collectAsState
-import androidx.compose.ui.draw.clip
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.cloudstream4.theme.CloudStreamPrimaryColor
 import com.lagradost.cloudstream4.theme.modeToTheme
 import com.lagradost.cloudstream4.theme.perfToColor
 import com.lagradost.cloudstream4.theme.perfToMode
-import com.lagradost.quicknovel.CrashLog
-import com.lagradost.quicknovel.BuildConfig
 import com.lagradost.quicknovel.APIRepository
+import com.lagradost.quicknovel.BuildConfig
 import com.lagradost.quicknovel.CommonActivity.activity
 import com.lagradost.quicknovel.CommonActivity.showToast
+import com.lagradost.quicknovel.CrashLog
+import com.lagradost.quicknovel.DataStore.getKey
+import com.lagradost.quicknovel.DataStore.getSharedPrefs
+import com.lagradost.quicknovel.DataStore.removeKey
+import com.lagradost.quicknovel.DataStore.setKey
+import com.lagradost.quicknovel.EPUB_KEEP_SCREEN_ACTIVE
+import com.lagradost.quicknovel.EPUB_PROGRESS_WHOLE_BOOK
+import com.lagradost.quicknovel.EPUB_SCROLL_VOL
+import com.lagradost.quicknovel.EPUB_SHOW_READER_PROGRESS
+import com.lagradost.quicknovel.EPUB_TEXT_BIONIC
 import com.lagradost.quicknovel.ErrorLoadingException
 import com.lagradost.quicknovel.FileHelper
 import com.lagradost.quicknovel.FileStorage
 import com.lagradost.quicknovel.R
+import com.lagradost.quicknovel.TOTAL_READING_TIME_MS
+import com.lagradost.quicknovel.extensions.ExtensionRepositoryManager
+import com.lagradost.quicknovel.extensions.ExtensionSetting
+import com.lagradost.quicknovel.extensions.ExtensionSettingsManager
+import com.lagradost.quicknovel.extensions.InstalledExtension
 import com.lagradost.quicknovel.mvvm.logError
 import com.lagradost.quicknovel.ui.txt
 import com.lagradost.quicknovel.util.Apis.Companion.apis
 import com.lagradost.quicknovel.util.Apis.Companion.getApiSettings
 import com.lagradost.quicknovel.util.Apis.Companion.getInstalledExtensionProviderInfo
-import com.lagradost.quicknovel.extensions.ExtensionRepositoryManager
-import com.lagradost.quicknovel.extensions.ExtensionSettingsManager
-import com.lagradost.quicknovel.extensions.ExtensionSetting
-import com.lagradost.quicknovel.extensions.InstalledExtension
 import com.lagradost.quicknovel.util.AppUtils.openInBrowser
 import com.lagradost.quicknovel.util.BackupUtils
+import com.lagradost.quicknovel.util.InAppUpdater
+import com.lagradost.quicknovel.util.InAppUpdater.Companion.checkUpdateStatus
 import com.lagradost.quicknovel.util.InAppUpdater.Companion.runAutoUpdate
 import com.lagradost.quicknovel.util.SubtitleHelper
 import com.lagradost.quicknovel.util.UIHelper.clipboardHelper
 import com.mihon.common.preference.AndroidPreferenceStore
+import com.mihon.common.preference.PreferenceData
 import com.mihon.presentation.settings.Preference
+import com.mihon.presentation.settings.PreferenceScaffold
 import com.mihon.presentation.settings.SearchableSettings
+import com.mihon.presentation.settings.SettingSearchResults
+import com.mihon.presentation.settings.SettingsData
+import com.mihon.presentation.settings.collectAsState
 import com.mihon.presentation.settings.widget.TextPreferenceWidget
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import com.lagradost.cloudstream4.compose.LocalGlassStyle
-import com.mihon.presentation.settings.PreferenceScaffold
-import com.mihon.presentation.settings.SettingSearchResults
-import com.mihon.presentation.settings.SettingsData
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class SettingCategory(
     val id: String,
@@ -154,25 +185,25 @@ enum class SettingCategory(
     Appearance(
         id = "appearance",
         title = "UI & Appearance",
-        subtitle = "Themes, custom colors, Liquid Glass, wallpaper & navigation dock",
+        subtitle = "Themes, custom colors, Crystal Glass, wallpaper & dock",
         iconRes = R.drawable.palette_24px,
     ),
     Reader(
         id = "reader",
         title = "Reader",
-        subtitle = "External reader, cleaner mode, author notes & AI translation",
+        subtitle = "TTS playback, bionic text, volume scroll & translation",
         iconRes = R.drawable.ic_baseline_menu_book_24,
     ),
     Sources(
         id = "sources",
         title = "Sources & Extensions",
-        subtitle = "Provider languages, enabled sources, LNReader repos & Cloudflare",
+        subtitle = "Provider languages, enabled sources, LNReader & Cloudflare",
         iconRes = R.drawable.extension_24px,
     ),
     Storage(
         id = "storage",
         title = "Library & Storage",
-        subtitle = "Download folder, backup location & logcat export path",
+        subtitle = "Download paths, backup location & cache cleaner",
         iconRes = R.drawable.folder_24px,
     ),
     BackupAndUpdates(
@@ -184,7 +215,7 @@ enum class SettingCategory(
     Advanced(
         id = "advanced",
         title = "Advanced & Info",
-        subtitle = "Live Logcat viewer, diagnostics & community links",
+        subtitle = "Live Logcat viewer, crash reports & community links",
         iconRes = R.drawable.article_24px,
     );
 
@@ -202,7 +233,45 @@ object SettingScreen : SearchableSettings {
         var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
         val selectedCategory = SettingCategory.fromId(selectedCategoryId)
         var searchQuery by rememberSaveable { mutableStateOf("") }
-        val groupedPreferences = buildPreferencesByCategory()
+
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val settings = rememberAppSettings()
+
+        var cacheBytes by remember { mutableLongStateOf(0L) }
+        var clearingCache by remember { mutableStateOf(false) }
+        var installedExtCount by remember { mutableIntStateOf(0) }
+        var totalReadMs by remember { mutableLongStateOf(0L) }
+        var updateCheck by remember { mutableStateOf(InAppUpdater.cachedUpdateCheck) }
+        var checkingUpdates by remember { mutableStateOf(false) }
+
+        LaunchedEffect(selectedCategoryId) {
+            withContext(Dispatchers.IO) {
+                cacheBytes = calculateAppCacheBytes(context)
+                installedExtCount = ExtensionRepositoryManager.getInstalledExtensions(context).size
+                totalReadMs = context.getKey(TOTAL_READING_TIME_MS, Long::class.java) ?: 0L
+            }
+        }
+
+        val groupedPreferences = buildPreferencesByCategory(
+            cacheBytes = cacheBytes,
+            clearingCache = clearingCache,
+            onClearCache = {
+                if (!clearingCache) {
+                    clearingCache = true
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            clearAppCacheSafe(context)
+                            cacheBytes = calculateAppCacheBytes(context)
+                        }
+                        clearingCache = false
+                        showToast("Cleared image & temp cache", Toast.LENGTH_SHORT)
+                    }
+                }
+            },
+            totalReadMs = totalReadMs,
+            updateCheck = updateCheck,
+        )
 
         if (selectedCategory != null) {
             BackHandler {
@@ -218,12 +287,13 @@ object SettingScreen : SearchableSettings {
         }
 
         val glassStyle = LocalGlassStyle.current
+        val useTransparentBackdrop = glassStyle.hasWallpaper || (!glassStyle.performanceMode && glassStyle.glassBlurPercent > 0)
         val focusManager = LocalFocusManager.current
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = if (glassStyle.hasWallpaper) {
+            containerColor = if (useTransparentBackdrop) {
                 Color.Transparent
             } else {
                 MaterialTheme.colorScheme.background
@@ -241,18 +311,18 @@ object SettingScreen : SearchableSettings {
                         (glassStyle.cornerRadiusDp + 4).coerceAtLeast(18).dp
                     )
                     val searchAlpha = if (glassStyle.hasWallpaper) {
-                        (glassStyle.containerAlpha * 0.62f).coerceIn(0.35f, 0.72f)
+                        (glassStyle.containerAlpha * 0.60f).coerceIn(0.32f, 0.72f)
                     } else {
-                        (glassStyle.containerAlpha * 0.85f).coerceIn(0.45f, 0.92f)
+                        (glassStyle.containerAlpha * 0.86f).coerceIn(0.45f, 0.92f)
                     }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
                             .liquidGlass(
                                 shape = searchShape,
                                 containerAlpha = searchAlpha,
-                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                             )
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -261,7 +331,7 @@ object SettingScreen : SearchableSettings {
                         Icon(
                             painter = painterResource(R.drawable.search_icon),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
                         Box(
@@ -270,8 +340,8 @@ object SettingScreen : SearchableSettings {
                         ) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "Search settings...",
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    text = "Search settings, glass, TTS, backup…",
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -304,28 +374,25 @@ object SettingScreen : SearchableSettings {
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = getTitleRes(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                text = "${SettingCategory.entries.size} dedicated sections",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                        RoundedCornerShape(10.dp),
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
@@ -372,32 +439,161 @@ object SettingScreen : SearchableSettings {
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = innerPadding.calculateTopPadding() + 4.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 112.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(
-                        items = SettingCategory.entries,
-                        key = { it.id },
-                    ) { category ->
-                        val groups = groupedPreferences[category].orEmpty()
-                        val totalItems = groups.sumOf { pref ->
-                            when (pref) {
-                                is Preference.PreferenceGroup -> pref.preferenceItems.size
-                                is Preference.PreferenceItem<*, *> -> 1
+                val presets = remember {
+                    listOf(
+                        "midnight_glass" to "Midnight Glass",
+                        "amoled_pure" to "AMOLED Pure",
+                        "warm_paper" to "Warm Paper",
+                        "default_dark" to "Default Dark",
+                    )
+                }
+
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val columns = if (maxWidth >= 600.dp) 3 else 2
+                    val rows = remember(SettingCategory.entries, columns) {
+                        SettingCategory.entries.chunked(columns)
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = innerPadding.calculateTopPadding() + 2.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 112.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        item(key = "hero_control_card") {
+                            HeroControlCard(
+                                title = getTitleRes(),
+                                installedExtCount = installedExtCount,
+                                totalReadMs = totalReadMs,
+                                cacheBytes = cacheBytes,
+                                updateCheck = updateCheck,
+                                checkingUpdates = checkingUpdates,
+                                onCheckUpdates = {
+                                    if (!checkingUpdates) {
+                                        checkingUpdates = true
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                activity?.checkUpdateStatus(force = true)
+                                            }
+                                            updateCheck = result
+                                            checkingUpdates = false
+                                            if (result?.shouldUpdate == true) {
+                                                withContext(Dispatchers.IO) {
+                                                    activity?.runAutoUpdate(false)
+                                                }
+                                            } else {
+                                                showToast(R.string.no_update_found, Toast.LENGTH_SHORT)
+                                            }
+                                        }
+                                    }
+                                },
+                                onOpenCategory = { selectedCategoryId = it.id },
+                            )
+                        }
+
+                        item(key = "quick_presets_strip") {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                items(presets, key = { it.first }) { (id, label) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidGlass(
+                                                shape = RoundedCornerShape(14.dp),
+                                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
+                                            )
+                                            .clickable {
+                                                settings.ui.applyAppearancePreset(id)
+                                                showToast("Applied $label preset", Toast.LENGTH_SHORT)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                    }
+                                }
+                                item(key = "quick_clear_cache") {
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidGlass(
+                                                shape = RoundedCornerShape(14.dp),
+                                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                                                accentGlow = true,
+                                            )
+                                            .clickable(enabled = !clearingCache) {
+                                                clearingCache = true
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        clearAppCacheSafe(context)
+                                                        cacheBytes = calculateAppCacheBytes(context)
+                                                    }
+                                                    clearingCache = false
+                                                    showToast("Cleared image & temp cache", Toast.LENGTH_SHORT)
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = if (clearingCache) "Clearing…" else "Clear Cache · ${formatByteSize(cacheBytes)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
                             }
                         }
-                        SettingCategoryCard(
-                            category = category,
-                            itemCount = totalItems,
-                            onClick = { selectedCategoryId = category.id },
-                        )
+
+                        items(
+                            items = rows,
+                            key = { row -> row.joinToString("_") { it.id } },
+                        ) { rowCategories ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                rowCategories.forEach { category ->
+                                    val groups = groupedPreferences[category].orEmpty()
+                                    val totalItems = groups.sumOf { pref ->
+                                        when (pref) {
+                                            is Preference.PreferenceGroup -> pref.preferenceItems.size
+                                            is Preference.PreferenceItem<*, *> -> 1
+                                        }
+                                    }
+                                    val badgeText = when (category) {
+                                        SettingCategory.Sources -> "$installedExtCount plugins"
+                                        SettingCategory.Storage -> formatByteSize(cacheBytes)
+                                        SettingCategory.BackupAndUpdates ->
+                                            updateCheck?.takeIf { it.shouldUpdate }?.updateVersion?.let { "v$it ↑" }
+                                                ?: "v${BuildConfig.VERSION_NAME}"
+                                        SettingCategory.Reader ->
+                                            if (totalReadMs > 0L) formatReadingDuration(totalReadMs) else "$totalItems options"
+                                        SettingCategory.Appearance -> "${glassStyle.glassBlurPercent}% blur"
+                                        SettingCategory.Advanced -> "$totalItems tools"
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        SettingCategoryFolderCard(
+                                            category = category,
+                                            itemCount = totalItems,
+                                            statusBadge = badgeText,
+                                            onClick = { selectedCategoryId = category.id },
+                                        )
+                                    }
+                                }
+                                repeat(columns - rowCategories.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -465,7 +661,13 @@ object SettingScreen : SearchableSettings {
     }
 
     @Composable
-    private fun buildPreferencesByCategory(): Map<SettingCategory, List<Preference>> {
+    private fun buildPreferencesByCategory(
+        cacheBytes: Long = 0L,
+        clearingCache: Boolean = false,
+        onClearCache: () -> Unit = {},
+        totalReadMs: Long = 0L,
+        updateCheck: InAppUpdater.Companion.Update? = InAppUpdater.cachedUpdateCheck,
+    ): Map<SettingCategory, List<Preference>> {
         val context = LocalContext.current
         val store = AndroidPreferenceStore(context)
         val scope = rememberCoroutineScope()
@@ -573,46 +775,38 @@ object SettingScreen : SearchableSettings {
                                         .isCloudflareRecoveryEnabled()
                                 )
                             }
-                            Surface(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                tonalElevation = 1.dp,
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "Retry blocked LNReader requests in the in-app browser",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(end = 12.dp),
-                                        )
-                                        Switch(
-                                            checked = enabled,
-                                            onCheckedChange = { value ->
-                                                enabled = value
-                                                com.lagradost.quicknovel.extensions.ExtensionHttpClient
-                                                    .setCloudflareRecoveryEnabled(value)
-                                            },
-                                        )
-                                    }
                                     Text(
-                                        "When a site returns a browser-verification response, Novel Intent can open its browser session once and retry with the site's returned cookies. The site still controls access.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = "Retry blocked LNReader requests in the in-app browser",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 12.dp),
+                                    )
+                                    Switch(
+                                        checked = enabled,
+                                        onCheckedChange = { value ->
+                                            enabled = value
+                                            com.lagradost.quicknovel.extensions.ExtensionHttpClient
+                                                .setCloudflareRecoveryEnabled(value)
+                                        },
                                     )
                                 }
+                                Text(
+                                    "When a site returns a browser-verification response, Novel Intent can open its browser session once and retry with the site's returned cookies. The site still controls access.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         },
                     ),
@@ -1107,6 +1301,7 @@ object SettingScreen : SearchableSettings {
                         title = "Live Theme & Glass Preview",
                         content = {
                             val opacity by settings.ui.glassOpacity.collectAsState()
+                            val blurPercent by settings.ui.glassBlurPercent.collectAsState()
                             val border by settings.ui.glassBorderIntensity.collectAsState()
                             val radius by settings.ui.glassCornerRadius.collectAsState()
                             val glow by settings.ui.glassAccentGlow.collectAsState()
@@ -1116,37 +1311,28 @@ object SettingScreen : SearchableSettings {
                             val perfMode by settings.ui.performanceMode.collectAsState()
                             val accentGradient by settings.ui.accentGradientEnabled.collectAsState()
                             val accentEndColor by settings.ui.accentGradientEndColor.collectAsState()
-                            val hasWallpaper = settings.ui.wallpaperUri.collectAsState().value.isNotBlank()
 
                             val accentBrush = if (accentGradient) {
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                Brush.horizontalGradient(
                                     listOf(
                                         MaterialTheme.colorScheme.primary,
                                         Color(accentEndColor),
                                     )
                                 )
                             } else {
-                                androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary)
+                                SolidColor(MaterialTheme.colorScheme.primary)
                             }
 
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    .clip(RoundedCornerShape(radius.dp))
-                                    .background(MaterialTheme.colorScheme.background.copy(alpha = if (hasWallpaper) 0.72f else 1f))
-                                    .border(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant,
-                                        RoundedCornerShape(radius.dp)
-                                    )
-                                    .padding(if (compact) 10.dp else 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .liquidGlass(shape = GlassCardShape())
+                                        .liquidGlass(shape = GlassCardShape(), accentGlow = true)
                                         .padding(if (compact) 10.dp else 14.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1162,7 +1348,7 @@ object SettingScreen : SearchableSettings {
                                             color = MaterialTheme.colorScheme.onBackground,
                                         )
                                         Text(
-                                            text = "${borderStyle.replaceFirstChar { it.uppercase() }} · ${radius}dp · ${opacity}% · Font ${fontScale}%${if (perfMode) " · Perf" else ""}${if (glow) " · Glow" else ""}",
+                                            text = "${borderStyle.replaceFirstChar { it.uppercase() }} · ${radius}dp · Opacity ${opacity}% · Blur ${blurPercent}% · Font ${fontScale}%${if (perfMode) " · Perf" else ""}${if (glow) " · Glow" else ""}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
@@ -1307,6 +1493,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.palette_24px),
                         title = "Light theme anti-glare dim (%)",
                         subtitle = "Softens bright white surfaces in light themes",
+                        valueString = "${settings.ui.lightGlareDim.collectAsState().value}%",
                         valueRange = 0..25,
                         steps = 0,
                         preference = settings.ui.lightGlareDim,
@@ -1324,7 +1511,7 @@ object SettingScreen : SearchableSettings {
         )
 
         val glassGroup = Preference.PreferenceGroup(
-                title = "Liquid Glass & Visual Effects",
+                title = "Crystal Glass & Visual Effects",
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.ListPreference(
                         icon = painterResource(R.drawable.palette_24px),
@@ -1340,16 +1527,27 @@ object SettingScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.SliderPreference(
                         icon = painterResource(R.drawable.palette_24px),
-                        title = "Liquid Glass opacity (%)",
+                        title = "Crystal Glass opacity (%)",
                         subtitle = "Transparency of cards and floating containers",
+                        valueString = "${settings.ui.glassOpacity.collectAsState().value}%",
                         valueRange = 40..98,
                         steps = 0,
                         preference = settings.ui.glassOpacity,
                     ),
                     Preference.PreferenceItem.SliderPreference(
                         icon = painterResource(R.drawable.palette_24px),
+                        title = stringResource(R.string.glass_blur_percent),
+                        subtitle = "Optical frost, aurora depth & backdrop blur intensity",
+                        valueString = "${settings.ui.glassBlurPercent.collectAsState().value}%",
+                        valueRange = 0..100,
+                        steps = 0,
+                        preference = settings.ui.glassBlurPercent,
+                    ),
+                    Preference.PreferenceItem.SliderPreference(
+                        icon = painterResource(R.drawable.palette_24px),
                         title = "Glass border intensity (%)",
                         subtitle = "Edge highlight visibility on glass surfaces",
+                        valueString = "${settings.ui.glassBorderIntensity.collectAsState().value}%",
                         valueRange = 0..40,
                         steps = 0,
                         preference = settings.ui.glassBorderIntensity,
@@ -1358,6 +1556,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.palette_24px),
                         title = "Card corner radius (dp)",
                         subtitle = "Roundness of glass cards and containers",
+                        valueString = "${settings.ui.glassCornerRadius.collectAsState().value}dp",
                         valueRange = 8..28,
                         steps = 0,
                         preference = settings.ui.glassCornerRadius,
@@ -1383,7 +1582,7 @@ object SettingScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         icon = painterResource(R.drawable.restore_page_24px),
                         title = "Reset glass & effects to defaults",
-                        subtitle = "Restore default Liquid Glass opacity, border style, radius & effects",
+                        subtitle = "Restore default Crystal Glass opacity, blur, border style, radius & effects",
                         onClick = {
                             settings.ui.resetGlassToDefaults()
                             showToast("Glass & visual effects reset", Toast.LENGTH_SHORT)
@@ -1416,6 +1615,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.palette_24px),
                         title = "Background blur (Android 12+)",
                         subtitle = "Soften wallpaper behind glass surfaces",
+                        valueString = "${settings.ui.wallpaperBlur.collectAsState().value}dp",
                         valueRange = 0..25,
                         steps = 0,
                         preference = settings.ui.wallpaperBlur,
@@ -1424,6 +1624,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.palette_24px),
                         title = "Background dim (%)",
                         subtitle = "Darken wallpaper for easier card & text legibility",
+                        valueString = "${settings.ui.wallpaperDim.collectAsState().value}%",
                         valueRange = 0..90,
                         steps = 0,
                         preference = settings.ui.wallpaperDim,
@@ -1432,6 +1633,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.palette_24px),
                         title = "Background vignette (%)",
                         subtitle = "Radial edge shading around screen borders",
+                        valueString = "${settings.ui.wallpaperVignette.collectAsState().value}%",
                         valueRange = 0..100,
                         steps = 0,
                         preference = settings.ui.wallpaperVignette,
@@ -1440,6 +1642,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.palette_24px),
                         title = "Film grain texture (%)",
                         subtitle = "Subtle tactile grain overlay over custom wallpaper",
+                        valueString = "${settings.ui.wallpaperGrain.collectAsState().value}%",
                         valueRange = 0..60,
                         steps = 0,
                         preference = settings.ui.wallpaperGrain,
@@ -1463,6 +1666,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.article_24px),
                         title = "Floating navigation bar width (dp)",
                         subtitle = "420dp uses full screen width; smaller values center a compact pill dock",
+                        valueString = "${settings.ui.navbarWidthDp.collectAsState().value}dp",
                         valueRange = 240..420,
                         steps = 0,
                         preference = settings.ui.navbarWidthDp,
@@ -1471,6 +1675,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.article_24px),
                         title = "Interface font scale (%)",
                         subtitle = "Scale app UI typography independently of reader font size",
+                        valueString = "${settings.ui.appFontScalePercent.collectAsState().value}%",
                         valueRange = 85..125,
                         steps = 0,
                         preference = settings.ui.appFontScalePercent,
@@ -1499,15 +1704,23 @@ object SettingScreen : SearchableSettings {
                 )
         )
 
+        val updateSubtitle = when {
+            updateCheck?.shouldUpdate == true ->
+                "Current v${BuildConfig.VERSION_NAME} · Update v${updateCheck.updateVersion} ready!"
+            updateCheck != null ->
+                "Current v${BuildConfig.VERSION_NAME} · Up to date"
+            else ->
+                "Current v${BuildConfig.VERSION_NAME} · Tap to check GitHub releases"
+        }
+
         val appSettingsGroup = Preference.PreferenceGroup(
                 title = stringResource(R.string.app_settings),
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.TextPreference(
                         icon = painterResource(R.drawable.mobile_arrow_down_24px),
                         title = stringResource(R.string.check_for_update),
-                        subtitle = BuildConfig.VERSION_NAME,
+                        subtitle = updateSubtitle,
                         onClick = {
-                            // Todo refactor
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     if (true != activity?.runAutoUpdate(false)) {
@@ -1586,6 +1799,12 @@ object SettingScreen : SearchableSettings {
                 )
             )
 
+        val bionicPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_TEXT_BIONIC, false) }
+        val volumeScrollPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_SCROLL_VOL, true) }
+        val showProgressPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_SHOW_READER_PROGRESS, true) }
+        val wholeBookProgressPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_PROGRESS_WHOLE_BOOK, false) }
+        val keepScreenAwakePref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_KEEP_SCREEN_ACTIVE, false) }
+
         val readerGroup = Preference.PreferenceGroup(
                 title = stringResource(R.string.reader_settings),
                 preferenceItems = persistentListOf(
@@ -1633,6 +1852,36 @@ object SettingScreen : SearchableSettings {
                             true
                         },
                     ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.article_24px),
+                        title = stringResource(R.string.bionic_reading),
+                        subtitle = "Highlight word beginnings to boost reading speed",
+                        preference = bionicPref,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.ic_baseline_volume_up_24),
+                        title = stringResource(R.string.scroll_with_volume_keys),
+                        subtitle = "Turn pages or scroll text with hardware volume buttons",
+                        preference = volumeScrollPref,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.article_24px),
+                        title = stringResource(R.string.show_reading_progress),
+                        subtitle = "Display reading progress bar along the reader margin",
+                        preference = showProgressPref,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.ic_baseline_menu_book_24),
+                        title = stringResource(R.string.progress_whole_book),
+                        subtitle = "Track progress across the entire novel instead of the current chapter",
+                        preference = wholeBookProgressPref,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.article_24px),
+                        title = stringResource(R.string.keep_screen_active),
+                        subtitle = "Prevent screen sleep while reading chapters",
+                        preference = keepScreenAwakePref,
+                    ),
                     Preference.PreferenceItem.ListPreference(
                         icon = painterResource(R.drawable.translate_24px),
                         title = stringResource(R.string.translation_engine_mode),
@@ -1644,26 +1893,34 @@ object SettingScreen : SearchableSettings {
                                 stringResource(R.string.translation_engine_improved),
                         ),
                     ),
-                    // Removed as the actual bloat filtering is shit and not very useful,
-                    // but can increase the time too much
-                    /*Preference.PreferenceItem.SwitchPreference(
-                        icon = painterResource(R.drawable.ic_baseline_edit_24),
-                        title = stringResource(R.string.remove_bloat),
-                        subtitle = stringResource(R.string.remove_bloat_desc),
-                        pref = store.getBoolean(
-                            stringResource(R.string.remove_external_key),
-                            true,
-                        ),
-                    ),*/
+                    Preference.PreferenceItem.TextPreference(
+                        icon = painterResource(R.drawable.ic_baseline_history_24),
+                        title = "Total reading time",
+                        subtitle = if (totalReadMs > 0L) {
+                            "${formatReadingDuration(totalReadMs)} recorded across all novels"
+                        } else {
+                            "No reading session recorded yet"
+                        },
+                    ),
                 )
             )
 
         val storageGroup = Preference.PreferenceGroup(
-                title = "Storage Locations",
+                title = "Storage Locations & Cache",
                 preferenceItems = persistentListOf(
                     downloads,
                     backup,
                     logcat,
+                    Preference.PreferenceItem.TextPreference(
+                        icon = painterResource(R.drawable.delete_24px),
+                        title = stringResource(R.string.clear_cache),
+                        subtitle = if (clearingCache) {
+                            "Clearing cached images and temporary files…"
+                        } else {
+                            "${formatByteSize(cacheBytes)} used · Keeps downloaded books, extensions & settings"
+                        },
+                        onClick = onClearCache,
+                    ),
                 )
             )
 
@@ -1692,9 +1949,9 @@ object SettingScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         icon = painterResource(R.drawable.ic_github_logo),
                         title = "Novel Intent source code",
-                        subtitle = "https://github.com/AncientSunGod/qn",
+                        subtitle = "https://github.com/AncientSunGod/Novel-Intent",
                         onClick = {
-                            openInBrowser("https://github.com/AncientSunGod/qn")
+                            openInBrowser("https://github.com/AncientSunGod/Novel-Intent")
                         }
                     ),
                     Preference.PreferenceItem.TextPreference(
@@ -1710,7 +1967,7 @@ object SettingScreen : SearchableSettings {
                         title = "Open-source licences & credits",
                         subtitle = "Upstream attribution, GPL-3.0 and third-party notices",
                         onClick = {
-                            openInBrowser("https://github.com/AncientSunGod/qn/blob/main/NOTICE.md")
+                            openInBrowser("https://github.com/AncientSunGod/Novel-Intent/blob/main/NOTICE.md")
                         }
                     ),
                     Preference.PreferenceItem.TextPreference(
@@ -1751,54 +2008,290 @@ object SettingScreen : SearchableSettings {
 }
 
 @Composable
-private fun SettingCategoryCard(
+private fun HeroControlCard(
+    title: String,
+    installedExtCount: Int,
+    totalReadMs: Long,
+    cacheBytes: Long,
+    updateCheck: InAppUpdater.Companion.Update?,
+    checkingUpdates: Boolean,
+    onCheckUpdates: () -> Unit,
+    onOpenCategory: (SettingCategory) -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = GlassCardShape(),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
+                accentGlow = true,
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "${SettingCategory.entries.size} modular folders · Crystal Glass UI",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (updateCheck?.shouldUpdate == true) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        }
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable(enabled = !checkingUpdates, onClick = onCheckUpdates)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = when {
+                        checkingUpdates -> "Checking…"
+                        updateCheck?.shouldUpdate == true -> "Update v${updateCheck.updateVersion}"
+                        updateCheck != null -> "Up to date"
+                        else -> "Check Updates"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (updateCheck?.shouldUpdate == true) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HeroStatTile(
+                label = "Extensions",
+                value = "$installedExtCount active",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCategory(SettingCategory.Sources) },
+            )
+            HeroStatTile(
+                label = "Read Time",
+                value = if (totalReadMs > 0L) formatReadingDuration(totalReadMs) else "0m",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCategory(SettingCategory.Reader) },
+            )
+            HeroStatTile(
+                label = "Cache",
+                value = formatByteSize(cacheBytes),
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCategory(SettingCategory.Storage) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroStatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+            .border(
+                width = 0.8.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun folderCardShape(cornerRadiusPx: Float, tabHeightPx: Float): Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val r = cornerRadiusPx.coerceIn(12f, minOf(w, h) * 0.2f)
+    val tabH = tabHeightPx.coerceIn(6f, h * 0.16f)
+    val tabW = (w * 0.44f).coerceAtLeast(r * 2.2f)
+    val slope = tabH * 0.85f
+
+    moveTo(0f, r)
+    quadraticTo(0f, 0f, r, 0f)
+    lineTo((tabW - slope).coerceAtLeast(r), 0f)
+    quadraticTo(tabW, 0f, tabW + slope * 0.6f, tabH * 0.55f)
+    lineTo(tabW + slope, tabH)
+    lineTo(w - r, tabH)
+    quadraticTo(w, tabH, w, tabH + r)
+    lineTo(w, h - r)
+    quadraticTo(w, h, w - r, h)
+    lineTo(r, h)
+    quadraticTo(0f, h, 0f, h - r)
+    close()
+}
+
+@Composable
+private fun SettingCategoryFolderCard(
     category: SettingCategory,
     itemCount: Int,
+    statusBadge: String,
     onClick: () -> Unit,
 ) {
     val glassStyle = LocalGlassStyle.current
     val compact = glassStyle.compactDensity
-    Surface(
+    val density = LocalDensity.current
+    val cornerPx = with(density) { glassStyle.cornerRadiusDp.dp.toPx() }
+    val tabHeightPx = with(density) { 18.dp.toPx() }
+    val folderShape = remember(cornerPx, tabHeightPx) { folderCardShape(cornerPx, tabHeightPx) }
+
+    val categoryAccent = when (category) {
+        SettingCategory.Appearance -> MaterialTheme.colorScheme.primary
+        SettingCategory.Reader -> Color(0xFF2DD4BF)
+        SettingCategory.Sources -> Color(0xFF60A5FA)
+        SettingCategory.Storage -> Color(0xFFF59E0B)
+        SettingCategory.BackupAndUpdates -> Color(0xFFF472B6)
+        SettingCategory.Advanced -> Color(0xFFA78BFA)
+    }
+    val categoryTag = when (category) {
+        SettingCategory.Appearance -> "THEME"
+        SettingCategory.Reader -> "READER"
+        SettingCategory.Sources -> "SOURCES"
+        SettingCategory.Storage -> "FILES"
+        SettingCategory.BackupAndUpdates -> "SYNC"
+        SettingCategory.Advanced -> "TOOLS"
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = GlassCardShape())
-            .clickable(onClick = onClick),
-        color = Color.Transparent,
+            .liquidGlass(
+                shape = folderShape,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
+                accentGlow = glassStyle.accentGlow,
+            )
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        categoryAccent.copy(alpha = 0.12f),
+                        Color.Transparent,
+                    )
+                ),
+                folderShape,
+            )
+            .clickable(onClick = onClick)
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = if (compact) 12.dp else 14.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(if (compact) 40.dp else 44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                        shape = RoundedCornerShape(14.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(category.iconRes),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
+                    text = categoryTag,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = categoryAccent,
+                    letterSpacing = 0.6.sp,
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(categoryAccent.copy(alpha = 0.14f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "$itemCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = categoryAccent,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (compact) 38.dp else 42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(categoryAccent.copy(alpha = 0.16f))
+                        .border(
+                            width = 1.dp,
+                            color = categoryAccent.copy(alpha = 0.34f),
+                            shape = RoundedCornerShape(13.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(category.iconRes),
+                        contentDescription = null,
+                        tint = categoryAccent,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+                Icon(
+                    painter = painterResource(R.drawable.arrow_back_24px),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = 180f },
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
                     text = category.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1808,22 +2301,115 @@ private fun SettingCategoryCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
+                    minLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "$itemCount settings",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    lineHeight = 16.sp,
                 )
             }
-            Icon(
-                painter = painterResource(R.drawable.arrow_back_24px),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer { rotationZ = 180f },
+
+            Text(
+                text = statusBadge,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = categoryAccent.copy(alpha = 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+private class ReaderDataStoreBooleanPreference(
+    private val context: Context,
+    private val key: String,
+    private val defaultValue: Boolean,
+) : PreferenceData<Boolean> {
+    private val prefs: SharedPreferences = context.getSharedPrefs()
+
+    override fun key(): String = key
+
+    override fun get(): Boolean = context.getKey(key, Boolean::class.java) ?: defaultValue
+
+    override fun set(value: Boolean) {
+        context.setKey(key, value)
+    }
+
+    override fun isSet(): Boolean = prefs.contains(key)
+
+    override fun delete() {
+        context.removeKey(key)
+    }
+
+    override fun defaultValue(): Boolean = defaultValue
+
+    override fun changes(): Flow<Boolean> = callbackFlow {
+        trySend(get())
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (changedKey == key || changedKey == null) {
+                trySend(get())
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        awaitClose {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    override fun stateIn(scope: CoroutineScope): StateFlow<Boolean> =
+        changes().stateIn(scope, SharingStarted.Eagerly, get())
+}
+
+internal fun formatByteSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes < 1024L -> "$bytes B"
+        bytes < mb -> String.format(Locale.US, "%.1f KB", bytes / kb)
+        bytes < gb -> String.format(Locale.US, "%.1f MB", bytes / mb)
+        else -> String.format(Locale.US, "%.2f GB", bytes / gb)
+    }
+}
+
+internal fun formatReadingDuration(totalMs: Long): String {
+    if (totalMs <= 0L) return "0m"
+    val totalMinutes = (totalMs / 60_000L).coerceAtLeast(1L)
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        hours > 0L && minutes > 0L -> "${hours}h ${minutes}m"
+        hours > 0L -> "${hours}h"
+        else -> "${minutes}m"
+    }
+}
+
+private fun directorySizeBytes(dir: File?): Long {
+    if (dir == null || !dir.exists()) return 0L
+    var total = 0L
+    val stack = ArrayDeque<File>()
+    stack.addLast(dir)
+    while (stack.isNotEmpty()) {
+        val current = stack.removeLast()
+        if (current.isFile) {
+            total += current.length()
+        } else if (current.isDirectory) {
+            current.listFiles()?.forEach { child -> stack.addLast(child) }
+        }
+    }
+    return total
+}
+
+private fun calculateAppCacheBytes(context: Context): Long {
+    return directorySizeBytes(context.cacheDir) + directorySizeBytes(context.externalCacheDir)
+}
+
+private fun clearAppCacheSafe(context: Context) {
+    listOfNotNull(context.cacheDir, context.externalCacheDir).forEach { dir ->
+        runCatching {
+            dir.listFiles()?.forEach { child ->
+                child.deleteRecursively()
+            }
         }
     }
 }

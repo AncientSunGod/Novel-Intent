@@ -71,6 +71,25 @@ class InAppUpdater {
         )
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false).build()
 
+        @Volatile
+        var cachedUpdateCheck: Update? = null
+            private set
+
+        @Volatile
+        private var lastUpdateCheckMs: Long = 0L
+
+        suspend fun Activity.checkUpdateStatus(force: Boolean = false): Update {
+            val now = System.currentTimeMillis()
+            val cached = cachedUpdateCheck
+            if (!force && cached != null && (now - lastUpdateCheckMs) < 15 * 60 * 1000L) {
+                return cached
+            }
+            return getAppUpdate().also { result ->
+                cachedUpdateCheck = result
+                lastUpdateCheckMs = System.currentTimeMillis()
+            }
+        }
+
         private suspend fun Activity.getAppUpdate(): Update {
             try {
                 val url = "https://api.github.com/repos/LagradOst/QuickNovel/releases/latest"
@@ -80,22 +99,6 @@ class InAppUpdater {
 
                 val versionRegex = Regex("""(.*?((\d)\.(\d)\.(\d)).*\.apk)""")
 
-                /*
-                val releases = response.map { it.assets }.flatten()
-                    .filter { it.content_type == "application/vnd.android.package-archive" }
-                val found =
-                    releases.sortedWith(compareBy {
-                        versionRegex.find(it.name)?.groupValues?.get(2)
-                    }).toList().lastOrNull()*/
-//                val found =
-//                    response.sortedWith(compareBy { release ->
-//                        release.assets.filter { it.content_type == "application/vnd.android.package-archive" }
-//                            .getOrNull(0)?.name?.let { it1 ->
-//                                versionRegex.find(
-//                                    it1
-//                                )?.groupValues?.get(2)
-//                            }
-//                    }).toList().lastOrNull()
                 val foundAsset = response.assets.getOrNull(0)
                 val currentVersion = packageName?.let {
                     packageManager.getPackageInfo(

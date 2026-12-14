@@ -389,4 +389,7 @@
     <string name="tts_scroll_classic_top">Classic Top-Anchored (Original)</string>
     <string name="tts_scroll_sticky_lock">Sticky Band Lock</string>
     <string name="tts_scroll_manual">Manual (Free Scroll)</string>
+    <string name="tts_sync_follow">Sync to TTS</string>
+    <string name="glass_blur_percent">Crystal Glass blur (%)</string>
+    <string name="clear_cache">Clear image &amp; temp cache</string>
 </resources>

@@ -386,6 +386,28 @@
                     android:transformPivotX="0dp" />
         </FrameLayout>
 
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/tts_resume_follow_button"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="98dp"
+                android:background="@drawable/spatial_glass_card"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/tts_sync_follow"
+                android:textAllCaps="false"
+                android:textColor="?attr/textColor"
+                android:textSize="13sp"
+                android:visibility="gone"
+                app:backgroundTint="@null"
+                app:icon="@drawable/ic_baseline_volume_up_24"
+                app:iconSize="16dp"
+                app:iconTint="?attr/colorAccent"
+                tools:visibility="visible" />
+
         <LinearLayout
                 android:background="@drawable/spatial_glass_card"
                 android:elevation="0dp"

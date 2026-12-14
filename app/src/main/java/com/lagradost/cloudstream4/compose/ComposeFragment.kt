@@ -5,8 +5,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -60,6 +62,7 @@ fun CloudStreamThemeAppSettings(
     val customTextColor by settings.ui.customTextColor.collectAsState()
     val lightGlareDim by settings.ui.lightGlareDim.collectAsState()
     val glassOpacity by settings.ui.glassOpacity.collectAsState()
+    val glassBlurPercent by settings.ui.glassBlurPercent.collectAsState()
     val glassBorder by settings.ui.glassBorderIntensity.collectAsState()
     val glassRadius by settings.ui.glassCornerRadius.collectAsState()
     val glassGlow by settings.ui.glassAccentGlow.collectAsState()
@@ -88,6 +91,7 @@ fun CloudStreamThemeAppSettings(
         glassStyle = GlassStyleConfig(
             cornerRadiusDp = glassRadius.coerceIn(8, 28),
             containerAlpha = (glassOpacity.coerceIn(40, 98)) / 100f,
+            glassBlurPercent = glassBlurPercent.coerceIn(0, 100),
             borderAlpha = (glassBorder.coerceIn(0, 40)) / 100f,
             accentGlow = glassGlow,
             compactDensity = compactDensity,
@@ -115,6 +119,19 @@ fun CloudStreamThemeAppSettings(
                         dimPercent = wallpaperDim,
                         vignettePercent = wallpaperVignette,
                         grainPercent = wallpaperGrain,
+                        performanceMode = performanceMode,
+                        glassBlurPercent = glassBlurPercent,
+                    )
+                    content()
+                }
+            } else if (renderWallpaperBackdrop && !performanceMode && glassBlurPercent > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    AmbientCrystalBackdrop(
+                        blurPercent = glassBlurPercent,
                         performanceMode = performanceMode,
                     )
                     content()

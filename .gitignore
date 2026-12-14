@@ -8,3 +8,17 @@
 .externalNativeBuild
 .cxx
 .kotlin/
+
+# Workspace-only, signing, temporary sync, and generated build artifacts
+.env
+.env.*
+debug.keystore
+debug.keystore.base64
+*.keystore
+*.jks
+sync-package/
+.build-outputs/
+.aistudio/
+app/build/
+*.apk
+*.aab
