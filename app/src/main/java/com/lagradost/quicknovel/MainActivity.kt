@@ -68,6 +68,9 @@ import com.lagradost.quicknovel.mvvm.logError
 import com.lagradost.quicknovel.mvvm.safe
 import com.lagradost.quicknovel.network.CloudflareKiller
 import com.lagradost.quicknovel.providers.RedditProvider
+import com.lagradost.quicknovel.updates.UpdateCenterStore
+import com.lagradost.quicknovel.updates.UpdatesCheckWorker
+import com.lagradost.quicknovel.updates.UpdatesWorkScheduler
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
 import com.lagradost.quicknovel.ui.download.DownloadFragment
 import com.lagradost.quicknovel.ui.result.ResultFragment2
@@ -527,6 +530,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra(UpdatesCheckWorker.EXTRA_OPEN_UPDATES, false)) {
+            intent.removeExtra(UpdatesCheckWorker.EXTRA_OPEN_UPDATES)
+            runOnUiThread {
+                navigate(R.id.navigation_updates)
+            }
+            return
+        }
         if (intent.action == Intent.ACTION_SEND) {
             val extraText = try { // I don't trust android
                 intent.getStringExtra(Intent.EXTRA_TEXT)
@@ -571,6 +581,7 @@ class MainActivity : AppCompatActivity() {
             R.id.navigation_history,
             R.id.navigation_download,
             R.id.navigation_search,
+            R.id.navigation_updates,
             R.id.navigation_settings,
         ).contains(destination.id)
 
@@ -622,9 +633,11 @@ class MainActivity : AppCompatActivity() {
         mainBinding.navView.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
+                val unreadUpdatesCount by UpdateCenterStore.unreadCount.collectAsState()
                 CloudStreamThemeAppSettings(renderWallpaperBackdrop = false) {
                     KototoroBottomNav(
                         activeDestinationId = activeNavDestinationId,
+                        unreadUpdatesCount = unreadUpdatesCount,
                         onSelectDestination = { destinationId ->
                             val controller = navController ?: return@KototoroBottomNav
                             if (controller.currentDestination?.id == destinationId) {
@@ -871,6 +884,11 @@ class MainActivity : AppCompatActivity() {
         // Note that android can normally not request 2 permissions at once
         // But storage permissions are not required for android 13, but notifications are
         requestNotificationsSafely()
+
+        ioSafe {
+            UpdateCenterStore.ensureLoaded(applicationContext)
+            UpdatesWorkScheduler.syncFromSettings(applicationContext)
+        }
 
         printProviders()
 

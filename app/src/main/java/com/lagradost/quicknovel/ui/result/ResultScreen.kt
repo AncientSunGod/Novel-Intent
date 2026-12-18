@@ -799,6 +799,15 @@ object ResultScreen {
                             ) {
                                 onAction(ResultPageAction.OpenBookmark)
                             }
+                            if (!response.isImported) {
+                                TextIcon(
+                                    text = stringResource(if (state.isFollowed) R.string.following_updates else R.string.follow_updates),
+                                    icon = if (state.isFollowed) R.drawable.ic_baseline_notifications_active_24 else R.drawable.notifications_active_24px,
+                                    tint = if (state.isFollowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                                ) {
+                                    onAction(ResultPageAction.ToggleFollow)
+                                }
+                            }
                             TextIcon(
                                 stringResource(R.string.download_open_action),
                                 R.drawable.ic_baseline_public_24,
@@ -2388,8 +2397,10 @@ object ResultScreen {
             Text(
                 text = text,
                 color = tint,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(MaterialTheme.padding.extraSmall),
                 textAlign = TextAlign.Center
             )

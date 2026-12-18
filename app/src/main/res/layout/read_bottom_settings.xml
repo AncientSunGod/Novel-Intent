@@ -73,6 +73,7 @@
                     android:layout_width="match_parent"
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="4dp"
+                    android:visibility="gone"
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="TTS scroll behavior: Classic Top-Anchored (Original)" />
 
@@ -355,6 +356,7 @@
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
                     android:layout_marginTop="10dp"
+                    android:visibility="gone"
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="TTS scroll behavior: Classic Top-Anchored (Original)" />
 

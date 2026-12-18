@@ -1,0 +1,982 @@
+package com.lagradost.quicknovel.ui.updates
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.request.error
+import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.Screen
+import com.lagradost.cloudstream4.compose.liquidGlass
+import com.lagradost.cloudstream4.rememberAppSettings
+import com.lagradost.quicknovel.CommonActivity.showToast
+import com.lagradost.quicknovel.MainActivity
+import com.lagradost.quicknovel.R
+import com.lagradost.quicknovel.updates.ChapterUpdateEntry
+import com.lagradost.quicknovel.updates.FollowedNovel
+import com.lagradost.quicknovel.updates.UpdateCenterStore
+import com.lagradost.quicknovel.updates.UpdateCheckStatus
+import com.lagradost.quicknovel.updates.UpdatesWorkScheduler
+import com.mihon.presentation.settings.collectAsState as collectPrefAsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private enum class UpdatesTab(val label: String) {
+    Unread("New Updates"),
+    All("All Updates"),
+    Read("Read"),
+    Followed("Followed"),
+    Errors("Errors"),
+}
+
+private enum class UpdatesSort(val label: String) {
+    Newest("Newest first"),
+    MostAdded("Most chapters"),
+    TitleAsc("Title A–Z"),
+}
+
+object UpdatesScreen : Screen {
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun Content() {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val settings = rememberAppSettings()
+        val snapshot by UpdateCenterStore.state.collectAsState()
+        val hasWallpaper = LocalGlassStyle.current.hasWallpaper
+
+        var activeTab by remember { mutableStateOf(UpdatesTab.Unread) }
+        var sourceFilter by remember { mutableStateOf<String?>(null) }
+        var sortMode by remember { mutableStateOf(UpdatesSort.Newest) }
+        var showSettingsDialog by remember { mutableStateOf(false) }
+        var isPullRefreshing by remember { mutableStateOf(false) }
+
+        LaunchedEffect(Unit) {
+            withContext(Dispatchers.IO) {
+                UpdateCenterStore.ensureLoaded(context)
+                if (settings.updates.autoFollowBookmarked.get()) {
+                    UpdateCenterStore.syncBookmarkedAndDownloadedSeed(context, forceSyncAll = false)
+                }
+            }
+        }
+
+        if (showSettingsDialog) {
+            UpdateScheduleDialog(
+                onDismiss = { showSettingsDialog = false },
+            )
+        }
+
+        val visibleSources = remember(snapshot.entries, snapshot.followed) {
+            (snapshot.entries.map { it.apiName } + snapshot.followed.map { it.apiName })
+                .filter { it.isNotBlank() }
+                .distinct()
+                .sorted()
+        }
+
+        val filteredEntries = remember(snapshot.entries, activeTab, sourceFilter, sortMode) {
+            val base = snapshot.entries.filter { !it.isDismissed }.filter { entry ->
+                when (activeTab) {
+                    UpdatesTab.Unread -> !entry.isRead
+                    UpdatesTab.Read -> entry.isRead
+                    UpdatesTab.All -> true
+                    UpdatesTab.Followed, UpdatesTab.Errors -> false
+                }
+            }.filter { entry ->
+                sourceFilter == null || entry.apiName == sourceFilter
+            }
+
+            when (sortMode) {
+                UpdatesSort.Newest -> base.sortedByDescending { it.detectedAtMs }
+                UpdatesSort.MostAdded -> base.sortedWith(
+                    compareByDescending<ChapterUpdateEntry> { it.addedCount }
+                        .thenByDescending { it.detectedAtMs }
+                )
+                UpdatesSort.TitleAsc -> base.sortedBy { it.novelName.lowercase() }
+            }
+        }
+
+        val filteredFollowed = remember(snapshot.followed, activeTab, sourceFilter, sortMode) {
+            val base = snapshot.followed.filter { novel ->
+                when (activeTab) {
+                    UpdatesTab.Followed -> true
+                    UpdatesTab.Errors -> !novel.lastError.isNullOrBlank()
+                    else -> false
+                }
+            }.filter { novel ->
+                sourceFilter == null || novel.apiName == sourceFilter
+            }
+
+            when (sortMode) {
+                UpdatesSort.Newest -> base.sortedByDescending { it.lastUpdatedAtMs ?: it.lastCheckedAtMs ?: it.addedAtMs }
+                UpdatesSort.MostAdded -> base.sortedByDescending { it.lastKnownChapterCount }
+                UpdatesSort.TitleAsc -> base.sortedBy { it.name.lowercase() }
+            }
+        }
+
+        Scaffold(
+            containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.title_updates),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (snapshot.unreadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = "${snapshot.unreadCount} new",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    UpdatesWorkScheduler.enqueueManualCheckNow(context)
+                                    showToast("Checking followed novels for new chapters…")
+                                },
+                                enabled = !snapshot.status.isRunning,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.refresh),
+                                    contentDescription = stringResource(R.string.updates_check_now),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
+                            if (snapshot.unreadCount > 0) {
+                                IconButton(
+                                    onClick = { UpdateCenterStore.markAllRead(context) },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.done_all),
+                                        contentDescription = stringResource(R.string.updates_mark_all_read),
+                                    )
+                                }
+                            }
+
+                            var sortMenuOpen by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { sortMenuOpen = true }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_sort_24dp),
+                                        contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = sortMenuOpen,
+                                    onDismissRequest = { sortMenuOpen = false },
+                                ) {
+                                    UpdatesSort.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = if (option == sortMode) "✓ ${option.label}" else option.label
+                                                )
+                                            },
+                                            onClick = {
+                                                sortMode = option
+                                                sortMenuOpen = false
+                                            },
+                                        )
+                                    }
+                                    if (snapshot.entries.any { it.isRead }) {
+                                        DropdownMenuItem(
+                                            text = { Text("Clear read updates") },
+                                            onClick = {
+                                                sortMenuOpen = false
+                                                UpdateCenterStore.clearReadEntries(context)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(onClick = { showSettingsDialog = true }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_baseline_tune_24),
+                                    contentDescription = "Update schedule & notification settings",
+                                )
+                            }
+                        }
+                    }
+
+                    UpdateStatusBanner(
+                        status = snapshot.status,
+                        followedCount = snapshot.followed.size,
+                        onCheckNow = {
+                            UpdatesWorkScheduler.enqueueManualCheckNow(context)
+                            showToast("Checking followed novels for new chapters…")
+                        },
+                    )
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(UpdatesTab.entries, key = { it.name }) { tab ->
+                            val badge = when (tab) {
+                                UpdatesTab.Unread -> snapshot.entries.count { !it.isRead && !it.isDismissed }
+                                UpdatesTab.All -> snapshot.entries.count { !it.isDismissed }
+                                UpdatesTab.Read -> snapshot.entries.count { it.isRead && !it.isDismissed }
+                                UpdatesTab.Followed -> snapshot.followed.size
+                                UpdatesTab.Errors -> snapshot.followed.count { !it.lastError.isNullOrBlank() }
+                            }
+                            FilterChip(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                label = {
+                                    Text(
+                                        text = if (badge > 0) "${tab.label} ($badge)" else tab.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                            )
+                        }
+
+                        if (visibleSources.isNotEmpty()) {
+                            item(key = "source_filter") {
+                                var sourceMenuExpanded by remember { mutableStateOf(false) }
+                                Box {
+                                    FilterChip(
+                                        selected = sourceFilter != null,
+                                        onClick = { sourceMenuExpanded = true },
+                                        label = {
+                                            Text(
+                                                text = sourceFilter ?: "All sources",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                    )
+                                    DropdownMenu(
+                                        expanded = sourceMenuExpanded,
+                                        onDismissRequest = { sourceMenuExpanded = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("All sources") },
+                                            onClick = {
+                                                sourceFilter = null
+                                                sourceMenuExpanded = false
+                                            },
+                                        )
+                                        visibleSources.forEach { src ->
+                                            DropdownMenuItem(
+                                                text = { Text(src) },
+                                                onClick = {
+                                                    sourceFilter = src
+                                                    sourceMenuExpanded = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            PullToRefreshBox(
+                isRefreshing = isPullRefreshing || snapshot.status.isRunning,
+                onRefresh = {
+                    isPullRefreshing = true
+                    UpdatesWorkScheduler.enqueueManualCheckNow(context)
+                    scope.launch {
+                        delay(500)
+                        isPullRefreshing = false
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding()),
+            ) {
+                val showFollowedList = activeTab == UpdatesTab.Followed || activeTab == UpdatesTab.Errors
+                val isEmpty = if (showFollowedList) filteredFollowed.isEmpty() else filteredEntries.isEmpty()
+
+                if (isEmpty) {
+                    UpdatesEmptyState(
+                        activeTab = activeTab,
+                        followedCount = snapshot.followed.size,
+                        onSyncBookmarks = {
+                            scope.launch(Dispatchers.IO) {
+                                UpdateCenterStore.syncBookmarkedAndDownloadedSeed(context, forceSyncAll = true)
+                            }
+                            showToast("Synced followed novels from Library & Bookmarks")
+                        },
+                        onCheckNow = {
+                            UpdatesWorkScheduler.enqueueManualCheckNow(context)
+                            showToast("Checking followed novels for new chapters…")
+                        },
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (showFollowedList) {
+                            items(filteredFollowed, key = { it.key }) { novel ->
+                                FollowedNovelCard(
+                                    novel = novel,
+                                    onOpen = {
+                                        MainActivity.loadResult(novel.url, novel.apiName)
+                                    },
+                                    onToggleMute = {
+                                        UpdateCenterStore.setMuted(context, novel.key, !novel.isMuted)
+                                    },
+                                    onUnfollow = {
+                                        UpdateCenterStore.unfollowNovelByKey(context, novel.key)
+                                    },
+                                )
+                            }
+                        } else {
+                            items(filteredEntries, key = { it.id }) { entry ->
+                                UpdateEntryCard(
+                                    entry = entry,
+                                    onOpen = {
+                                        UpdateCenterStore.markRead(context, entry.id)
+                                        MainActivity.loadResult(entry.novelUrl, entry.apiName)
+                                    },
+                                    onMarkRead = {
+                                        UpdateCenterStore.markRead(context, entry.id)
+                                    },
+                                    onDismiss = {
+                                        UpdateCenterStore.dismissEntry(context, entry.id)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateStatusBanner(
+    status: UpdateCheckStatus,
+    followedCount: Int,
+    onCheckNow: () -> Unit,
+) {
+    val context = LocalContext.current
+    val notifMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(shape = RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                val statusLabel = when {
+                    status.isRunning -> "Checking ${status.totalChecked} / $followedCount followed…"
+                    status.lastCompletedAtMs != null -> {
+                        val rel = DateUtils.getRelativeTimeSpanString(
+                            status.lastCompletedAtMs,
+                            System.currentTimeMillis(),
+                            DateUtils.MINUTE_IN_MILLIS,
+                        )
+                        "Last check $rel · ${status.succeededCount} ok, ${status.failedCount} failed"
+                    }
+                    else -> "Tracking $followedCount followed novel${if (followedCount == 1) "" else "s"}"
+                }
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (notifMissing) {
+                    Text(
+                        text = "Notification permission is off — new chapters still appear here.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            }
+            TextButton(
+                onClick = onCheckNow,
+                enabled = !status.isRunning && followedCount > 0,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = if (status.isRunning) "Checking…" else stringResource(R.string.updates_check_now),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        if (status.isRunning) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateEntryCard(
+    entry: ChapterUpdateEntry,
+    onOpen: () -> Unit,
+    onMarkRead: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val imageRequest = remember(context, entry.posterUrl) {
+        ImageRequest.Builder(context)
+            .data(entry.posterUrl)
+            .size(160, 240)
+            .error(R.drawable.error_poster)
+            .crossfade(true)
+            .build()
+    }
+    val relativeDetected = remember(entry.detectedAtMs) {
+        DateUtils.getRelativeTimeSpanString(
+            entry.detectedAtMs,
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS,
+        ).toString()
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(shape = RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpen)
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = imageRequest,
+            contentDescription = entry.novelName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(56.dp)
+                .height(80.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (entry.isRead) MaterialTheme.colorScheme.surfaceVariant
+                            else MaterialTheme.colorScheme.primaryContainer
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "+${entry.addedCount} ch · Total ${entry.newCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (entry.isRead) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Text(
+                    text = entry.apiName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Text(
+                text = entry.novelName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (entry.isRead) FontWeight.Medium else FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            val latestLine = entry.latestChapterName?.takeIf { it.isNotBlank() }
+                ?: "Chapters ${entry.previousCount} → ${entry.newCount}"
+            Text(
+                text = latestLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Text(
+                text = relativeDetected,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+            )
+        }
+
+        Column(horizontalAlignment = Alignment.End) {
+            if (!entry.isRead) {
+                IconButton(
+                    onClick = onMarkRead,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_check_24),
+                        contentDescription = "Mark as read",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.close_24px),
+                    contentDescription = "Dismiss update",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowedNovelCard(
+    novel: FollowedNovel,
+    onOpen: () -> Unit,
+    onToggleMute: () -> Unit,
+    onUnfollow: () -> Unit,
+) {
+    val context = LocalContext.current
+    val imageRequest = remember(context, novel.posterUrl) {
+        ImageRequest.Builder(context)
+            .data(novel.posterUrl)
+            .size(144, 216)
+            .error(R.drawable.error_poster)
+            .crossfade(true)
+            .build()
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(shape = RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpen)
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = imageRequest,
+            contentDescription = novel.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(50.dp)
+                .height(72.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = novel.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${novel.apiName} · ${novel.lastKnownChapterCount} chapters",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!novel.lastError.isNullOrBlank()) {
+                Text(
+                    text = "Last check error: ${novel.lastError}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else if (!novel.lastKnownLatestChapter.isNullOrBlank()) {
+                Text(
+                    text = "Latest: ${novel.lastKnownLatestChapter}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onToggleMute,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (novel.isMuted) R.drawable.notifications_active_24px
+                        else R.drawable.ic_baseline_notifications_active_24
+                    ),
+                    contentDescription = if (novel.isMuted) "Unmute updates" else "Mute updates",
+                    tint = if (novel.isMuted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = onUnfollow,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.close_24px),
+                    contentDescription = "Stop following",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdatesEmptyState(
+    activeTab: UpdatesTab,
+    followedCount: Int,
+    onSyncBookmarks: () -> Unit,
+    onCheckNow: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .liquidGlass(shape = RoundedCornerShape(22.dp))
+                .padding(horizontal = 28.dp, vertical = 26.dp),
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (activeTab == UpdatesTab.Errors) R.drawable.error_24px
+                    else R.drawable.notifications_active_24px
+                ),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(44.dp),
+            )
+            val title = when (activeTab) {
+                UpdatesTab.Unread -> "You're all caught up"
+                UpdatesTab.All -> "No chapter updates recorded yet"
+                UpdatesTab.Read -> "No read updates yet"
+                UpdatesTab.Followed -> "No followed novels yet"
+                UpdatesTab.Errors -> "No failed checks"
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            val subtitle = when (activeTab) {
+                UpdatesTab.Errors -> "All followed novels checked without errors."
+                UpdatesTab.Followed -> "Tap Follow on any novel page or sync your bookmarks."
+                else -> "Follow novels or run a check to see newly released chapters here."
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (followedCount == 0 || activeTab == UpdatesTab.Followed) {
+                    OutlinedButton(onClick = onSyncBookmarks) {
+                        Text("Sync bookmarks")
+                    }
+                }
+                if (followedCount > 0 && activeTab != UpdatesTab.Errors) {
+                    Button(onClick = onCheckNow) {
+                        Text(stringResource(R.string.updates_check_now))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateScheduleDialog(
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val settings = rememberAppSettings().updates
+    val enabled by settings.chapterUpdatesEnabled.collectPrefAsState()
+    val intervalHours by settings.chapterUpdateIntervalHours.collectPrefAsState()
+    val wifiOnly by settings.chapterUpdatesWifiOnly.collectPrefAsState()
+    val notificationsEnabled by settings.chapterUpdatesNotifications.collectPrefAsState()
+    val autoFollow by settings.autoFollowBookmarked.collectPrefAsState()
+
+    val intervalOptions = listOf(3, 6, 12, 24)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chapter Update Settings") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingSwitchRow(
+                    title = "Background chapter checks",
+                    subtitle = "Periodically check followed novels using WorkManager",
+                    checked = enabled,
+                    onCheckedChange = {
+                        settings.chapterUpdatesEnabled.set(it)
+                        UpdatesWorkScheduler.schedulePeriodicCheck(
+                            context = context,
+                            intervalHours = intervalHours,
+                            wifiOnly = wifiOnly,
+                            enabled = it,
+                        )
+                    },
+                )
+                SettingSwitchRow(
+                    title = "Post chapter notifications",
+                    subtitle = "Notify when new chapters are detected",
+                    checked = notificationsEnabled,
+                    onCheckedChange = { settings.chapterUpdatesNotifications.set(it) },
+                )
+                SettingSwitchRow(
+                    title = "Wi-Fi only",
+                    subtitle = "Run background checks only on unmetered networks",
+                    checked = wifiOnly,
+                    onCheckedChange = {
+                        settings.chapterUpdatesWifiOnly.set(it)
+                        UpdatesWorkScheduler.schedulePeriodicCheck(
+                            context = context,
+                            intervalHours = intervalHours,
+                            wifiOnly = it,
+                            enabled = enabled,
+                        )
+                    },
+                )
+                SettingSwitchRow(
+                    title = "Auto-follow bookmarked novels",
+                    subtitle = "Track reading & library novels automatically",
+                    checked = autoFollow,
+                    onCheckedChange = { settings.autoFollowBookmarked.set(it) },
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Check interval",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        intervalOptions.forEach { hours ->
+                            val selected = intervalHours == hours
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        settings.chapterUpdateIntervalHours.set(hours)
+                                        UpdatesWorkScheduler.schedulePeriodicCheck(
+                                            context = context,
+                                            intervalHours = hours,
+                                            wifiOnly = wifiOnly,
+                                            enabled = enabled,
+                                        )
+                                    },
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = "${hours}h",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.done))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}

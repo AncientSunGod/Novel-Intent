@@ -628,7 +628,7 @@ object WtrLabProvider : MainAPI() {
         if (lastResponse?.code == 429) {
             throw ErrorLoadingException("Rate limited by WTR-LAB (HTTP 429). Wait a moment and reload.")
         }
-        return lastResponse!!
+        return lastResponse ?: throw ErrorLoadingException("WTR-LAB returned no response.")
     }
 
     private suspend fun resolveWtrLabBodyWithService(

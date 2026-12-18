@@ -276,296 +276,43 @@ class ReaderProgressTest {
     }
 
     @Test
-    fun ttsScrollDeltaKeepsActiveLineLockedAndAvoidsTallItemPingPong() {
-        val viewportTop = 100
-        val viewportBottom = 1900
-        val comfortMargin = 60
-        val anchorOffset = 360
+    fun upstreamTtsScrollsOnlyAtEdgesAndNeverMovesWhenAlreadyVisible() {
+        // Active line strictly inside viewport -> 0 auto-scroll
+        assertEquals(0, computeUpstreamTtsEdgeScrollDelta(topScroll = 420, bottomScroll = -980))
 
-        // At reading anchor (with subpixel deadband) -> no scroll needed
-        assertEquals(
-            0,
-            computeTtsScrollDelta(
-                lineTop = 460,
-                lineBottom = 520,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = anchorOffset,
-            ),
-        )
-        assertEquals(
-            0,
-            computeTtsScrollDelta(
-                lineTop = 462,
-                lineBottom = 522,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = anchorOffset,
-            ),
-        )
+        // Active line top above viewport -> scrolls up by topScroll
+        assertEquals(-180, computeUpstreamTtsEdgeScrollDelta(topScroll = -180, bottomScroll = -1200))
 
-        // Next line down inside viewport -> smoothly scrolls text up by one line so highlight stays anchored
-        assertEquals(
-            60,
-            computeTtsScrollDelta(
-                lineTop = 520,
-                lineBottom = 580,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = anchorOffset,
-            ),
-        )
-
-        // Line below comfort bottom -> advances downward to reading anchor
-        assertEquals(
-            1390,
-            computeTtsScrollDelta(
-                lineTop = 1850,
-                lineBottom = 1920,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = anchorOffset,
-            ),
-        )
-
-        // User scrolled down past the spoken line -> snaps back up to reading anchor
-        assertEquals(
-            -860,
-            computeTtsScrollDelta(
-                lineTop = -400,
-                lineBottom = -340,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = anchorOffset,
-            ),
-        )
-
-        // Extra-tall item -> clamps so top never goes above safeTop, and subsequent idle check returns 0
-        val firstClampDelta = computeTtsScrollDelta(
-            lineTop = 1800,
-            lineBottom = 3800,
-            viewportTop = viewportTop,
-            viewportBottom = viewportBottom,
-            comfortMargin = comfortMargin,
-            readingAnchorOffset = anchorOffset,
-        )
-        assertEquals(1640, firstClampDelta)
-        assertEquals(
-            0,
-            computeTtsScrollDelta(
-                lineTop = 1800 - firstClampDelta,
-                lineBottom = 3800 - firstClampDelta,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = anchorOffset,
-            ),
-        )
+        // Active line bottom reaches/passes bottom edge -> advances by topScroll
+        assertEquals(1640, computeUpstreamTtsEdgeScrollDelta(topScroll = 1640, bottomScroll = 24))
     }
 
     @Test
-    fun stickyTtsLockAnchorsAtCurrentLinePositionAndReanchorsAfterDrag() {
-        val viewportTop = 100
-        val viewportBottom = 1900
-        val comfortMargin = 60
-        val fallbackAnchorOffset = 360
+    fun upstreamTtsLockBoundsClampUserDragAndHandleTallItemsSafely() {
+        val currentScroll = 1000
+        val (lockTop, lockBottom) = computeUpstreamTtsLockBounds(
+            currentScroll = currentScroll,
+            topScroll = 400,
+            bottomScroll = -1100,
+        )
+        assertEquals(1400, lockTop)
+        assertEquals(-100, lockBottom)
 
-        // Starting TTS mid-screen sticks at lineTop (920) instead of dragging upward to 460
-        val initialLockTop = resolveTtsLockTargetTop(
-            currentLockTop = null,
-            lineTop = 920,
-            lineBottom = 980,
-            viewportTop = viewportTop,
-            viewportBottom = viewportBottom,
-            comfortMargin = comfortMargin,
-            fallbackAnchorOffset = fallbackAnchorOffset,
-        )
-        assertEquals(920, initialLockTop)
-        assertEquals(
-            0,
-            computeTtsScrollDelta(
-                lineTop = 920,
-                lineBottom = 980,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = initialLockTop - viewportTop,
-            ),
-        )
+        // Dragging inside [lockBottom, lockTop] allowed without clamping
+        assertEquals(0, computeUpstreamTtsClampDelta(currentScroll, dy = 200, lockTop, lockBottom))
+        assertEquals(0, computeUpstreamTtsClampDelta(currentScroll, dy = -500, lockTop, lockBottom))
 
-        // Advancing to the next sentence keeps initialLockTop=920 sticky and scrolls text up by 60px
-        val nextLockTop = resolveTtsLockTargetTop(
-            currentLockTop = initialLockTop,
-            lineTop = 980,
-            lineBottom = 1040,
-            viewportTop = viewportTop,
-            viewportBottom = viewportBottom,
-            comfortMargin = comfortMargin,
-            fallbackAnchorOffset = fallbackAnchorOffset,
-        )
-        assertEquals(920, nextLockTop)
-        assertEquals(
-            60,
-            computeTtsScrollDelta(
-                lineTop = 980,
-                lineBottom = 1040,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = nextLockTop - viewportTop,
-            ),
-        )
+        // Dragging past top or bottom boundary clamps smoothly back inside bounds
+        assertEquals(-200, computeUpstreamTtsClampDelta(currentScroll, dy = 600, lockTop, lockBottom))
+        assertEquals(100, computeUpstreamTtsClampDelta(currentScroll, dy = -1200, lockTop, lockBottom))
 
-        // When spoken line is offscreen (above or below comfort window), falls back to fallbackAnchorOffset
-        assertEquals(
-            viewportTop + fallbackAnchorOffset,
-            resolveTtsLockTargetTop(
-                currentLockTop = null,
-                lineTop = -200,
-                lineBottom = -140,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                fallbackAnchorOffset = fallbackAnchorOffset,
-            ),
+        // Line/image taller than viewport -> lockBottom clamped <= lockTop to prevent ping-pong
+        val (tallTop, tallBottom) = computeUpstreamTtsLockBounds(
+            currentScroll = 500,
+            topScroll = 100,
+            bottomScroll = 350,
         )
-
-        // After user drags (currentLockTop reset to null), new visible line position becomes the new lockTop
-        assertEquals(
-            1280,
-            resolveTtsLockTargetTop(
-                currentLockTop = null,
-                lineTop = 1280,
-                lineBottom = 1340,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                fallbackAnchorOffset = fallbackAnchorOffset,
-            ),
-        )
-    }
-
-    @Test
-    fun classicTopTtsScrollAnchorsSmoothlyAndNeverTeleportsAfterUserDrag() {
-        assertEquals(TtsScrollMode.CLASSIC_TOP, TtsScrollMode.fromPref(null))
-        assertEquals(TtsScrollMode.CLASSIC_TOP, TtsScrollMode.fromPref(0))
-        assertEquals(TtsScrollMode.STICKY_LOCK, TtsScrollMode.fromPref(1))
-        assertEquals(TtsScrollMode.MANUAL, TtsScrollMode.fromPref(2))
-
-        // Only STICKY_LOCK snaps back to spoken line after a manual drag/fling
-        assertEquals(false, shouldSyncTtsAfterUserDrag(TtsScrollMode.CLASSIC_TOP))
-        assertEquals(true, shouldSyncTtsAfterUserDrag(TtsScrollMode.STICKY_LOCK))
-        assertEquals(false, shouldSyncTtsAfterUserDrag(TtsScrollMode.MANUAL))
-
-        assertEquals(
-            false,
-            shouldSkipTtsAutoScroll(
-                scrollMode = TtsScrollMode.CLASSIC_TOP,
-                isUserTouchingReader = false,
-                isUserScrollingReader = false,
-            ),
-        )
-        assertEquals(
-            true,
-            shouldSkipTtsAutoScroll(
-                scrollMode = TtsScrollMode.CLASSIC_TOP,
-                isUserTouchingReader = false,
-                isUserScrollingReader = true,
-            ),
-        )
-        assertEquals(
-            true,
-            shouldSkipTtsAutoScroll(
-                scrollMode = TtsScrollMode.MANUAL,
-                isUserTouchingReader = false,
-                isUserScrollingReader = false,
-            ),
-        )
-
-        val viewportTop = 100
-        val viewportBottom = 1900 // height = 1800, 14% comfort band -> 252 -> anchor at 352
-        val comfortMargin = 60
-        val topAnchorOffset = 252
-        // Inside top band -> zero deadband jitter
-        assertEquals(
-            0,
-            computeClassicTopTtsScrollDelta(
-                lineTop = 354,
-                lineBottom = 414,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                topAnchorOffset = topAnchorOffset,
-            ),
-        )
-        // Next line down -> gentle smooth scroll delta bringing line up into top comfort anchor
-        val downDelta = computeClassicTopTtsScrollDelta(
-            lineTop = 432,
-            lineBottom = 492,
-            viewportTop = viewportTop,
-            viewportBottom = viewportBottom,
-            comfortMargin = comfortMargin,
-            topAnchorOffset = topAnchorOffset,
-        )
-        assertEquals(80, downDelta)
-
-        // Line scrolled above top edge -> scrolls back up cleanly to anchor
-        val upDelta = computeClassicTopTtsScrollDelta(
-            lineTop = -148,
-            lineBottom = -88,
-            viewportTop = viewportTop,
-            viewportBottom = viewportBottom,
-            comfortMargin = comfortMargin,
-            topAnchorOffset = topAnchorOffset,
-        )
-        assertEquals(-500, upDelta)
-    }
-
-    @Test
-    fun originalTtsSticksAtStartPositionAndDoesNotTeleportAfterManualScroll() {
-        val viewportTop = 100
-        val viewportBottom = 1900
-        val comfortMargin = 60
-        val classicTopOffset = 252
-
-        // Starting TTS mid-screen anchors right at current lineTop (960) without yanking to top
-        val initialAnchor = resolveOriginalTtsAnchorTop(
-            currentLockTop = null,
-            lineTop = 960,
-            lineBottom = 1020,
-            viewportTop = viewportTop,
-            viewportBottom = viewportBottom,
-            comfortMargin = comfortMargin,
-            fallbackAnchorOffset = classicTopOffset,
-        )
-        assertEquals(960, initialAnchor)
-        assertEquals(
-            0,
-            computeTtsScrollDelta(
-                lineTop = 960,
-                lineBottom = 1020,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                readingAnchorOffset = initialAnchor - viewportTop,
-            ),
-        )
-
-        // Manual scroll pauses follow in CLASSIC_TOP so TTS never teleports back
-        assertEquals(
-            true,
-            shouldSkipTtsAutoScroll(
-                scrollMode = TtsScrollMode.CLASSIC_TOP,
-                isUserTouchingReader = false,
-                isUserScrollingReader = false,
-                ttsUserPausedFollow = true,
-            ),
-        )
+        assertEquals(600, tallTop)
+        assertEquals(600, tallBottom)
     }
 }
-

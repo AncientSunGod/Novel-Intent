@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +68,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -126,17 +128,22 @@ import com.lagradost.quicknovel.EPUB_PROGRESS_WHOLE_BOOK
 import com.lagradost.quicknovel.EPUB_SCROLL_VOL
 import com.lagradost.quicknovel.EPUB_SHOW_READER_PROGRESS
 import com.lagradost.quicknovel.EPUB_TEXT_BIONIC
+import com.lagradost.quicknovel.EPUB_TTS_LOCK
 import com.lagradost.quicknovel.ErrorLoadingException
 import com.lagradost.quicknovel.FileHelper
 import com.lagradost.quicknovel.FileStorage
+import com.lagradost.quicknovel.MainActivity.Companion.navigate
 import com.lagradost.quicknovel.R
 import com.lagradost.quicknovel.TOTAL_READING_TIME_MS
+import com.lagradost.quicknovel.extensions.ExtensionProviderRegistry
 import com.lagradost.quicknovel.extensions.ExtensionRepositoryManager
 import com.lagradost.quicknovel.extensions.ExtensionSetting
 import com.lagradost.quicknovel.extensions.ExtensionSettingsManager
 import com.lagradost.quicknovel.extensions.InstalledExtension
 import com.lagradost.quicknovel.mvvm.logError
 import com.lagradost.quicknovel.ui.txt
+import com.lagradost.quicknovel.updates.UpdateCenterStore
+import com.lagradost.quicknovel.updates.UpdatesWorkScheduler
 import com.lagradost.quicknovel.util.Apis.Companion.apis
 import com.lagradost.quicknovel.util.Apis.Companion.getApiSettings
 import com.lagradost.quicknovel.util.Apis.Companion.getInstalledExtensionProviderInfo
@@ -209,7 +216,7 @@ enum class SettingCategory(
     BackupAndUpdates(
         id = "backup_updates",
         title = "Backup, Updates & Language",
-        subtitle = "App updates, backup & restore settings, interface language",
+        subtitle = "Chapter update schedule, app updates, backup & language",
         iconRes = R.drawable.mobile_arrow_down_24px,
     ),
     Advanced(
@@ -244,12 +251,27 @@ object SettingScreen : SearchableSettings {
         var totalReadMs by remember { mutableLongStateOf(0L) }
         var updateCheck by remember { mutableStateOf(InAppUpdater.cachedUpdateCheck) }
         var checkingUpdates by remember { mutableStateOf(false) }
+        val updateSnapshot by UpdateCenterStore.state.collectAsState()
+        val extensionRevision by ExtensionProviderRegistry.revision.collectAsState()
 
-        LaunchedEffect(selectedCategoryId) {
+        LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
+                UpdateCenterStore.ensureLoaded(context)
                 cacheBytes = calculateAppCacheBytes(context)
                 installedExtCount = ExtensionRepositoryManager.getInstalledExtensions(context).size
                 totalReadMs = context.getKey(TOTAL_READING_TIME_MS, Long::class.java) ?: 0L
+            }
+        }
+
+        LaunchedEffect(extensionRevision, selectedCategoryId) {
+            if (selectedCategoryId == null || selectedCategoryId == SettingCategory.Storage.id) {
+                withContext(Dispatchers.IO) {
+                    installedExtCount = ExtensionRepositoryManager.getInstalledExtensions(context).size
+                    totalReadMs = context.getKey(TOTAL_READING_TIME_MS, Long::class.java) ?: 0L
+                    if (selectedCategoryId == SettingCategory.Storage.id) {
+                        cacheBytes = calculateAppCacheBytes(context)
+                    }
+                }
             }
         }
 
@@ -399,13 +421,15 @@ object SettingScreen : SearchableSettings {
             },
         ) { innerPadding ->
             if (searchQuery.isNotBlank()) {
-                val searchSections = SettingCategory.entries.map { category ->
-                    SettingsData(
-                        title = category.title,
-                        contents = groupedPreferences[category].orEmpty(),
-                        navigation = category,
-                    )
-                }.toPersistentList()
+                val searchSections = remember(groupedPreferences) {
+                    SettingCategory.entries.map { category ->
+                        SettingsData(
+                            title = category.title,
+                            contents = groupedPreferences[category].orEmpty(),
+                            navigation = category,
+                        )
+                    }.toPersistentList()
+                }
 
                 Column(
                     modifier = Modifier
@@ -495,6 +519,23 @@ object SettingScreen : SearchableSettings {
                             )
                         }
 
+                        item(key = "chapter_updates_banner") {
+                            val chapterUpdatesEnabled by settings.updates.chapterUpdatesEnabled.collectAsState()
+                            val chapterIntervalHours by settings.updates.chapterUpdateIntervalHours.collectAsState()
+                            ChapterUpdatesQuickCard(
+                                followedCount = updateSnapshot.followedNovels.size,
+                                unreadCount = updateSnapshot.unreadCount,
+                                backgroundEnabled = chapterUpdatesEnabled,
+                                intervalHours = chapterIntervalHours,
+                                onOpenUpdateCentre = {
+                                    activity?.navigate(R.id.navigation_updates)
+                                },
+                                onOpenScheduleSettings = {
+                                    selectedCategoryId = SettingCategory.BackupAndUpdates.id
+                                },
+                            )
+                        }
+
                         item(key = "quick_presets_strip") {
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -574,7 +615,11 @@ object SettingScreen : SearchableSettings {
                                         SettingCategory.Storage -> formatByteSize(cacheBytes)
                                         SettingCategory.BackupAndUpdates ->
                                             updateCheck?.takeIf { it.shouldUpdate }?.updateVersion?.let { "v$it ↑" }
-                                                ?: "v${BuildConfig.VERSION_NAME}"
+                                                ?: if (updateSnapshot.unreadCount > 0) {
+                                                    "${updateSnapshot.unreadCount} new ch"
+                                                } else {
+                                                    "v${BuildConfig.VERSION_NAME}"
+                                                }
                                         SettingCategory.Reader ->
                                             if (totalReadMs > 0L) formatReadingDuration(totalReadMs) else "$totalItems options"
                                         SettingCategory.Appearance -> "${glassStyle.glassBlurPercent}% blur"
@@ -593,6 +638,20 @@ object SettingScreen : SearchableSettings {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
+                        }
+
+                        item(key = "community_footer_bar") {
+                            CommunityProjectLinksBar(
+                                onOpenGitHub = {
+                                    openInBrowser("https://github.com/AncientSunGod/Novel-Intent")
+                                },
+                                onOpenDiscord = {
+                                    openInBrowser("https://discord.gg/5Hus6fM")
+                                },
+                                onOpenNotices = {
+                                    openInBrowser("https://github.com/AncientSunGod/Novel-Intent/blob/main/NOTICE.md")
+                                },
+                            )
                         }
                     }
                 }
@@ -669,9 +728,10 @@ object SettingScreen : SearchableSettings {
         updateCheck: InAppUpdater.Companion.Update? = InAppUpdater.cachedUpdateCheck,
     ): Map<SettingCategory, List<Preference>> {
         val context = LocalContext.current
-        val store = AndroidPreferenceStore(context)
+        val store = remember(context) { AndroidPreferenceStore(context) }
         val scope = rememberCoroutineScope()
         val settings = rememberAppSettings()
+        val extensionRevision by ExtensionProviderRegistry.revision.collectAsState()
         val logcat =
             getFilePreference(FileHelper.logcat, store, stringResource(R.string.log_cat_location))
         val backup =
@@ -713,6 +773,20 @@ object SettingScreen : SearchableSettings {
                 showToast("Wallpaper updated", Toast.LENGTH_SHORT)
             }
 
+        val localeEntries = remember {
+            arrayListOf(
+                /* begin language list */
+                ("en" to "English"),
+                ("tr" to "Türkçe"),
+                ("es" to "Español"),
+                ("ru" to "Русский"),
+                /* end language list */
+            ).sortedBy { it.second.lowercase() }.map { (code, name) ->
+                val flag = SubtitleHelper.getFlagFromIso(code) ?: "🌐"
+                code to "$flag $name"
+            }.associate { it }.toPersistentMap()
+        }
+
         val languageGroup = Preference.PreferenceGroup(
             title = stringResource(R.string.general_settings),
             preferenceItems = persistentListOf(
@@ -720,20 +794,26 @@ object SettingScreen : SearchableSettings {
                     icon = painterResource(R.drawable.language_korean_latin_24px),
                     title = stringResource(R.string.locale_settings),
                     preference = settings.ui.locale,
-                    entries = arrayListOf(
-                        /* begin language list */
-                        ("en" to "English"),
-                        ("tr" to "Türkçe"),
-                        ("es" to "Español"),
-                        ("ru" to "Русский"),
-                        /* end language list */
-                    ).sortedBy { it.second.lowercase() }.map { (code, name) ->
-                        val flag = SubtitleHelper.getFlagFromIso(code) ?: "🌐"
-                        code to "$flag $name"
-                    }.associate { it }.toPersistentMap(),
+                    entries = localeEntries,
                 ),
             ),
         )
+
+        val providerLangEntries = remember(extensionRevision) {
+            apis.map { api ->
+                val lang = api.lang
+                val langName = SubtitleHelper.fromTwoLettersToLanguage(lang) ?: lang.uppercase()
+                lang to langName
+            }.sortedBy { it.second.lowercase() }.map { (code, name) ->
+                val flag = SubtitleHelper.getFlagFromIso(code) ?: "🌐"
+                code to "$flag $name"
+            }.associate { it }.toPersistentMap()
+        }
+
+        val providerEntries = remember(extensionRevision) {
+            apis.associate { it.name to "${SubtitleHelper.getFlagFromIso(it.lang) ?: "🌐"} ${it.name}" }
+                .toPersistentMap()
+        }
 
         val sourcesGroup = Preference.PreferenceGroup(
             title = "Built-in & Active Sources",
@@ -742,24 +822,33 @@ object SettingScreen : SearchableSettings {
                     icon = painterResource(R.drawable.plugin_lang),
                     title = stringResource(R.string.provider_lang_settings),
                     preference = settings.provider.searchLangList,
-                    entries = apis.map { api ->
-                        val lang = api.lang
-                        val langName = SubtitleHelper.fromTwoLettersToLanguage(lang) ?: lang.uppercase()
-                        lang to langName
-                    }.sortedBy { it.second.lowercase() }.map { (code, name) ->
-                        val flag = SubtitleHelper.getFlagFromIso(code) ?: "🌐"
-                        code to "$flag $name"
-                    }.associate { it }.toPersistentMap(),
+                    entries = providerLangEntries,
                 ),
                 Preference.PreferenceItem.MultiSelectListPreference(
                     icon = painterResource(R.drawable.extension_24px),
                     title = stringResource(R.string.search_providers),
                     preference = settings.provider.searchProvidersList,
-                    entries = apis.associate { it.name to "${SubtitleHelper.getFlagFromIso(it.lang) ?: "🌐"} ${it.name}" }
-                        .toPersistentMap(),
+                    entries = providerEntries,
                     subtitleProvider = { v, _ ->
                         stringResource(R.string.active_providers, v.size)
                     }),
+                Preference.PreferenceItem.CustomPreference(
+                    title = "Provider Diagnostics",
+                    content = {
+                        var diagnosticsOpen by remember { mutableStateOf(false) }
+                        TextPreferenceWidget(
+                            title = "Provider Diagnostics",
+                            subtitle = "Test active providers and LNReader extensions for search, chapter loading, latency, and Cloudflare blocks.",
+                            icon = painterResource(R.drawable.ic_baseline_tune_24),
+                            onPreferenceClick = { diagnosticsOpen = true },
+                        )
+                        if (diagnosticsOpen) {
+                            ProviderDiagnosticsDialog(
+                                onDismiss = { diagnosticsOpen = false },
+                            )
+                        }
+                    },
+                ),
             )
         )
 
@@ -815,9 +904,15 @@ object SettingScreen : SearchableSettings {
                         content = {
                             var repositoryDialogOpen by remember { mutableStateOf(false) }
                             var repositoryUrlInput by remember { mutableStateOf("") }
-                            var extensionRepositories by remember { mutableStateOf(com.lagradost.quicknovel.extensions.ExtensionRepositoryManager.getRepositories(context)) }
+                            var extensionRepositories by remember { mutableStateOf(emptyList<String>()) }
                             var extensionListings by remember { mutableStateOf(emptyList<com.lagradost.quicknovel.extensions.ExtensionListing>()) }
-                            var installedExtensions by remember { mutableStateOf(com.lagradost.quicknovel.extensions.ExtensionRepositoryManager.getInstalledExtensions(context)) }
+                            var installedExtensions by remember { mutableStateOf(emptyList<InstalledExtension>()) }
+                            LaunchedEffect(extensionRevision) {
+                                withContext(Dispatchers.IO) {
+                                    extensionRepositories = com.lagradost.quicknovel.extensions.ExtensionRepositoryManager.getRepositories(context)
+                                    installedExtensions = com.lagradost.quicknovel.extensions.ExtensionRepositoryManager.getInstalledExtensions(context)
+                                }
+                            }
                             var repositoryStatus by remember { mutableStateOf("Add an LNReader-compatible repository manifest URL.") }
                             var repositoryRefreshing by remember { mutableStateOf(false) }
                             var extensionSearchQuery by remember { mutableStateOf("") }
@@ -852,16 +947,18 @@ object SettingScreen : SearchableSettings {
                             val outdatedUpdateListings = remember(outdatedUpdatesById) {
                                 outdatedUpdatesById.values.toList()
                             }
-                            val filteredExtensionListings = extensionListings.filter { entry ->
-                                val matchesLanguage = selectedLanguageFilter == "All" ||
-                                    entry.language.equals(selectedLanguageFilter, ignoreCase = true)
+                            val filteredExtensionListings = remember(extensionListings, selectedLanguageFilter, extensionSearchQuery) {
                                 val query = extensionSearchQuery.trim()
-                                val matchesQuery = query.isBlank() ||
-                                    entry.name.contains(query, ignoreCase = true) ||
-                                    entry.site.contains(query, ignoreCase = true) ||
-                                    entry.language.contains(query, ignoreCase = true) ||
-                                    entry.id.contains(query, ignoreCase = true)
-                                matchesLanguage && matchesQuery
+                                extensionListings.filter { entry ->
+                                    val matchesLanguage = selectedLanguageFilter == "All" ||
+                                        entry.language.equals(selectedLanguageFilter, ignoreCase = true)
+                                    val matchesQuery = query.isBlank() ||
+                                        entry.name.contains(query, ignoreCase = true) ||
+                                        entry.site.contains(query, ignoreCase = true) ||
+                                        entry.language.contains(query, ignoreCase = true) ||
+                                        entry.id.contains(query, ignoreCase = true)
+                                    matchesLanguage && matchesQuery
+                                }
                             }
 
                             fun syncInstalledExtensionProviders() {
@@ -1244,6 +1341,34 @@ object SettingScreen : SearchableSettings {
                 )
         )
 
+        val themeNameValues = stringArrayResource(R.array.themes_names_values)
+        val themeNames = stringArrayResource(R.array.themes_names)
+        val themeEntries = remember(themeNameValues, themeNames) {
+            themeNameValues.zip(themeNames).associate { it }.toPersistentMap().let { mapping ->
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) { // remove monet on android 11 and less
+                    mapping.removing("Monet")
+                } else {
+                    mapping
+                }
+            }
+        }
+        val overlayValues = stringArrayResource(R.array.themes_overlay_names_values)
+        val overlayNames = stringArrayResource(R.array.themes_overlay_names)
+        val primaryColorEntries = remember(overlayValues, overlayNames) {
+            overlayValues.zip(overlayNames).associate { it }.toPersistentMap().let { mapping ->
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) { // remove monet on android 11 and less
+                    mapping.removing("Monet").removing("Monet2")
+                } else {
+                    mapping
+                }
+            }
+        }
+        val ratingValues = stringArrayResource(R.array.RatingFormatData)
+        val ratingNames = stringArrayResource(R.array.RatingFormat)
+        val ratingEntries = remember(ratingValues, ratingNames) {
+            ratingValues.zip(ratingNames).associate { it }.toPersistentMap()
+        }
+
         val themeGroup = Preference.PreferenceGroup(
                 title = stringResource(R.string.theme),
                 preferenceItems = persistentListOf(
@@ -1251,15 +1376,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.palette_24px),
                         title = stringResource(R.string.theme),
                         preference = settings.ui.theme,
-                        entries = stringArrayResource(R.array.themes_names_values).zip(
-                            stringArrayResource(R.array.themes_names)
-                        ).associate { it }.toPersistentMap().let { mapping ->
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) { // remove monet on android 11 and less
-                                mapping.removing("Monet")
-                            } else {
-                                mapping
-                            }
-                        },
+                        entries = themeEntries,
                         iconProvider = { k, _ ->
                             val theme = modeToTheme(perfToMode(k), CloudStreamPrimaryColor.NORMAL)
                             RoundColor(theme.background)
@@ -1269,15 +1386,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.colors_24px),
                         title = stringResource(R.string.primary_color_settings),
                         preference = settings.ui.primaryColor,
-                        entries = stringArrayResource(R.array.themes_overlay_names_values).zip(
-                            stringArrayResource(R.array.themes_overlay_names)
-                        ).associate { it }.toPersistentMap().let { mapping ->
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) { // remove monet on android 11 and less
-                                mapping.removing("Monet").removing("Monet2")
-                            } else {
-                                mapping
-                            }
-                        },
+                        entries = primaryColorEntries,
                         iconProvider = { k, _ ->
                             val color = perfToColor(k)
                             RoundColor(color.color)
@@ -1287,9 +1396,7 @@ object SettingScreen : SearchableSettings {
                         icon = painterResource(R.drawable.star_24px),
                         title = stringResource(R.string.rating_format),
                         preference = settings.ui.ratingFormat,
-                        entries = stringArrayResource(R.array.RatingFormatData).zip(
-                            stringArrayResource(R.array.RatingFormat)
-                        ).associate { it }.toPersistentMap()
+                        entries = ratingEntries,
                     ),
                 )
         )
@@ -1799,6 +1906,89 @@ object SettingScreen : SearchableSettings {
                 )
             )
 
+        val chapterUpdateIntervals = remember {
+            persistentMapOf(
+                3 to "Every 3 hours",
+                6 to "Every 6 hours",
+                12 to "Every 12 hours",
+                24 to "Daily (every 24 hours)",
+            )
+        }
+
+        val chapterUpdatesGroup = Preference.PreferenceGroup(
+            title = "Chapter Update Notifications",
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.TextPreference(
+                    icon = painterResource(R.drawable.notifications_active_24px),
+                    title = stringResource(R.string.title_updates),
+                    subtitle = "Open followed novel updates feed and check chapters manually",
+                    onClick = {
+                        activity?.navigate(R.id.navigation_updates)
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    icon = painterResource(R.drawable.notifications_active_24px),
+                    title = "Background chapter checks",
+                    subtitle = "Periodically check followed novels for new chapters in the background",
+                    preference = settings.updates.chapterUpdatesEnabled,
+                    onValueChanged = { enabled ->
+                        UpdatesWorkScheduler.schedulePeriodicCheck(
+                            context = context,
+                            enabled = enabled,
+                            intervalHours = settings.updates.chapterUpdateIntervalHours.get(),
+                            wifiOnly = settings.updates.chapterUpdatesWifiOnly.get(),
+                        )
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    icon = painterResource(R.drawable.ic_baseline_history_24),
+                    title = "Check interval",
+                    preference = settings.updates.chapterUpdateIntervalHours,
+                    entries = chapterUpdateIntervals,
+                    enabled = settings.updates.chapterUpdatesEnabled.collectAsState().value,
+                    onValueChanged = { hours ->
+                        UpdatesWorkScheduler.schedulePeriodicCheck(
+                            context = context,
+                            enabled = settings.updates.chapterUpdatesEnabled.get(),
+                            intervalHours = hours,
+                            wifiOnly = settings.updates.chapterUpdatesWifiOnly.get(),
+                        )
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    icon = painterResource(R.drawable.mobile_arrow_down_24px),
+                    title = "Wi-Fi only",
+                    subtitle = "Wait for an unmetered Wi-Fi connection before checking updates",
+                    preference = settings.updates.chapterUpdatesWifiOnly,
+                    enabled = settings.updates.chapterUpdatesEnabled.collectAsState().value,
+                    onValueChanged = { wifiOnly ->
+                        UpdatesWorkScheduler.schedulePeriodicCheck(
+                            context = context,
+                            enabled = settings.updates.chapterUpdatesEnabled.get(),
+                            intervalHours = settings.updates.chapterUpdateIntervalHours.get(),
+                            wifiOnly = wifiOnly,
+                        )
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    icon = painterResource(R.drawable.notifications_active_24px),
+                    title = "New chapter system notifications",
+                    subtitle = "Post a grouped summary notification when new chapters arrive",
+                    preference = settings.updates.chapterUpdatesNotifications,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    icon = painterResource(R.drawable.ic_baseline_menu_book_24),
+                    title = "Auto-follow bookmarked novels",
+                    subtitle = "Automatically track bookmarked and downloaded novels unless unfollowed",
+                    preference = settings.updates.autoFollowBookmarked,
+                ),
+            )
+        )
+
+        val ttsLockPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_TTS_LOCK, true) }
         val bionicPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_TEXT_BIONIC, false) }
         val volumeScrollPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_SCROLL_VOL, true) }
         val showProgressPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_SHOW_READER_PROGRESS, true) }
@@ -1825,32 +2015,11 @@ object SettingScreen : SearchableSettings {
                         subtitle = "Strip promo banners, ads, and stray navigation links from chapters",
                         preference = settings.reader.cleanerMode,
                     ),
-                    Preference.PreferenceItem.ListPreference(
+                    Preference.PreferenceItem.SwitchPreference(
                         icon = painterResource(R.drawable.ic_baseline_volume_up_24),
-                        title = stringResource(R.string.tts_scroll_mode),
-                        subtitleProvider = { v, e ->
-                            "${e[v].orEmpty()} · ${stringResource(R.string.tts_scroll_mode_desc)}"
-                        },
-                        preference = settings.reader.ttsScrollMode,
-                        entries = persistentMapOf(
-                            com.lagradost.quicknovel.TtsScrollMode.CLASSIC_TOP.prefValue to
-                                stringResource(R.string.tts_scroll_classic_top),
-                            com.lagradost.quicknovel.TtsScrollMode.STICKY_LOCK.prefValue to
-                                stringResource(R.string.tts_scroll_sticky_lock),
-                            com.lagradost.quicknovel.TtsScrollMode.MANUAL.prefValue to
-                                stringResource(R.string.tts_scroll_manual),
-                        ),
-                        onValueChanged = { value ->
-                            com.lagradost.quicknovel.BaseApplication.setKey(
-                                com.lagradost.quicknovel.EPUB_TTS_SCROLL_MODE,
-                                value,
-                            )
-                            com.lagradost.quicknovel.BaseApplication.setKey(
-                                com.lagradost.quicknovel.EPUB_TTS_LOCK,
-                                value != com.lagradost.quicknovel.TtsScrollMode.MANUAL.prefValue,
-                            )
-                            true
-                        },
+                        title = stringResource(R.string.lock_tts),
+                        subtitle = "Keep TTS scrolling locked within the active line bounds",
+                        preference = ttsLockPref,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         icon = painterResource(R.drawable.article_24px),
@@ -1963,7 +2132,7 @@ object SettingScreen : SearchableSettings {
                         }
                     ),
                     Preference.PreferenceItem.TextPreference(
-                        icon = painterResource(R.drawable.info_24px),
+                        icon = painterResource(R.drawable.article_24px),
                         title = "Open-source licences & credits",
                         subtitle = "Upstream attribution, GPL-3.0 and third-party notices",
                         onClick = {
@@ -2001,7 +2170,7 @@ object SettingScreen : SearchableSettings {
             SettingCategory.Reader to persistentListOf(readerGroup),
             SettingCategory.Sources to persistentListOf(sourcesGroup, extensionsGroup),
             SettingCategory.Storage to persistentListOf(storageGroup),
-            SettingCategory.BackupAndUpdates to persistentListOf(languageGroup, appSettingsGroup),
+            SettingCategory.BackupAndUpdates to persistentListOf(chapterUpdatesGroup, appSettingsGroup, languageGroup),
             SettingCategory.Advanced to persistentListOf(infoGroup),
         )
     }
@@ -2033,19 +2202,42 @@ private fun HeroControlCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Color(0xFF17173A))
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                        shape = RoundedCornerShape(15.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = "Novel Intent logo",
+                    modifier = Modifier.size(44.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "${SettingCategory.entries.size} modular folders · Crystal Glass UI",
+                    text = "Novel Intent · Crystal Glass Reader",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Box(
@@ -2107,6 +2299,176 @@ private fun HeroControlCard(
                 onClick = { onOpenCategory(SettingCategory.Storage) },
             )
         }
+    }
+}
+
+@Composable
+private fun ChapterUpdatesQuickCard(
+    followedCount: Int,
+    unreadCount: Int,
+    backgroundEnabled: Boolean,
+    intervalHours: Int,
+    onOpenUpdateCentre: () -> Unit,
+    onOpenScheduleSettings: () -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = GlassCardShape(),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                accentGlow = unreadCount > 0,
+            )
+            .clickable(onClick = onOpenUpdateCentre)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                    shape = RoundedCornerShape(12.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.notifications_active_24px),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = if (unreadCount > 0) {
+                    "Update Centre · $unreadCount unread"
+                } else {
+                    "Update Centre"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (backgroundEnabled) {
+                    "$followedCount followed · Auto-checks every ${intervalHours}h"
+                } else {
+                    "$followedCount followed · Background checks paused"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                .clickable(onClick = onOpenScheduleSettings)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = "Schedule",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommunityProjectLinksBar(
+    onOpenGitHub: () -> Unit,
+    onOpenDiscord: () -> Unit,
+    onOpenNotices: () -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = GlassCardShape(),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+            )
+            .padding(vertical = 6.dp, horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CommunityFooterLinkButton(
+            iconRes = R.drawable.ic_baseline_discord_24,
+            label = "Discord",
+            onClick = onOpenDiscord,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(22.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        )
+        CommunityFooterLinkButton(
+            iconRes = R.drawable.ic_github_logo,
+            label = "GitHub",
+            onClick = onOpenGitHub,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(22.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        )
+        CommunityFooterLinkButton(
+            iconRes = R.drawable.article_24px,
+            label = "Notices",
+            onClick = onOpenNotices,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CommunityFooterLinkButton(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -3228,6 +3590,244 @@ private fun ExtensionsManagerDialog(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderDiagnosticsDialog(
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val allApis = remember { apis.sortedBy { it.name.lowercase() } }
+    var probeQuery by remember { mutableStateOf("shadow") }
+    var targetFilter by remember { mutableIntStateOf(0) } // 0 = Active, 1 = Extensions, 2 = Single
+    var selectedProviderName by remember(allApis) {
+        mutableStateOf(allApis.firstOrNull()?.name.orEmpty())
+    }
+    var deepCheck by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(false) }
+    var progressDone by remember { mutableIntStateOf(0) }
+    var progressTotal by remember { mutableIntStateOf(0) }
+    var results by remember {
+        mutableStateOf<List<com.lagradost.quicknovel.providers.ProviderDiagnosticResult>>(emptyList())
+    }
+
+    fun runDiagnostics() {
+        if (running) return
+        val activeSet = context.getApiSettings()
+        val targets = when (targetFilter) {
+            0 -> allApis.filter { it.name in activeSet }
+            1 -> allApis.filterIsInstance<com.lagradost.quicknovel.extensions.ExtensionMainAPI>()
+            else -> allApis.filter { it.name == selectedProviderName }
+        }
+        if (targets.isEmpty()) {
+            showToast("No matching providers to test.")
+            return
+        }
+        running = true
+        progressDone = 0
+        progressTotal = targets.size
+        results = emptyList()
+        scope.launch {
+            val collected = com.lagradost.quicknovel.providers.ProviderDiagnostics.diagnoseBatch(
+                apis = targets,
+                query = probeQuery,
+                deepCheck = deepCheck,
+                concurrency = if (targetFilter == 2) 1 else 4,
+                onProgress = { done, total, latest ->
+                    progressDone = done
+                    progressTotal = total
+                    results = (results + latest).sortedBy { it.providerName.lowercase() }
+                },
+            )
+            results = collected.sortedWith(
+                compareBy<com.lagradost.quicknovel.providers.ProviderDiagnosticResult> {
+                    when (it.status) {
+                        com.lagradost.quicknovel.providers.DiagnosticStatus.ERROR -> 0
+                        com.lagradost.quicknovel.providers.DiagnosticStatus.CLOUDFLARE -> 1
+                        com.lagradost.quicknovel.providers.DiagnosticStatus.EMPTY -> 2
+                        com.lagradost.quicknovel.providers.DiagnosticStatus.OK -> 3
+                    }
+                }.thenBy { it.providerName.lowercase() }
+            )
+            running = false
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { if (!running) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.88f),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Provider Diagnostics",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Live connectivity check for built-in and LNReader providers",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = onDismiss, enabled = !running) {
+                        Text("Close")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("Active", "Extensions", "Single").forEachIndexed { idx, label ->
+                        FilterChip(
+                            selected = targetFilter == idx,
+                            onClick = { if (!running) targetFilter = idx },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+
+                if (targetFilter == 2 && allApis.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(allApis, key = { it.name }) { api ->
+                            FilterChip(
+                                selected = selectedProviderName == api.name,
+                                onClick = { if (!running) selectedProviderName = api.name },
+                                label = { Text(api.name, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = probeQuery,
+                        onValueChange = { probeQuery = it },
+                        label = { Text("Search probe") },
+                        singleLine = true,
+                        enabled = !running,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = { runDiagnostics() },
+                        enabled = !running,
+                    ) {
+                        Text(if (running) "$progressDone/$progressTotal" else "Run Test")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Deep check (load novel & first chapter)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = deepCheck,
+                        onCheckedChange = { if (!running) deepCheck = it },
+                    )
+                }
+
+                if (running && progressTotal > 0) {
+                    LinearProgressIndicator(
+                        progress = { progressDone.toFloat() / progressTotal.coerceAtLeast(1) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (results.isNotEmpty()) {
+                    val okCount = results.count { it.status == com.lagradost.quicknovel.providers.DiagnosticStatus.OK }
+                    val cfCount = results.count { it.status == com.lagradost.quicknovel.providers.DiagnosticStatus.CLOUDFLARE }
+                    val emptyCount = results.count { it.status == com.lagradost.quicknovel.providers.DiagnosticStatus.EMPTY }
+                    val errCount = results.count { it.status == com.lagradost.quicknovel.providers.DiagnosticStatus.ERROR }
+                    Text(
+                        text = "OK: $okCount · Cloudflare: $cfCount · Empty: $emptyCount · Errors: $errCount",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(results, key = { "${it.providerName}:${it.lang}:${it.isExtension}" }) { item ->
+                        val statusColor = when (item.status) {
+                            com.lagradost.quicknovel.providers.DiagnosticStatus.OK -> Color(0xFF34D399)
+                            com.lagradost.quicknovel.providers.DiagnosticStatus.CLOUDFLARE -> Color(0xFFFBBF24)
+                            com.lagradost.quicknovel.providers.DiagnosticStatus.EMPTY -> Color(0xFF94A3B8)
+                            com.lagradost.quicknovel.providers.DiagnosticStatus.ERROR -> Color(0xFFF87171)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${item.providerName} (${item.lang})${if (item.isExtension) " · Ext" else ""}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "${item.status.name} · ${item.latencyMs}ms",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = statusColor,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Text(
+                                    text = item.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

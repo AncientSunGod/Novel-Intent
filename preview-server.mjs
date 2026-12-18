@@ -22,7 +22,7 @@ const FAVICON_PATHS = [
   ICON_PATH,
 ];
 
-const APP_TITLE = 'QuickNovel';
+const APP_TITLE = 'Novel Intent';
 const APP_DESCRIPTION =
   'Browse, search, download as EPUB, and read web novels across multiple online sources with customizable reader themes, bionic reading, text-to-speech, and full LNReader repository extensions.';
 
@@ -404,7 +404,7 @@ function renderHtmlPage() {
 <body>
   <main>
     <div class="header">
-      ${hasIcon ? '<img class="icon" src="/icon.png" alt="QuickNovel icon" />' : ''}
+      ${hasIcon ? '<img class="icon" src="/icon.png" alt="Novel Intent icon" />' : ''}
       <div>
         <h1>${APP_TITLE}</h1>
         <p class="subtitle">Native Android Novel Reader (APK Build)</p>
@@ -429,7 +429,7 @@ function renderHtmlPage() {
     </div>
     ${downloadAction}
     <p class="hint">
-      QuickNovel is a native Android application built with Gradle. Download the APK above to install and test on an Android device or emulator.
+      Novel Intent is a native Android application built with Gradle. Download the APK above to install and test on an Android device or emulator.
     </p>
   </main>
   <script>
@@ -498,7 +498,7 @@ function renderHtmlPage() {
           const objectUrl = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = objectUrl;
-          link.download = info.filename || 'QuickNovel-debug.apk';
+          link.download = info.filename || 'Novel-Intent-debug.apk';
           document.body.appendChild(link);
           link.click();
           link.remove();
@@ -591,7 +591,7 @@ const server = http.createServer((req, res) => {
       const payload = meta
         ? {
             available: true,
-            filename: 'QuickNovel-debug.apk',
+            filename: 'Novel-Intent-debug.apk',
             sizeBytes: meta.sizeBytes,
             sizeLabel: meta.sizeLabel,
             updatedIso: meta.updatedIso,
@@ -600,7 +600,7 @@ const server = http.createServer((req, res) => {
           }
         : {
             available: false,
-            filename: 'QuickNovel-debug.apk',
+            filename: 'Novel-Intent-debug.apk',
             sizeBytes: 0,
             sizeLabel: 'Unavailable',
             chunkSize: CHUNK_SIZE_BYTES,
@@ -713,7 +713,7 @@ const server = http.createServer((req, res) => {
         const length = range.end - range.start + 1;
         res.writeHead(206, {
           'Content-Type': 'application/vnd.android.package-archive',
-          'Content-Disposition': 'attachment; filename="QuickNovel-debug.apk"',
+          'Content-Disposition': 'attachment; filename="Novel-Intent-debug.apk"',
           'Accept-Ranges': 'bytes',
           'Content-Range': `bytes ${range.start}-${range.end}/${apkMeta.sizeBytes}`,
           'Content-Length': length,
@@ -728,7 +728,7 @@ const server = http.createServer((req, res) => {
       }
       res.writeHead(200, {
         'Content-Type': 'application/vnd.android.package-archive',
-        'Content-Disposition': 'attachment; filename="QuickNovel-debug.apk"',
+        'Content-Disposition': 'attachment; filename="Novel-Intent-debug.apk"',
         'Accept-Ranges': 'bytes',
         'Content-Length': apkMeta.sizeBytes,
         'Cache-Control': 'no-store',
@@ -770,5 +770,5 @@ server.on('error', (err) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`QuickNovel APK preview server listening on http://${HOST}:${PORT}`);
+  console.log(`Novel Intent APK preview server listening on http://${HOST}:${PORT}`);
 });

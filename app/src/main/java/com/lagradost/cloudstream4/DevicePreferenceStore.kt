@@ -124,6 +124,27 @@ class UpdatePreferences(preferences: PreferenceStore) {
     )
     val skipUpdate = preferences.getString("skip_update_key", "")
     val apkInstaller = preferences.getInt("apk_installer_key", 1)
+
+    val chapterUpdatesEnabled = preferences.getBoolean(
+        "chapter_updates_enabled",
+        true,
+    )
+    val chapterUpdateIntervalHours = preferences.getInt(
+        "chapter_update_interval_hours",
+        6,
+    )
+    val chapterUpdatesWifiOnly = preferences.getBoolean(
+        "chapter_updates_wifi_only",
+        false,
+    )
+    val chapterUpdatesNotifications = preferences.getBoolean(
+        "chapter_updates_notifications",
+        true,
+    )
+    val autoFollowBookmarked = preferences.getBoolean(
+        "chapter_updates_auto_follow_bookmarked",
+        true,
+    )
 }
 
 class DownloadPreferences(preferences: PreferenceStore) {

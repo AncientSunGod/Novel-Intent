@@ -566,7 +566,7 @@ class ReadActivityViewModel : ViewModel() {
         val resumeAt = desiredIndex
 
         leftAppAt = null
-        isInApp = false
+        isInApp = true
 
         // if we resume the app and the desired index is different from what we are at currently
         // then we scroll to it

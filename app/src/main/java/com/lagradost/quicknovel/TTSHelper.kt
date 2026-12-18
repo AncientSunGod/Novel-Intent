@@ -667,7 +667,7 @@ object TTSHelper {
     fun ttsParseText(text: String, tag: Int): ArrayList<TTSLine> {
         var cleanText = text
         for ((regex, replacement) in prePassRegex) {
-            cleanText = text.replace(regex, replacement)
+            cleanText = cleanText.replace(regex, replacement)
         }
 
         //println("SIZE: ${text.length}")

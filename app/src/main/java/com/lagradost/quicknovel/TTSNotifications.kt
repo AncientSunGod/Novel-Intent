@@ -156,7 +156,7 @@ object TTSNotifications {
         icon: Bitmap?,
     ) {
         session ?: return
-        val displayTitle = title.ifBlank { "QuickNovel TTS" }
+        val displayTitle = title.ifBlank { "Novel Intent TTS" }
         val cleanChapter = chapterTitle?.trim()?.takeIf { it.isNotEmpty() }
         val cleanAuthor = author?.trim()?.takeIf { it.isNotEmpty() }
         val mediaMetadata = MediaMetadataCompat.Builder()

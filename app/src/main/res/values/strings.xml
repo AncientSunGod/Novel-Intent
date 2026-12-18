@@ -392,4 +392,11 @@
     <string name="tts_sync_follow">Sync to TTS</string>
     <string name="glass_blur_percent">Crystal Glass blur (%)</string>
     <string name="clear_cache">Clear image &amp; temp cache</string>
+    <string name="title_updates">Updates</string>
+    <string name="follow_updates">Follow</string>
+    <string name="following_updates">Following</string>
+    <string name="updates_check_now">Check now</string>
+    <string name="updates_mark_all_read">Mark all read</string>
+    <string name="updates_channel_name">Chapter Updates</string>
+    <string name="updates_channel_desc">Notifications when followed novels release new chapters</string>
 </resources>

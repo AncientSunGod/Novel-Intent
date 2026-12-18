@@ -13,6 +13,7 @@ import com.lagradost.cloudstream4.state.DefaultStateContainer
 import com.lagradost.cloudstream4.state.EffectContainer
 import com.lagradost.cloudstream4.state.StateContainer
 import com.lagradost.quicknovel.APIRepository
+import com.lagradost.quicknovel.BaseApplication
 import com.lagradost.quicknovel.BaseApplication.Companion.getKey
 import com.lagradost.quicknovel.BaseApplication.Companion.removeKey
 import com.lagradost.quicknovel.BaseApplication.Companion.setKey
@@ -35,6 +36,7 @@ import com.lagradost.quicknovel.downloader.BookReader.streamReadChapters
 import com.lagradost.quicknovel.downloader.BookState
 import com.lagradost.quicknovel.downloader.BookStateChanged
 import com.lagradost.quicknovel.mvvm.logError
+import com.lagradost.quicknovel.updates.UpdateCenterStore
 import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.ChapterFilterMethodType
 import com.lagradost.quicknovel.ui.common.ChapterSortingMethodType
@@ -72,6 +74,7 @@ data class ResultState(
     val loadingResponse: Boolean = true,
     val reviews: ResultReviewState = ResultReviewState(),
     val bookmark: ReadType = ReadType.NONE,
+    val isFollowed: Boolean = false,
     val dialog: ResultDialog? = null,
     val api: APIRepository?,
 )
@@ -100,6 +103,7 @@ enum class ChapterOperation {
 sealed class ResultPageAction {
     data class SetBookmark(val type: ReadType) : ResultPageAction()
     object OpenBookmark : ResultPageAction()
+    object ToggleFollow : ResultPageAction()
     object DismissDialog : ResultPageAction()
     object ExpandReviews : ResultPageAction()
     object Reload : ResultPageAction()
@@ -236,6 +240,14 @@ class ResultViewModel2(
     private var loadJob: Job? = null
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = BaseApplication.context?.applicationContext
+            val targetApi = api?.name
+            if (ctx != null && !targetApi.isNullOrBlank() && url.isNotBlank()) {
+                val followed = UpdateCenterStore.isFollowed(ctx, targetApi, url)
+                updateState { copy(isFollowed = followed) }
+            }
+        }
         if (loadData) {
             loadJob = viewModelScope.launch {
                 initLoad()
@@ -265,12 +277,28 @@ class ResultViewModel2(
             val id =
                 value.id ?: throw IllegalStateException("loadResult must give an id")
             val bookmarkState = getBookmarkState(id)
+            val appCtx = BaseApplication.context?.applicationContext
+            val followed = if (appCtx != null) {
+                UpdateCenterStore.syncBaselineFromLoad(
+                    context = appCtx,
+                    url = value.url,
+                    apiName = value.apiName,
+                    name = value.name,
+                    posterUrl = value.posterUrl,
+                    chapterCount = value.chapters ?: 0,
+                    latestChapterName = value.latestChapterName,
+                )
+                UpdateCenterStore.isFollowed(appCtx, value.apiName, value.url)
+            } else {
+                false
+            }
             updateState {
                 copy(
                     response = value,
                     loadingResponse = false,
                     responseError = null,
                     bookmark = bookmarkState,
+                    isFollowed = followed,
                     chapters = newChaptersList(value, settings = appSettings)
                 )
             }
@@ -284,20 +312,36 @@ class ResultViewModel2(
         }
     }
 
-    suspend fun requireLoadData() {
-        if (state.value.response?.loadData != null) return
+    suspend fun requireLoadData() = withContext(Dispatchers.IO) {
+        if (state.value.response?.loadData != null) return@withContext
         api?.loadResult(url)?.onFailure { error ->
             logError(error)
         }?.onSuccess { value ->
             val id =
                 value.id ?: throw IllegalStateException("loadResult must give an id")
             val bookmarkState = getBookmarkState(id)
+            val appCtx = BaseApplication.context?.applicationContext
+            val followed = if (appCtx != null) {
+                UpdateCenterStore.syncBaselineFromLoad(
+                    context = appCtx,
+                    url = value.url,
+                    apiName = value.apiName,
+                    name = value.name,
+                    posterUrl = value.posterUrl,
+                    chapterCount = value.chapters ?: 0,
+                    latestChapterName = value.latestChapterName,
+                )
+                UpdateCenterStore.isFollowed(appCtx, value.apiName, value.url)
+            } else {
+                state.value.isFollowed
+            }
             updateState {
                 copy(
                     response = value,
                     loadingResponse = false,
                     responseError = null,
                     bookmark = bookmarkState,
+                    isFollowed = followed,
                     chapters = newChaptersList(value, settings = appSettings)
                 )
             }
@@ -419,6 +463,30 @@ class ResultViewModel2(
             ResultPageAction.OpenBookmark -> {
                 updateState {
                     copy(dialog = Bookmark(bookmark))
+                }
+            }
+
+            ResultPageAction.ToggleFollow -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val ctx = BaseApplication.context?.applicationContext ?: return@launch
+                    val current = state.value.response ?: return@launch
+                    if (current.isImported) return@launch
+                    val currentlyFollowed = UpdateCenterStore.isFollowed(ctx, current.apiName, current.url)
+                    if (currentlyFollowed) {
+                        UpdateCenterStore.unfollowNovel(ctx, current.apiName, current.url)
+                    } else {
+                        UpdateCenterStore.followNovel(
+                            context = ctx,
+                            url = current.url,
+                            apiName = current.apiName,
+                            name = current.name,
+                            posterUrl = current.posterUrl,
+                            chapterCount = current.chapters ?: 0,
+                            latestChapter = current.latestChapterName,
+                            notifyEnabled = true,
+                        )
+                    }
+                    updateState { copy(isFollowed = !currentlyFollowed) }
                 }
             }
 

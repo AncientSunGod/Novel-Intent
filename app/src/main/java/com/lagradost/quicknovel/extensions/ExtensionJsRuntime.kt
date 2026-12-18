@@ -202,20 +202,17 @@ object ExtensionJsRuntime {
 
     private const val MAX_SOURCE_BYTES = 8 * 1024 * 1024
     private const val MAX_ARGUMENT_BYTES = 256 * 1024
-    private const val MAX_RESULT_BYTES = 8 * 1024 * 1024
+    private const val MAX_RESULT_BYTES = 24 * 1024 * 1024
     // Timers in published LNReader bundles are used for retry backoff and cooperative yields.
     // The bridge executes synchronously, so callbacks run inline after a bounded delay.
     private const val MAX_TIMER_DELAY_MS = 10_000L
     private const val MAX_TOTAL_TIMER_DELAY_MS = 30_000L
-    // Parsing novel metadata commonly walks a large chapter catalogue. A single
-    // global 2M budget was too small for otherwise valid LNReader plugins and caused
-    // parseNovel to fail even when the network response and selectors were valid.
-    // Keep operation-specific ceilings so catalogue parsing has room without removing
-    // the runaway-script guard from cheaper operations.
-    private const val MAX_DEFAULT_INSTRUCTIONS = 4_000_000
-    private const val MAX_PARSE_NOVEL_INSTRUCTIONS = 24_000_000
-    private const val MAX_PARSE_CHAPTER_INSTRUCTIONS = 12_000_000
-    private const val MAX_LIST_INSTRUCTIONS = 8_000_000
+    // Parsing novel metadata or search results commonly walks a large DOM tree with thousands
+    // of htmlparser2 events. Keep generous operation-specific ceilings while guarding infinite loops.
+    private const val MAX_DEFAULT_INSTRUCTIONS = 8_000_000
+    private const val MAX_PARSE_NOVEL_INSTRUCTIONS = 48_000_000
+    private const val MAX_PARSE_CHAPTER_INSTRUCTIONS = 24_000_000
+    private const val MAX_LIST_INSTRUCTIONS = 24_000_000
     private const val OBSERVER_THRESHOLD = 10_000
     private val allowedOperations = setOf(
         "searchNovels",
@@ -3226,11 +3223,15 @@ object ExtensionJsRuntime {
      * selectors cross the bridge; Java objects are never exposed to the JavaScript scope.
      */
     private class HtmlBridge(private val baseUrl: String) {
-        private val maxHtmlChars = 8 * 1024 * 1024
-        private val maxSelectorChars = 500
-        private val maxResults = 15_000
+        private val maxHtmlChars = 16 * 1024 * 1024
+        private val maxSelectorChars = 1000
+        private val maxResults = 50_000
         private val maxDocuments = 64
-        private val maxSelections = 8_000
+        private val maxSelections = 16_000
+        private val maxParserNodes = 150_000
+        private val maxParserEvents = 300_000
+        private val maxParserDepth = 512
+        private val maxFieldChars = 1_000_000
         private var nextId = 1
         private val documents = object : java.util.LinkedHashMap<Int, Document>(64, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Document>?): Boolean {
@@ -3262,39 +3263,87 @@ object ExtensionJsRuntime {
         }
 
         fun parseEvents(html: String, xmlMode: Boolean = false): String {
-            require(html.length <= maxHtmlChars) { "HTML input exceeds the 8 MB limit." }
+            require(html.length <= maxHtmlChars) { "HTML input exceeds the 16 MB limit." }
             val document = if (xmlMode) {
                 Jsoup.parse(html, baseUrl, Parser.xmlParser())
             } else {
                 Jsoup.parse(html, baseUrl)
             }
-            val events = JSONArray()
+            val out = StringBuilder(minOf(maxHtmlChars, maxOf(4096, html.length * 2)))
+            out.append('[')
+            var firstEvent = true
             var visited = 0
+            var eventCount = 0
+
+            fun appendEventPrefix() {
+                eventCount++
+                require(eventCount <= maxParserEvents) { "HTML parser exceeded the event limit." }
+                if (firstEvent) {
+                    firstEvent = false
+                } else {
+                    out.append(',')
+                }
+            }
+
+            fun checkCapacity() {
+                require(out.length <= MAX_RESULT_BYTES) {
+                    "HTML parser output exceeds the 24 MB limit."
+                }
+            }
+
             fun walk(node: Node, depth: Int) {
                 visited++
-                require(visited <= 10_000) { "HTML parser exceeded the node limit." }
-                require(depth <= 256) { "HTML parser exceeded the nesting-depth limit." }
+                require(visited <= maxParserNodes) { "HTML parser exceeded the node limit." }
+                require(depth <= maxParserDepth) { "HTML parser exceeded the nesting-depth limit." }
                 when (node) {
                     is Document -> node.childNodes().forEach { walk(it, depth + 1) }
                     is Element -> {
-                        val attributes = JSONObject()
-                        node.attributes().asList().take(100).forEach { attribute ->
-                            attributes.put(attribute.key.take(100), attribute.value.take(10_000))
+                        val tagName = node.tagName()
+                        appendEventPrefix()
+                        out.append("{\"type\":\"open\",\"name\":")
+                        out.append(JSONObject.quote(tagName))
+                        out.append(",\"attribs\":{")
+                        var firstAttr = true
+                        val attrs = node.attributes().asList()
+                        val limit = minOf(attrs.size, 200)
+                        for (idx in 0 until limit) {
+                            val attribute = attrs[idx]
+                            if (firstAttr) firstAttr = false else out.append(',')
+                            out.append(JSONObject.quote(attribute.key.take(200)))
+                            out.append(':')
+                            out.append(JSONObject.quote(attribute.value.take(50_000)))
                         }
-                        events.put(JSONObject().put("type", "open").put("name", node.tagName()).put("attribs", attributes))
+                        out.append("}}")
+                        checkCapacity()
                         node.childNodes().forEach { walk(it, depth + 1) }
-                        events.put(JSONObject().put("type", "close").put("name", node.tagName()))
+                        appendEventPrefix()
+                        out.append("{\"type\":\"close\",\"name\":")
+                        out.append(JSONObject.quote(tagName))
+                        out.append('}')
+                        checkCapacity()
                     }
-                    is TextNode -> events.put(JSONObject().put("type", "text").put("text", node.getWholeText().take(100_000)))
-                    is DataNode -> events.put(JSONObject().put("type", "text").put("text", node.getWholeData().take(100_000)))
+                    is TextNode -> {
+                        appendEventPrefix()
+                        out.append("{\"type\":\"text\",\"text\":")
+                        out.append(JSONObject.quote(node.getWholeText().take(maxFieldChars)))
+                        out.append('}')
+                        checkCapacity()
+                    }
+                    is DataNode -> {
+                        appendEventPrefix()
+                        out.append("{\"type\":\"text\",\"text\":")
+                        out.append(JSONObject.quote(node.getWholeData().take(maxFieldChars)))
+                        out.append('}')
+                        checkCapacity()
+                    }
                     else -> node.childNodes().forEach { walk(it, depth + 1) }
                 }
-                require(events.length() <= 20_000) { "HTML parser exceeded the event limit." }
             }
             walk(document, 0)
-            val result = events.toString()
+            out.append(']')
+            val result = out.toString()
             require(result.toByteArray(Charsets.UTF_8).size <= MAX_RESULT_BYTES) {
-                "HTML parser output exceeds the 8 MB limit."
+                "HTML parser output exceeds the 24 MB limit."
             }
             return result
         }
@@ -3522,21 +3571,21 @@ object ExtensionJsRuntime {
                 "nodeData" -> nodes.firstOrNull()?.let(::nodeData)
                 "attribs" -> nodes.filterIsInstance<Element>().firstOrNull()?.let { element ->
                     val obj = JSONObject()
-                    element.attributes().asList().take(100).forEach { attr ->
-                        obj.put(attr.key.take(100), attr.value.take(10_000))
+                    element.attributes().asList().take(200).forEach { attr ->
+                        obj.put(attr.key.take(200), attr.value.take(50_000))
                     }
                     obj.toString()
                 } ?: "{}"
                 "length" -> documents[selectionId]?.let { 1 } ?: nodes.size
-                "text" -> documents[selectionId]?.text()?.take(100_000)
-                    ?: nodes.joinToString("") { nodeText(it) }.take(100_000)
+                "text" -> documents[selectionId]?.text()?.take(maxFieldChars)
+                    ?: nodes.joinToString("") { nodeText(it) }.take(maxFieldChars)
                 "textSet" -> {
                     nodes.filterIsInstance<Element>().forEach { it.text(value.orEmpty()) }
                     selectionId
                 }
-                "html" -> documents[selectionId]?.html()?.take(100_000)
+                "html" -> documents[selectionId]?.html()?.take(maxFieldChars)
                     ?: nodes.firstOrNull()?.let { node ->
-                        if (node is Element) node.html().take(100_000) else node.outerHtml().take(100_000)
+                        if (node is Element) node.html().take(maxFieldChars) else node.outerHtml().take(maxFieldChars)
                     }.orEmpty()
                 "htmlSet" -> {
                     val doc = documents[selectionId]
@@ -3548,13 +3597,13 @@ object ExtensionJsRuntime {
                     selectionId
                 }
                 "attr" -> nodes.filterIsInstance<Element>().firstOrNull()?.let { element ->
-                    value?.let { if (element.hasAttr(it)) element.attr(it).take(100_000) else null }
+                    value?.let { if (element.hasAttr(it)) element.attr(it).take(maxFieldChars) else null }
                 }
                 "attrSet" -> {
                     val pair = JSONArray(value.orEmpty())
                     val name = pair.optString(0)
                     val attributeValue = pair.optString(1)
-                    require(name.isNotBlank() && name.length <= 200 && attributeValue.length <= 100_000) {
+                    require(name.isNotBlank() && name.length <= 200 && attributeValue.length <= maxFieldChars) {
                         "HTML attribute name or value is invalid."
                     }
                     nodes.filterIsInstance<Element>().forEach { it.attr(name, attributeValue) }
@@ -3631,7 +3680,7 @@ object ExtensionJsRuntime {
                 "nodeName" -> nodes.firstOrNull()?.let { node ->
                     if (node is Element) node.tagName() else node.nodeName()
                 }
-                "outerHtml" -> nodes.firstOrNull()?.outerHtml()?.take(100_000)
+                "outerHtml" -> nodes.firstOrNull()?.outerHtml()?.take(maxFieldChars)
                 "replaceWith" -> {
                     nodes.forEach { node -> node.before(value.orEmpty()); node.remove() }
                     selectionId

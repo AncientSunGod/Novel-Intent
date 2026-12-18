@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +85,11 @@ val KototoroNavDestinations: List<KototoroNavItem> = listOf(
         iconRes = R.drawable.ic_baseline_history_24,
     ),
     KototoroNavItem(
+        destinationId = R.id.navigation_updates,
+        labelRes = R.string.title_updates,
+        iconRes = R.drawable.notifications_active_24px,
+    ),
+    KototoroNavItem(
         destinationId = R.id.navigation_settings,
         labelRes = R.string.title_settings,
         iconRes = R.drawable.ic_outline_settings_24,
@@ -128,6 +134,7 @@ fun KototoroBottomNav(
     activeDestinationId: Int?,
     onSelectDestination: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    unreadUpdatesCount: Int = 0,
 ) {
     val settings = rememberAppSettings()
     val glassStyle = LocalGlassStyle.current
@@ -332,18 +339,39 @@ fun KototoroBottomNav(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                painter = painterResource(item.iconRes),
-                                contentDescription = stringResource(item.labelRes),
-                                tint = tint,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .graphicsLayer {
-                                        val s = 1f + 0.08f * proximity
-                                        scaleX = s
-                                        scaleY = s
-                                    },
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(item.iconRes),
+                                    contentDescription = stringResource(item.labelRes),
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .graphicsLayer {
+                                            val s = 1f + 0.08f * proximity
+                                            scaleX = s
+                                            scaleY = s
+                                        },
+                                )
+                                if (item.destinationId == R.id.navigation_updates && unreadUpdatesCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 8.dp, y = (-4).dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.error)
+                                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (unreadUpdatesCount > 99) "99+" else unreadUpdatesCount.toString(),
+                                            color = MaterialTheme.colorScheme.onError,
+                                            fontSize = 8.sp,
+                                            lineHeight = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = stringResource(item.labelRes),

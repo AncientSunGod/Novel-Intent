@@ -296,6 +296,9 @@ class TextAdapter(
     }
 
     private var currentTTSLine: TTSHelper.TTSLine? = null
+    private val highlightedSpanIds: HashSet<Long> = hashSetOf()
+
+    fun getHighlightedSpanIds(): Set<Long> = highlightedSpanIds.toSet()
 
     fun changeHeight(height: Int): Boolean {
         if (config.toolbarHeight == height) return false
@@ -547,10 +550,7 @@ class TextAdapter(
         when (item) {
             is TextSpan -> {
                 this.bindText(binding, item, config)
-                // because we bind text here we know that it will be cleared and thus
-                // we do not have to update it with null
-                if (currentTTSLine != null)
-                    this.updateTTSLine(binding, item, currentTTSLine)
+                this.updateTTSLine(binding, item, currentTTSLine)
             }
 
             is LoadingSpanned -> {
@@ -576,6 +576,26 @@ class TextAdapter(
             else -> throw NotImplementedError()
         }
         setConfig(binding, config)
+    }
+
+    override fun onViewAttachedToWindow(holder: ViewHolderState<Any>) {
+        super.onViewAttachedToWindow(holder)
+        val pos = holder.bindingAdapterPosition
+        val realPos = pos - headers
+        if (pos != RecyclerView.NO_POSITION && realPos in 0 until immutableCurrentList.size) {
+            val item = getItem(realPos)
+            if (item is TextSpan) {
+                updateTTSLine(holder.view, item, currentTTSLine)
+            }
+        }
+    }
+
+    override fun onViewRecycled(holder: ViewHolderState<Any>) {
+        val binding = holder.view
+        if (binding is SingleTextBinding) {
+            removeHighLightedText(binding.root)
+        }
+        super.onViewRecycled(holder)
     }
 
     // a full line of these characters is often used as a SEPARATOR
@@ -788,6 +808,7 @@ class TextAdapter(
             (line.startChar < span.start && line.endChar < span.start)
             || (line.startChar > span.end && line.endChar > span.end)
         ) {
+            highlightedSpanIds.remove(span.id)
             removeHighLightedText(binding.root)
             return
         }
@@ -796,11 +817,17 @@ class TextAdapter(
         val start = minOf(maxOf(line.startChar - span.start, 0), length)
         val end = minOf(maxOf(line.endChar - span.start, 0), length)
 
-        setHighLightedText(
-            binding.root,
-            start,
-            end
-        )
+        if (end > start) {
+            highlightedSpanIds.add(span.id)
+            setHighLightedText(
+                binding.root,
+                start,
+                end
+            )
+        } else {
+            highlightedSpanIds.remove(span.id)
+            removeHighLightedText(binding.root)
+        }
     }
 
     private fun setConfig(binding: ViewBinding, config: TextConfig) {

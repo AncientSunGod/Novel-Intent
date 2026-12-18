@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.size.Precision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Collections
@@ -130,6 +131,7 @@ object CoverAuraCache {
     }
 }
 
+@Volatile
 private var cachedGrainBitmap: ImageBitmap? = null
 
 private suspend fun getOrCreateGrainBitmap(): ImageBitmap = withContext(Dispatchers.Default) {
@@ -161,9 +163,15 @@ fun WallpaperBackdropOverlay(
     if (wallpaperUri.isBlank()) return
     val context = LocalContext.current
     val parsedUri = remember(wallpaperUri) { runCatching { Uri.parse(wallpaperUri) }.getOrNull() }
-    val request = remember(context, parsedUri, wallpaperUri) {
+    val downscaleFactor = if (performanceMode || blurLevel > 0) 2 else 1
+    val request = remember(context, parsedUri, wallpaperUri, downscaleFactor) {
+        val dm = context.resources.displayMetrics
+        val targetWidth = (dm.widthPixels / downscaleFactor).coerceIn(480, 1080)
+        val targetHeight = (dm.heightPixels / downscaleFactor).coerceIn(720, 1920)
         ImageRequest.Builder(context)
             .data(parsedUri ?: wallpaperUri)
+            .size(targetWidth, targetHeight)
+            .precision(Precision.INEXACT)
             .allowHardware(true)
             .build()
     }

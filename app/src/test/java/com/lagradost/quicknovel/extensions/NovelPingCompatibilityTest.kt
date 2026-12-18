@@ -78,4 +78,51 @@ class NovelPingCompatibilityTest {
             bundle.delete()
         }
     }
+
+    @Test
+    fun parsesNovelPingSearchPageWithOverFifteenThousandDomNodes() {
+        val source = javaClass.getResourceAsStream("/lnreader/novelping-readnovelfull.js")!!
+            .bufferedReader()
+            .use { it.readText() }
+        val bundle = java.io.File.createTempFile("novelping-large-dom-", ".js")
+        bundle.writeText(source)
+        try {
+            val extension = InstalledExtension(
+                id = "novelping",
+                name = "Novel Ping",
+                site = "https://novelping.com",
+                version = "2.3.4",
+                language = "English",
+                url = "https://example.com/novelping.js",
+                repositoryUrl = "https://example.com/plugins.min.json",
+                bundlePath = bundle.absolutePath,
+            )
+            // Construct >15,000 DOM nodes (1,600 * 10 nodes/card = 16,000+ nodes, >30,000 parser events)
+            val cardsHtml = buildString(256_000) {
+                append("<html><body><div class=\"archive\">")
+                repeat(1_600) { idx ->
+                    append("<div class=\"row\"><div><img data-src=\"/c/$idx.jpg\"/></div>")
+                    append("<div><h3><a href=\"/novel/test-$idx\" title=\"Test Novel $idx\">Test Novel $idx</a></h3></div>")
+                    append("<div><span><span>Ch $idx</span></span></div></div>")
+                }
+                append("</div></body></html>")
+            }
+            val api = ExtensionMainAPI(
+                extension = extension,
+                testRequestOverride = { url, _, _, _ ->
+                    if (url.contains("page=1")) {
+                        ExtensionHttpClient.TextResponse(url, 200, "text/html", cardsHtml)
+                    } else {
+                        ExtensionHttpClient.TextResponse(url, 200, "text/html", "<html><body></body></html>")
+                    }
+                },
+            )
+            val results = runBlocking { api.search("test") }.orEmpty()
+            assertEquals(250, results.size)
+            assertEquals("Test Novel 0", results.first().name)
+            assertEquals("https://novelping.com/c/0.jpg", results.first().posterUrl)
+        } finally {
+            bundle.delete()
+        }
+    }
 }

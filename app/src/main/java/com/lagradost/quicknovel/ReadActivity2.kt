@@ -16,6 +16,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.tts.Voice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -69,6 +70,7 @@ import com.lagradost.quicknovel.ui.ScrollIndex
 import com.lagradost.quicknovel.ui.ScrollVisibilityIndex
 import com.lagradost.quicknovel.ui.ScrollVisibilityItem
 import com.lagradost.quicknovel.ui.TextAdapter
+import com.lagradost.quicknovel.ui.FrostedPanelDrawable
 import com.lagradost.quicknovel.ui.TextConfig
 import com.lagradost.quicknovel.ui.TextVisualLine
 import com.lagradost.quicknovel.ui.ViewHolderState
@@ -107,96 +109,37 @@ internal fun shouldSkipTtsAutoScroll(
     return !ttsLock || isUserTouchingReader
 }
 
-internal fun shouldSkipTtsAutoScroll(
-    scrollMode: TtsScrollMode,
-    isUserTouchingReader: Boolean,
-    isUserScrollingReader: Boolean = false,
-    ttsUserPausedFollow: Boolean = false,
-): Boolean {
-    return scrollMode == TtsScrollMode.MANUAL ||
-        isUserTouchingReader ||
-        isUserScrollingReader ||
-        (ttsUserPausedFollow && scrollMode == TtsScrollMode.CLASSIC_TOP)
+internal fun computeUpstreamTtsLockBounds(
+    currentScroll: Int,
+    topScroll: Int,
+    bottomScroll: Int,
+): Pair<Int, Int> {
+    val nextLockTop = currentScroll + topScroll
+    // Clamp lockBottom <= lockTop so a line/image taller than the viewport never ping-pongs
+    val nextLockBottom = minOf(currentScroll + bottomScroll, nextLockTop)
+    return nextLockTop to nextLockBottom
 }
 
-internal fun shouldSyncTtsAfterUserDrag(scrollMode: TtsScrollMode): Boolean {
-    return scrollMode == TtsScrollMode.STICKY_LOCK
-}
-
-internal fun resolveOriginalTtsAnchorTop(
-    currentLockTop: Int?,
-    lineTop: Int,
-    lineBottom: Int,
-    viewportTop: Int,
-    viewportBottom: Int,
-    comfortMargin: Int,
-    fallbackAnchorOffset: Int,
+internal fun computeUpstreamTtsEdgeScrollDelta(
+    topScroll: Int,
+    bottomScroll: Int,
 ): Int {
-    return resolveTtsLockTargetTop(
-        currentLockTop = currentLockTop,
-        lineTop = lineTop,
-        lineBottom = lineBottom,
-        viewportTop = viewportTop,
-        viewportBottom = viewportBottom,
-        comfortMargin = comfortMargin,
-        fallbackAnchorOffset = fallbackAnchorOffset,
-    )
+    return if (bottomScroll > 0 || topScroll < 0) topScroll else 0
 }
 
-internal fun computeClassicTopTtsScrollDelta(
-    lineTop: Int,
-    lineBottom: Int,
-    viewportTop: Int,
-    viewportBottom: Int,
-    comfortMargin: Int,
-    topAnchorOffset: Int,
+internal fun computeUpstreamTtsClampDelta(
+    currentScroll: Int,
+    dy: Int,
+    lockTop: Int?,
+    lockBottom: Int?,
 ): Int {
-    val safeTop = viewportTop + comfortMargin
-    val safeBottom = viewportBottom - comfortMargin
-    val lineHeight = (lineBottom - lineTop).coerceAtLeast(0)
-    val maxAnchorTop = (safeBottom - lineHeight).coerceAtLeast(safeTop)
-    val anchorTop = (viewportTop + topAnchorOffset).coerceIn(safeTop, maxAnchorTop)
-    val delta = lineTop - anchorTop
-    return if (delta.absoluteValue <= 2) 0 else delta
-}
-
-internal fun resolveTtsLockTargetTop(
-    currentLockTop: Int?,
-    lineTop: Int,
-    lineBottom: Int,
-    viewportTop: Int,
-    viewportBottom: Int,
-    comfortMargin: Int,
-    fallbackAnchorOffset: Int,
-): Int {
-    val safeTop = viewportTop + comfortMargin
-    val safeBottom = viewportBottom - comfortMargin
-    val lineHeight = (lineBottom - lineTop).coerceAtLeast(0)
-    val maxAnchorTop = (safeBottom - lineHeight).coerceAtLeast(safeTop)
-    if (currentLockTop != null) {
-        return currentLockTop.coerceIn(safeTop, maxAnchorTop)
+    if (lockTop == null || lockBottom == null) return 0
+    val newScroll = currentScroll + dy
+    return when {
+        newScroll > lockTop -> lockTop - newScroll
+        newScroll < lockBottom -> lockBottom - newScroll
+        else -> 0
     }
-    if (lineTop in safeTop..maxAnchorTop) {
-        return lineTop
-    }
-    return (viewportTop + fallbackAnchorOffset).coerceIn(safeTop, maxAnchorTop)
-}
-
-internal fun computeTtsScrollDelta(
-    lineTop: Int,
-    lineBottom: Int,
-    viewportTop: Int,
-    viewportBottom: Int,
-    comfortMargin: Int,
-    readingAnchorOffset: Int,
-): Int {
-    val safeTop = viewportTop + comfortMargin
-    val safeBottom = viewportBottom - comfortMargin
-    val lineHeight = (lineBottom - lineTop).coerceAtLeast(0)
-    val maxAnchorTop = (safeBottom - lineHeight).coerceAtLeast(safeTop)
-    val targetTop = (viewportTop + readingAnchorOffset).coerceIn(safeTop, maxAnchorTop)
-    val delta = lineTop - targetTop
-    return if (delta.absoluteValue <= 2) 0 else delta
 }
 
 class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
@@ -329,6 +272,12 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         toolbarAnimator = ObjectAnimator.ofFloat(binding.readToolbarHolder, "translationY", 0f).apply {
             duration = 250
             start()
+        }
+        binding.readToolbarHolder.post { refreshLiquidGlassBackdrops(force = true) }
+        bottomView.post {
+            if (isSystemUiVisible) {
+                refreshLiquidGlassBackdrops(force = true)
+            }
         }
     }
 
@@ -543,8 +492,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     private var isProgressVisibleInOverlay: Boolean = false
     private var autoScrollJob: Job? = null
     private var isUserTouchingReader: Boolean = false
-    private var isUserScrollingReader: Boolean = false
-    private var lastUserManualScrollMs: Long = 0L
+    private var lastScrollUpdate: Long = 0L
     private var sessionStartMs: Long = 0L
 
     private fun syncOverlayPadding() {
@@ -825,45 +773,33 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     var lockTop: Int? = null
     var lockBottom: Int? = null
     var currentScroll: Int = 0
-    private var needsTtsResyncAfterDrag: Boolean = false
-    private var ttsUserPausedFollow: Boolean = false
-    private var touchDownY: Float = 0f
-
-    private fun updateTtsFollowPillVisibility() {
-        val isRunning = viewModel.ttsStatus.value != TTSHelper.TTSStatus.IsStopped
-        val showPill = isRunning &&
-            ttsUserPausedFollow &&
-            viewModel.ttsScrollMode == TtsScrollMode.CLASSIC_TOP
-        binding.ttsResumeFollowButton.isVisible = showPill
-    }
 
     private fun updateTTSLine(line: TTSHelper.TTSLine?, depth: Int = 0) {
+        val previouslyHighlightedIds = textAdapter.getHighlightedSpanIds()
         textAdapter.updateTTSLine(line)
         val first = textLayoutManager.findFirstVisibleItemPosition()
         val last = textLayoutManager.findLastVisibleItemPosition()
         if (first != RecyclerView.NO_POSITION && last != RecyclerView.NO_POSITION && last >= first) {
             textAdapter.notifyItemRangeChanged(first, last + 1 - first, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
         }
+        if (previouslyHighlightedIds.isNotEmpty()) {
+            val items = textAdapter.immutableCurrentList
+            for (idx in items.indices) {
+                if (items[idx].id in previouslyHighlightedIds) {
+                    val adapterPos = idx + textAdapter.headers
+                    if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION || adapterPos !in first..last) {
+                        textAdapter.notifyItemChanged(adapterPos, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
+                    }
+                }
+            }
+        }
 
-        val scrollMode = viewModel.ttsScrollMode
-        updateTtsFollowPillVisibility()
-        if (line == null || shouldSkipTtsAutoScroll(scrollMode, isUserTouchingReader, isUserScrollingReader, ttsUserPausedFollow)) {
+        if (line == null || shouldSkipTtsAutoScroll(viewModel.ttsLock, isUserTouchingReader)) {
             if (line == null) {
                 lockTop = null
                 lockBottom = null
             }
             return
-        }
-
-        val viewportTop = getTopY()
-        val viewportBottom = getBottomY()
-        val comfortMargin = 20.toPx
-        val viewportHeight = (viewportBottom - viewportTop).coerceAtLeast(1)
-        val classicTopOffset = (viewportHeight * 0.14f).roundToInt().coerceIn(comfortMargin, 88.toPx)
-        val fallbackAnchorOffset = if (scrollMode == TtsScrollMode.CLASSIC_TOP) {
-            classicTopOffset
-        } else {
-            (viewportHeight * 0.24f).roundToInt().coerceIn(comfortMargin, 120.toPx)
         }
 
         val lines = getAllLines()
@@ -874,12 +810,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             lines.firstOrNull { it.index == line.index && it.startChar <= line.endChar && line.endChar <= it.endChar }
 
         if (top == null || bottom == null) {
-            val savedOffset = if (scrollMode == TtsScrollMode.CLASSIC_TOP) {
-                classicTopOffset
-            } else {
-                lockTop?.let { (it - viewportTop).coerceAtLeast(comfortMargin) } ?: fallbackAnchorOffset
-            }
-
             val innerIndex = viewModel.innerCharToIndex(line.index, line.startChar) ?: return
             val adapterPosition =
                 cachedChapter.indexOfFirst { display -> display.index == line.index && display.innerIndex == innerIndex }
@@ -896,70 +826,32 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
 
             if (depth < 4) {
-                textLayoutManager.scrollToPositionWithOffset(adapterPosition, savedOffset)
+                textLayoutManager.scrollToPositionWithOffset(adapterPosition, 0)
                 binding.realText.post {
-                    if (shouldSkipTtsAutoScroll(viewModel.ttsScrollMode, isUserTouchingReader, isUserScrollingReader, ttsUserPausedFollow)) return@post
-                    val refreshedLines = getAllLines()
-                    val matchedLine = refreshedLines.firstOrNull {
-                        it.index == line.index && it.endChar > line.startChar
-                    }
-                    if (matchedLine != null) {
-                        val targetOffset = lockTop?.let { (it - getTopY()).coerceAtLeast(comfortMargin) }
-                            ?: fallbackAnchorOffset
-                        val lineOffset = matchedLine.top - (getTopY() + targetOffset)
-                        if ((lineOffset > 0 && binding.realText.canScrollVertically(1)) ||
-                            (lineOffset < 0 && binding.realText.canScrollVertically(-1))
-                        ) {
-                            binding.realText.scrollBy(0, lineOffset)
-                        }
-                    }
                     updateTTSLine(line, depth = depth + 1)
                 }
             }
             return
         }
 
-        val targetTop = if (scrollMode == TtsScrollMode.CLASSIC_TOP) {
-            resolveOriginalTtsAnchorTop(
-                currentLockTop = lockTop,
-                lineTop = top.top,
-                lineBottom = bottom.bottom,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                fallbackAnchorOffset = classicTopOffset,
-            )
-        } else {
-            resolveTtsLockTargetTop(
-                currentLockTop = lockTop,
-                lineTop = top.top,
-                lineBottom = bottom.bottom,
-                viewportTop = viewportTop,
-                viewportBottom = viewportBottom,
-                comfortMargin = comfortMargin,
-                fallbackAnchorOffset = fallbackAnchorOffset,
-            )
-        }
-        lockTop = targetTop
-        lockBottom = targetTop + (bottom.bottom - top.top)
+        val topScroll = top.top - getTopY()
+        val bottomScroll = bottom.bottom - getBottomY()
 
-        val delta = computeTtsScrollDelta(
-            lineTop = top.top,
-            lineBottom = bottom.bottom,
-            viewportTop = viewportTop,
-            viewportBottom = viewportBottom,
-            comfortMargin = comfortMargin,
-            readingAnchorOffset = targetTop - viewportTop,
+        // Lock TTS scroll window to cumulative scroll coordinates of the active line
+        val (nextLockTop, nextLockBottom) = computeUpstreamTtsLockBounds(
+            currentScroll = currentScroll,
+            topScroll = topScroll,
+            bottomScroll = bottomScroll,
         )
-        if ((delta > 0 && binding.realText.canScrollVertically(1)) ||
-            (delta < 0 && binding.realText.canScrollVertically(-1))
+        lockTop = nextLockTop
+        lockBottom = nextLockBottom
+
+        // Upstream QuickNovel behavior: scroll only when line passes top edge or reaches bottom edge
+        val edgeDelta = computeUpstreamTtsEdgeScrollDelta(topScroll, bottomScroll)
+        if ((edgeDelta > 0 && binding.realText.canScrollVertically(1)) ||
+            (edgeDelta < 0 && binding.realText.canScrollVertically(-1))
         ) {
-            binding.realText.stopScroll()
-            if (delta.absoluteValue > viewportHeight) {
-                binding.realText.scrollBy(0, delta)
-            } else {
-                binding.realText.smoothScrollBy(0, delta)
-            }
+            binding.realText.scrollBy(0, edgeDelta)
         }
     }
 
@@ -1086,26 +978,52 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         super.onResume()
     }
 
+    private var topFrostedDrawable: FrostedPanelDrawable? = null
+    private var bottomFrostedDrawable: FrostedPanelDrawable? = null
+    private var lastBackdropCaptureMs: Long = 0L
+
+    private fun refreshLiquidGlassBackdrops(force: Boolean = false) {
+        if (!::binding.isInitialized || !isSystemUiVisible || !binding.readNormalLayout.isVisible) {
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - lastBackdropCaptureMs < 32L) {
+            return
+        }
+        lastBackdropCaptureMs = now
+        topFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readToolbarHolder)
+        bottomFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readerBottomViewHolder)
+    }
+
     private fun applyLiquidGlassChrome(bgColor: Int = viewModel.backgroundColor) {
         val uiPrefs = com.lagradost.cloudstream4.AppSettings(this).ui
-        val isLightBar = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) > 0.45
+        val isLightPage = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) > 0.45
+        val blurPercent = uiPrefs.glassBlurPercent.get().coerceIn(0, 100)
+        val blurEnabled = !uiPrefs.performanceMode.get() && blurPercent > 0
         val opacityPercent = uiPrefs.glassOpacity.get().coerceIn(25, 95)
-        val alphaFraction = if (uiPrefs.performanceMode.get()) {
-            (opacityPercent / 100f).coerceIn(0.65f, 0.92f)
+        val alphaFraction = if (blurEnabled) {
+            (0.60f + (opacityPercent / 100f) * 0.28f).coerceIn(0.64f, 0.88f)
         } else {
-            (opacityPercent / 100f * 0.68f).coerceIn(0.24f, 0.74f)
+            (0.78f + (opacityPercent / 100f) * 0.18f).coerceIn(0.84f, 0.96f)
+        }
+
+        val pageAlignedSurface = if (isLightPage) {
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF6F8FC.toInt(), 0.72f)
+        } else {
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF141824.toInt(), 0.62f)
         }
         val baseSurface = if (uiPrefs.customSurfaceEnabled.get()) {
-            uiPrefs.customSurfaceColor.get()
-        } else if (isLightBar) {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF4F6FA.toInt(), 0.55f)
+            androidx.core.graphics.ColorUtils.blendARGB(pageAlignedSurface, uiPrefs.customSurfaceColor.get(), 0.62f)
         } else {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF141824.toInt(), 0.48f)
+            pageAlignedSurface
         }
+        val isSurfaceLight = androidx.core.graphics.ColorUtils.calculateLuminance(baseSurface) > 0.42
         val glassFill = androidx.core.graphics.ColorUtils.setAlphaComponent(
             baseSurface,
-            (alphaFraction * 255f).roundToInt().coerceIn(48, 220),
+            (alphaFraction * 255f).roundToInt().coerceIn(158, 245),
         )
+        val topHighlightColor = if (isSurfaceLight) 0x52FFFFFF else 0x26FFFFFF
+        val bottomTintColor = if (isSurfaceLight) 0x14CBD5E1 else 0x24000000
 
         val borderStyle = uiPrefs.cardBorderStyle.get()
         val borderAlpha = (uiPrefs.glassBorderIntensity.get().coerceIn(0, 45) / 100f)
@@ -1122,42 +1040,80 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         ) {
             androidx.core.graphics.ColorUtils.setAlphaComponent(
                 accentTint,
-                (maxOf(borderAlpha, 0.28f) * 255f).roundToInt().coerceIn(32, 220),
+                (maxOf(borderAlpha, 0.30f) * 255f).roundToInt().coerceIn(48, 220),
             )
         } else {
-            val neutralBorder = if (isLightBar) 0xFF0F172A.toInt() else Color.WHITE
+            val neutralBorder = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
             androidx.core.graphics.ColorUtils.setAlphaComponent(
                 neutralBorder,
-                (maxOf(borderAlpha, 0.16f) * 255f).roundToInt().coerceIn(24, 160),
+                (maxOf(borderAlpha, 0.18f) * 255f).roundToInt().coerceIn(32, 165),
             )
         }
         val strokeWidthPx = if (borderStyle == "none") 0 else 1.toPx
         val cornerRadiusPx = uiPrefs.glassCornerRadius.get().coerceIn(8, 28).toPx.toFloat()
+        val blurRadiusSteps = ((blurPercent / 100f) * 10f).roundToInt().coerceIn(2, 11)
 
-        fun createGlassDrawable() = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerRadiusPx
-            setColor(glassFill)
-            if (strokeWidthPx > 0) {
-                setStroke(strokeWidthPx, baseStrokeColor)
-            }
-        }
+        val topDrawable = (topFrostedDrawable ?: FrostedPanelDrawable(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = cornerRadiusPx,
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        ).also { topFrostedDrawable = it })
+        topDrawable.updateStyle(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = cornerRadiusPx,
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        )
+
+        val bottomDrawable = (bottomFrostedDrawable ?: FrostedPanelDrawable(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = cornerRadiusPx,
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        ).also { bottomFrostedDrawable = it })
+        bottomDrawable.updateStyle(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = cornerRadiusPx,
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        )
 
         binding.readToolbarHolder.apply {
-            background = createGlassDrawable()
+            background = topDrawable
             elevation = 0f
             clipToOutline = true
         }
         binding.readToolbar.setBackgroundColor(Color.TRANSPARENT)
 
         binding.readerBottomViewHolder.apply {
-            background = createGlassDrawable()
+            background = bottomDrawable
             elevation = 0f
             clipToOutline = true
         }
 
-        val foregroundTint = if (isLightBar) 0xFF111827.toInt() else Color.WHITE
-        val subtitleTint = if (isLightBar) 0xFF475569.toInt() else 0xB3FFFFFF.toInt()
+        val foregroundTint = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
+        val subtitleTint = if (isSurfaceLight) 0xFF475569.toInt() else 0xCCFFFFFF.toInt()
         binding.readToolbar.apply {
             setTitleTextColor(foregroundTint)
             setSubtitleTextColor(subtitleTint)
@@ -1177,6 +1133,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             binding.ttsActionForward,
         ).forEach { button ->
             button.imageTintList = tintList
+        }
+        if (isSystemUiVisible) {
+            binding.readToolbarHolder.post { refreshLiquidGlassBackdrops(force = true) }
         }
     }
 
@@ -1374,6 +1333,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 applicationContext
             )
         }
+        topFrostedDrawable?.release()
+        topFrostedDrawable = null
+        bottomFrostedDrawable?.release()
+        bottomFrostedDrawable = null
         this.unregisterReceiver(mBatInfoReceiver)
         super.onDestroy()
     }
@@ -1651,50 +1614,36 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         textLayoutManager = LinearLayoutManager(binding.realText.context)
 
+        binding.ttsResumeFollowButton.isVisible = false
+
         binding.ttsActionPausePlay.setOnClickListener {
-            ttsUserPausedFollow = false
             lockTop = null
             lockBottom = null
-            updateTtsFollowPillVisibility()
             viewModel.pausePlayTTS()
         }
 
         binding.ttsActionStop.setOnClickListener {
-            ttsUserPausedFollow = false
-            updateTtsFollowPillVisibility()
+            lockTop = null
+            lockBottom = null
             viewModel.stopTTS()
         }
 
         binding.readActionTts.setOnClickListener {
-            ttsUserPausedFollow = false
             lockTop = null
             lockBottom = null
-            updateTtsFollowPillVisibility()
             viewModel.startTTS()
         }
 
         binding.ttsActionForward.setOnClickListener {
-            ttsUserPausedFollow = false
             lockTop = null
             lockBottom = null
-            updateTtsFollowPillVisibility()
             viewModel.forwardsTTS()
         }
 
         binding.ttsActionBack.setOnClickListener {
-            ttsUserPausedFollow = false
             lockTop = null
             lockBottom = null
-            updateTtsFollowPillVisibility()
             viewModel.backwardsTTS()
-        }
-
-        binding.ttsResumeFollowButton.setOnClickListener {
-            ttsUserPausedFollow = false
-            lockTop = null
-            lockBottom = null
-            updateTtsFollowPillVisibility()
-            updateTTSLine(viewModel.ttsLine.value)
         }
 
         observe(viewModel.orientationLive) { position ->
@@ -1790,16 +1739,17 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     TTSHelper.TTSStatus.IsStopped -> R.drawable.ic_baseline_play_arrow_24
                 }
             )
-            if (status == TTSHelper.TTSStatus.IsRunning && viewModel.ttsScrollMode != TtsScrollMode.MANUAL && !ttsUserPausedFollow) {
+            if (status == TTSHelper.TTSStatus.IsRunning && viewModel.ttsLock) {
                 binding.realText.post {
                     updateTTSLine(viewModel.ttsLine.value)
                 }
             } else if (status == TTSHelper.TTSStatus.IsStopped) {
-                ttsUserPausedFollow = false
                 lockTop = null
                 lockBottom = null
             }
-            updateTtsFollowPillVisibility()
+            if (isSystemUiVisible) {
+                binding.readerBottomViewHolder.post { refreshLiquidGlassBackdrops(force = true) }
+            }
         }
 
         binding.apply {
@@ -1823,7 +1773,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 hideSystemUI()
                 // otherwise we have a shitty bug with tts locking range
                 binding.root.post {
-                    if (!ttsUserPausedFollow && viewModel.ttsScrollMode != TtsScrollMode.MANUAL) {
+                    if (viewModel.ttsLock) {
                         updateTTSLine(viewModel.ttsLine.value)
                     }
                 }
@@ -1922,22 +1872,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         isUserTouchingReader = true
-                        touchDownY = event.y
                     }
+
                     MotionEvent.ACTION_MOVE -> {
                         isUserTouchingReader = true
-                        val touchSlop = android.view.ViewConfiguration.get(this@ReadActivity2).scaledTouchSlop
-                        if (kotlin.math.abs(event.y - touchDownY) > touchSlop) {
-                            isUserScrollingReader = true
-                            lockTop = null
-                            lockBottom = null
-                            needsTtsResyncAfterDrag = true
-                            if (viewModel.isTTSRunning() && viewModel.ttsScrollMode == TtsScrollMode.CLASSIC_TOP) {
-                                ttsUserPausedFollow = true
-                                updateTtsFollowPillVisibility()
-                            }
-                        }
-                        lastUserManualScrollMs = System.currentTimeMillis()
                         if (event.historySize <= 1) return@setOnTouchListener false
                         val start = event.getHistoricalY(0, event.historySize - 1)
                         val end = event.getY(0)
@@ -1946,7 +1884,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         // if cant scroll in the direction then translate Y with the dy
                         val translated = !canScrollVertically(-1) || !canScrollVertically(1)
                         if (translated) {
-                            // * (maxScrollOver - currentOverScroll.absoluteValue))
                             currentOverScroll += dy * 0.1f
                         }
 
@@ -1968,23 +1905,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         isUserTouchingReader = false
                         currentOverScroll = 0.0f
-                        if (scrollState == RecyclerView.SCROLL_STATE_IDLE) {
-                            isUserScrollingReader = false
-                        }
-                        if (shouldSyncTtsAfterUserDrag(viewModel.ttsScrollMode) &&
-                            viewModel.isTTSRunning() &&
-                            viewModel.ttsLine.value != null
-                        ) {
-                            binding.realText.stopScroll()
-                            binding.realText.post {
-                                if (!isUserTouchingReader &&
-                                    shouldSyncTtsAfterUserDrag(viewModel.ttsScrollMode) &&
-                                    viewModel.isTTSRunning()
-                                ) {
-                                    updateTTSLine(viewModel.ttsLine.value)
-                                }
-                            }
-                        }
                     }
 
                     else -> {}
@@ -1996,51 +1916,50 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             addOnScrollListener(object :
                 RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    if (dy != 0) {
-                        currentScroll += dy
-                        if (isUserTouchingReader) {
-                            lastUserManualScrollMs = System.currentTimeMillis()
-                        }
+                    val clampDelta = if (viewModel.ttsLock && dy != 0) {
+                        computeUpstreamTtsClampDelta(
+                            currentScroll = currentScroll,
+                            dy = dy,
+                            lockTop = lockTop,
+                            lockBottom = lockBottom,
+                        )
                     } else {
-                        onScroll()
+                        0
+                    }
+                    currentScroll += dy
+
+                    if (clampDelta != 0) {
+                        recyclerView.fling(0, 0)
+                        if (!recyclerView.isComputingLayout) {
+                            recyclerView.scrollBy(0, clampDelta)
+                        } else {
+                            recyclerView.post { recyclerView.scrollBy(0, clampDelta) }
+                        }
                     }
 
-                    // Update on every scroll frame, not only when dy == 0 or scrolling
-                    // becomes idle. Otherwise the indicator appears frozen while reading.
+                    // Update chapter progress indicator smoothly on every scroll frame
                     updateChapterReadingProgress()
+                    if (isSystemUiVisible) {
+                        refreshLiquidGlassBackdrops(force = false)
+                    }
+
+                    val currentTime = SystemClock.uptimeMillis()
+                    if (dy == 0 || currentTime - lastScrollUpdate > 100L) {
+                        lastScrollUpdate = currentTime
+                        onScroll()
+                    }
 
                     super.onScrolled(recyclerView, dx, dy)
                 }
 
-                //this is to reduce onScroll calls
+                // this is to reduce heavy postLines calls while still finalizing at idle
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                     super.onScrollStateChanged(recyclerView, newState)
-                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                        isUserScrollingReader = true
-                        lockTop = null
-                        lockBottom = null
-                        needsTtsResyncAfterDrag = true
-                        if (viewModel.isTTSRunning() && viewModel.ttsScrollMode == TtsScrollMode.CLASSIC_TOP) {
-                            ttsUserPausedFollow = true
-                            updateTtsFollowPillVisibility()
-                        }
-                        lastUserManualScrollMs = System.currentTimeMillis()
-                    }
                     if (newState == RecyclerView.SCROLL_STATE_SETTLING || newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        lastScrollUpdate = SystemClock.uptimeMillis()
                         onScroll()
-                    }
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        isUserScrollingReader = false
-                        if (needsTtsResyncAfterDrag &&
-                            !isUserTouchingReader &&
-                            shouldSyncTtsAfterUserDrag(viewModel.ttsScrollMode) &&
-                            viewModel.isTTSRunning() &&
-                            viewModel.ttsLine.value != null
-                        ) {
-                            needsTtsResyncAfterDrag = false
-                            updateTTSLine(viewModel.ttsLine.value)
-                        } else {
-                            needsTtsResyncAfterDrag = false
+                        if (newState == RecyclerView.SCROLL_STATE_IDLE && isSystemUiVisible) {
+                            refreshLiquidGlassBackdrops(force = true)
                         }
                     }
                 }
@@ -2057,11 +1976,17 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     viewModel._loadingStatus.postValue(Resource.Success(true))
                     scrollToDesired()
                     onScroll()
+                    if (isSystemUiVisible) {
+                        binding.realText.post { refreshLiquidGlassBackdrops(force = true) }
+                    }
                 }
             } else {
                 textAdapter.submitList(chapter.data) {
                     viewModel._loadingStatus.postValue(Resource.Success(true))
                     onScroll()
+                    if (isSystemUiVisible) {
+                        binding.realText.post { refreshLiquidGlassBackdrops(force = true) }
+                    }
                 }
             }
         }
@@ -2544,54 +2469,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     viewModel.isTextSelectable = isChecked
                 }
 
-                fun refreshTtsScrollModeUi() {
-                    val mode = viewModel.ttsScrollMode
-                    val modeText = "${getString(R.string.tts_scroll_mode)}: ${getString(mode.stringRes)}"
-                    readSettingsLockTts.setOnCheckedChangeListener(null)
-                    readSettingsLockTts.isChecked = mode != TtsScrollMode.MANUAL
-                    readSettingsLockTts.setOnCheckedChangeListener { _, isChecked ->
-                        viewModel.setTtsFollowEnabled(isChecked)
-                        ttsUserPausedFollow = false
-                        refreshTtsScrollModeUi()
-                        if (isChecked) {
-                            lockTop = null
-                            lockBottom = null
-                            updateTTSLine(viewModel.ttsLine.value)
-                        }
-                        updateTtsFollowPillVisibility()
-                    }
-                    readSettingsTtsScrollMode.text = modeText
-                    readVoiceTtsScrollMode.text = modeText
-                }
-
-                val openTtsScrollModePicker: (View) -> Unit = { view ->
-                    val ctx = view.context
-                    val modes = TtsScrollMode.entries
-                    val labels = modes.map { ctx.getString(it.stringRes) }
-                    val currentIdx = modes.indexOf(viewModel.ttsScrollMode).coerceAtLeast(0)
-                    ctx.showDialog(
-                        labels,
-                        currentIdx,
-                        ctx.getString(R.string.tts_scroll_mode),
-                        false,
-                        {},
-                    ) { which ->
-                        val selected = modes.getOrNull(which) ?: TtsScrollMode.CLASSIC_TOP
-                        viewModel.ttsScrollMode = selected
-                        ttsUserPausedFollow = false
-                        lockTop = null
-                        lockBottom = null
-                        refreshTtsScrollModeUi()
-                        if (selected != TtsScrollMode.MANUAL) {
-                            updateTTSLine(viewModel.ttsLine.value)
-                        }
-                        updateTtsFollowPillVisibility()
+                readSettingsLockTts.setOnCheckedChangeListener(null)
+                readSettingsLockTts.isChecked = viewModel.ttsLock
+                readSettingsLockTts.setOnCheckedChangeListener { _, isChecked ->
+                    viewModel.ttsLock = isChecked
+                    lockTop = null
+                    lockBottom = null
+                    if (isChecked) {
+                        updateTTSLine(viewModel.ttsLine.value)
                     }
                 }
-
-                readSettingsTtsScrollMode.setOnClickListener(openTtsScrollModePicker)
-                readVoiceTtsScrollMode.setOnClickListener(openTtsScrollModePicker)
-                refreshTtsScrollModeUi()
+                readSettingsTtsScrollMode.isVisible = false
+                readVoiceTtsScrollMode.isVisible = false
 
                 readSettingsShowTime.isChecked = viewModel.showTime
                 readSettingsShowTime.setOnCheckedChangeListener { _, isChecked ->

@@ -190,6 +190,7 @@ data class ImmutableReview(
         ImageRequest.Builder(context)
             .data(avatarUrl)
             .size(192, 192)
+            .precision(coil3.size.Precision.INEXACT)
             .httpHeaders(NetworkHeaders.Builder().also { headerBuilder ->
                 avatarHeaders?.forEach { (key, value) ->
                     headerBuilder[key] = value
@@ -341,20 +342,35 @@ data class ImmutableSearchResponse(
                 val uri = file.toUri()
                 ImageRequest.Builder(context)
                     .data(uri).error(R.drawable.error_poster)
-                    .apply { if (!fullResolution) size(360, 540) }
+                    .apply {
+                        if (!fullResolution) {
+                            size(360, 540)
+                            precision(coil3.size.Precision.INEXACT)
+                        }
+                    }
                     .crossfade(true).transformations(transformations)
                     .build()
             } else {
                 ImageRequest.Builder(context)
                     .data(R.drawable.error_poster)
-                    .apply { if (!fullResolution) size(360, 540) }
+                    .apply {
+                        if (!fullResolution) {
+                            size(360, 540)
+                            precision(coil3.size.Precision.INEXACT)
+                        }
+                    }
                     .crossfade(true).transformations(transformations)
                     .build()
             }
         } else {
             ImageRequest.Builder(context)
                 .data(posterUrl).error(R.drawable.error_poster)
-                .apply { if (!fullResolution) size(360, 540) }
+                .apply {
+                    if (!fullResolution) {
+                        size(360, 540)
+                        precision(coil3.size.Precision.INEXACT)
+                    }
+                }
                 .httpHeaders(NetworkHeaders.Builder().also { headerBuilder ->
                     posterHeaders?.forEach { (key, value) ->
                         headerBuilder[key] = value

@@ -43,6 +43,12 @@
             android:label="@string/title_download"
             android:layout_height="match_parent">
     </fragment>
+    <fragment
+            android:id="@+id/navigation_updates"
+            android:name="com.lagradost.quicknovel.ui.updates.UpdateCentreFragment"
+            android:label="@string/title_updates"
+            android:layout_height="match_parent">
+    </fragment>
 
     <fragment
             android:id="@+id/navigation_results"
