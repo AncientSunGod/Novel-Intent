@@ -523,7 +523,7 @@ object SettingScreen : SearchableSettings {
                             val chapterUpdatesEnabled by settings.updates.chapterUpdatesEnabled.collectAsState()
                             val chapterIntervalHours by settings.updates.chapterUpdateIntervalHours.collectAsState()
                             ChapterUpdatesQuickCard(
-                                followedCount = updateSnapshot.followedNovels.size,
+                                followedCount = updateSnapshot.followed.size,
                                 unreadCount = updateSnapshot.unreadCount,
                                 backgroundEnabled = chapterUpdatesEnabled,
                                 intervalHours = chapterIntervalHours,
@@ -3642,9 +3642,12 @@ private fun ProviderDiagnosticsDialog(
                 deepCheck = deepCheck,
                 concurrency = if (targetFilter == 2) 1 else 4,
                 onProgress = { done, total, latest ->
-                    progressDone = done
-                    progressTotal = total
-                    results = (results + latest).sortedBy { it.providerName.lowercase() }
+                    scope.launch(Dispatchers.Main) {
+                        if (!running) return@launch
+                        progressDone = done
+                        progressTotal = total
+                        results = (results + latest).sortedBy { it.providerName.lowercase() }
+                    }
                 },
             )
             results = collected.sortedWith(

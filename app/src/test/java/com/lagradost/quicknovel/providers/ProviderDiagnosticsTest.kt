@@ -35,6 +35,7 @@ class ProviderDiagnosticsTest {
             override suspend fun load(url: String): LoadResponse = StreamResponse(
                 url = url,
                 name = "Shadow Slave",
+                apiName = name,
                 data = listOf(ChapterData("Chapter 1", "https://ok.example/ch/1", null, null)),
             )
 

@@ -590,12 +590,12 @@ class TextAdapter(
         }
     }
 
-    override fun onViewRecycled(holder: ViewHolderState<Any>) {
+    override fun onClearView(holder: ViewHolderState<Any>) {
         val binding = holder.view
         if (binding is SingleTextBinding) {
             removeHighLightedText(binding.root)
         }
-        super.onViewRecycled(holder)
+        super.onClearView(holder)
     }
 
     // a full line of these characters is often used as a SEPARATOR
