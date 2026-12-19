@@ -209,67 +209,210 @@ class UIPreferences(preferences: PreferenceStore) {
     val coverAuraGlow = preferences.getBoolean("cover_aura_glow", true)
     val tactileResponse = preferences.getBoolean("library_tactile_response_enabled", true)
 
+    data class AppearancePreset(
+        val id: String,
+        val label: String,
+        val accentColor: Int,
+        val backgroundColor: Int,
+        val gradientEndColor: Int? = null,
+    )
+
+    companion object {
+        val APPEARANCE_PRESETS: List<AppearancePreset> = listOf(
+            AppearancePreset("midnight_glass", "Midnight Glass", 0xFF60A5FA.toInt(), 0xFF0A0E17.toInt(), 0xFFA78BFA.toInt()),
+            AppearancePreset("amoled_pure", "AMOLED Pure", 0xFF38BDF8.toInt(), 0xFF000000.toInt()),
+            AppearancePreset("aurora_veil", "Aurora Veil", 0xFF2DD4BF.toInt(), 0xFF07131A.toInt(), 0xFF34D399.toInt()),
+            AppearancePreset("obsidian_ember", "Obsidian Ember", 0xFFF59E0B.toInt(), 0xFF0E0B09.toInt(), 0xFFEF4444.toInt()),
+            AppearancePreset("nordic_frost", "Nordic Frost", 0xFF93C5FD.toInt(), 0xFF101826.toInt(), 0xFF67E8F9.toInt()),
+            AppearancePreset("sakura_dusk", "Sakura Dusk", 0xFFF472B6.toInt(), 0xFF160E18.toInt(), 0xFFC084FC.toInt()),
+            AppearancePreset("cyber_violet", "Cyber Violet", 0xFFA855F7.toInt(), 0xFF0B0714.toInt(), 0xFF38BDF8.toInt()),
+            AppearancePreset("emerald_sanctum", "Emerald Sanctum", 0xFF10B981.toInt(), 0xFF07120E.toInt(), 0xFF84CC16.toInt()),
+            AppearancePreset("ocean_abyss", "Ocean Abyss", 0xFF06B6D4.toInt(), 0xFF050F1E.toInt(), 0xFF3B82F6.toInt()),
+            AppearancePreset("crimson_eclipse", "Crimson Eclipse", 0xFFFB7185.toInt(), 0xFF12080C.toInt(), 0xFFF97316.toInt()),
+            AppearancePreset("nebula_rose", "Nebula Rose", 0xFFE879F9.toInt(), 0xFF120A1E.toInt(), 0xFFFB7185.toInt()),
+            AppearancePreset("graphite_minimal", "Graphite Minimal", 0xFFE2E8F0.toInt(), 0xFF121316.toInt()),
+            AppearancePreset("velvet_gold", "Velvet Gold", 0xFFEAB308.toInt(), 0xFF0F0D09.toInt(), 0xFFF59E0B.toInt()),
+            AppearancePreset("twilight_slate", "Twilight Slate", 0xFF818CF8.toInt(), 0xFF111521.toInt(), 0xFF60A5FA.toInt()),
+            AppearancePreset("sepia_parchment", "Sepia Parchment", 0xFF92400E.toInt(), 0xFFF2E6D0.toInt()),
+            AppearancePreset("solar_sand", "Solar Sand", 0xFFC2410C.toInt(), 0xFFFAF4EC.toInt(), 0xFFF59E0B.toInt()),
+            AppearancePreset("warm_paper", "Warm Paper", 0xFFB45309.toInt(), 0xFFF5EFE6.toInt()),
+            AppearancePreset("default_dark", "Default Dark", 0xFF60A5FA.toInt(), 0xFF121212.toInt()),
+        )
+    }
+
     fun applyAppearancePreset(presetId: String) {
         when (presetId) {
-            "midnight_glass" -> {
-                theme.set("Black")
-                primaryColor.set("Normal")
-                customAccentEnabled.set(true)
-                customAccentColor.set(0xFF60A5FA.toInt())
-                accentGradientEnabled.set(true)
-                accentGradientEndColor.set(0xFFA78BFA.toInt())
-                customBackgroundEnabled.set(true)
-                customBackgroundColor.set(0xFF0A0E17.toInt())
-                customSurfaceEnabled.set(true)
-                customSurfaceColor.set(0xFF131B2E.toInt())
-                customTextEnabled.set(false)
-                glassOpacity.set(74)
-                glassBlurPercent.set(72)
-                glassBorderIntensity.set(18)
-                glassCornerRadius.set(20)
-                glassAccentGlow.set(true)
-                cardBorderStyle.set("gradient")
-            }
+            "midnight_glass" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFF60A5FA.toInt(),
+                gradientEnd = 0xFFA78BFA.toInt(),
+                background = 0xFF0A0E17.toInt(),
+                surface = 0xFF131B2E.toInt(),
+                opacity = 74, blur = 72, border = 18, corner = 20,
+                glow = true, borderStyle = "gradient",
+            )
 
-            "amoled_pure" -> {
-                theme.set("Amoled")
-                primaryColor.set("Normal")
-                customAccentEnabled.set(true)
-                customAccentColor.set(0xFF38BDF8.toInt())
-                accentGradientEnabled.set(false)
-                customBackgroundEnabled.set(true)
-                customBackgroundColor.set(0xFF000000.toInt())
-                customSurfaceEnabled.set(true)
-                customSurfaceColor.set(0xFF0D0F14.toInt())
-                customTextEnabled.set(false)
-                glassOpacity.set(84)
-                glassBlurPercent.set(40)
-                glassBorderIntensity.set(14)
-                glassCornerRadius.set(16)
-                glassAccentGlow.set(false)
-                cardBorderStyle.set("subtle")
-            }
+            "amoled_pure" -> applyPresetValues(
+                themeName = "Amoled",
+                accent = 0xFF38BDF8.toInt(),
+                background = 0xFF000000.toInt(),
+                surface = 0xFF0D0F14.toInt(),
+                opacity = 84, blur = 40, border = 14, corner = 16,
+                glow = false, borderStyle = "subtle",
+            )
 
-            "warm_paper" -> {
-                theme.set("Light")
-                primaryColor.set("Normal")
-                customAccentEnabled.set(true)
-                customAccentColor.set(0xFFB45309.toInt())
-                accentGradientEnabled.set(false)
-                customBackgroundEnabled.set(true)
-                customBackgroundColor.set(0xFFF5EFE6.toInt())
-                customSurfaceEnabled.set(true)
-                customSurfaceColor.set(0xFFEBE2D3.toInt())
-                customTextEnabled.set(true)
-                customTextColor.set(0xFF231F20.toInt())
-                lightGlareDim.set(8)
-                glassOpacity.set(88)
-                glassBlurPercent.set(48)
-                glassBorderIntensity.set(12)
-                glassCornerRadius.set(16)
-                glassAccentGlow.set(false)
-                cardBorderStyle.set("subtle")
-            }
+            "aurora_veil" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFF2DD4BF.toInt(),
+                gradientEnd = 0xFF34D399.toInt(),
+                background = 0xFF07131A.toInt(),
+                surface = 0xFF0F222C.toInt(),
+                opacity = 72, blur = 76, border = 18, corner = 22,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "obsidian_ember" -> applyPresetValues(
+                themeName = "Amoled",
+                accent = 0xFFF59E0B.toInt(),
+                gradientEnd = 0xFFEF4444.toInt(),
+                background = 0xFF0E0B09.toInt(),
+                surface = 0xFF1B1512.toInt(),
+                opacity = 80, blur = 58, border = 16, corner = 18,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "nordic_frost" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFF93C5FD.toInt(),
+                gradientEnd = 0xFF67E8F9.toInt(),
+                background = 0xFF101826.toInt(),
+                surface = 0xFF1B273A.toInt(),
+                opacity = 68, blur = 82, border = 20, corner = 22,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "sakura_dusk" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFFF472B6.toInt(),
+                gradientEnd = 0xFFC084FC.toInt(),
+                background = 0xFF160E18.toInt(),
+                surface = 0xFF241828.toInt(),
+                opacity = 74, blur = 70, border = 18, corner = 22,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "cyber_violet" -> applyPresetValues(
+                themeName = "Amoled",
+                accent = 0xFFA855F7.toInt(),
+                gradientEnd = 0xFF38BDF8.toInt(),
+                background = 0xFF0B0714.toInt(),
+                surface = 0xFF171029.toInt(),
+                opacity = 74, blur = 74, border = 20, corner = 20,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "emerald_sanctum" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFF10B981.toInt(),
+                gradientEnd = 0xFF84CC16.toInt(),
+                background = 0xFF07120E.toInt(),
+                surface = 0xFF11231C.toInt(),
+                opacity = 78, blur = 64, border = 16, corner = 18,
+                glow = true, borderStyle = "subtle",
+            )
+
+            "ocean_abyss" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFF06B6D4.toInt(),
+                gradientEnd = 0xFF3B82F6.toInt(),
+                background = 0xFF050F1E.toInt(),
+                surface = 0xFF0D1E35.toInt(),
+                opacity = 70, blur = 78, border = 18, corner = 20,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "crimson_eclipse" -> applyPresetValues(
+                themeName = "Amoled",
+                accent = 0xFFFB7185.toInt(),
+                gradientEnd = 0xFFF97316.toInt(),
+                background = 0xFF12080C.toInt(),
+                surface = 0xFF211017.toInt(),
+                opacity = 78, blur = 62, border = 18, corner = 18,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "nebula_rose" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFFE879F9.toInt(),
+                gradientEnd = 0xFFFB7185.toInt(),
+                background = 0xFF120A1E.toInt(),
+                surface = 0xFF1E1331.toInt(),
+                opacity = 72, blur = 80, border = 20, corner = 22,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "graphite_minimal" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFFE2E8F0.toInt(),
+                background = 0xFF121316.toInt(),
+                surface = 0xFF1D1F24.toInt(),
+                opacity = 90, blur = 18, border = 12, corner = 14,
+                glow = false, borderStyle = "subtle",
+            )
+
+            "velvet_gold" -> applyPresetValues(
+                themeName = "Amoled",
+                accent = 0xFFEAB308.toInt(),
+                gradientEnd = 0xFFF59E0B.toInt(),
+                background = 0xFF0F0D09.toInt(),
+                surface = 0xFF1E1911.toInt(),
+                opacity = 80, blur = 56, border = 16, corner = 18,
+                glow = true, borderStyle = "gradient",
+            )
+
+            "twilight_slate" -> applyPresetValues(
+                themeName = "Black",
+                accent = 0xFF818CF8.toInt(),
+                gradientEnd = 0xFF60A5FA.toInt(),
+                background = 0xFF111521.toInt(),
+                surface = 0xFF1B2235.toInt(),
+                opacity = 76, blur = 68, border = 16, corner = 20,
+                glow = true, borderStyle = "subtle",
+            )
+
+            "sepia_parchment" -> applyPresetValues(
+                themeName = "Light",
+                accent = 0xFF92400E.toInt(),
+                background = 0xFFF2E6D0.toInt(),
+                surface = 0xFFE6D5B8.toInt(),
+                textColor = 0xFF2B2118.toInt(),
+                glareDim = 10,
+                opacity = 90, blur = 36, border = 12, corner = 16,
+                glow = false, borderStyle = "subtle",
+            )
+
+            "solar_sand" -> applyPresetValues(
+                themeName = "Light",
+                accent = 0xFFC2410C.toInt(),
+                gradientEnd = 0xFFF59E0B.toInt(),
+                background = 0xFFFAF4EC.toInt(),
+                surface = 0xFFF0E6D8.toInt(),
+                textColor = 0xFF28201B.toInt(),
+                glareDim = 6,
+                opacity = 86, blur = 44, border = 14, corner = 18,
+                glow = false, borderStyle = "subtle",
+            )
+
+            "warm_paper" -> applyPresetValues(
+                themeName = "Light",
+                accent = 0xFFB45309.toInt(),
+                background = 0xFFF5EFE6.toInt(),
+                surface = 0xFFEBE2D3.toInt(),
+                textColor = 0xFF231F20.toInt(),
+                glareDim = 8,
+                opacity = 88, blur = 48, border = 12, corner = 16,
+                glow = false, borderStyle = "subtle",
+            )
 
             else -> {
                 // default_dark
@@ -279,6 +422,52 @@ class UIPreferences(preferences: PreferenceStore) {
                 primaryColor.set("Normal")
             }
         }
+    }
+
+    private fun applyPresetValues(
+        themeName: String,
+        accent: Int,
+        background: Int,
+        surface: Int,
+        gradientEnd: Int? = null,
+        textColor: Int? = null,
+        glareDim: Int? = null,
+        opacity: Int,
+        blur: Int,
+        border: Int,
+        corner: Int,
+        glow: Boolean,
+        borderStyle: String,
+    ) {
+        theme.set(themeName)
+        primaryColor.set("Normal")
+        customAccentEnabled.set(true)
+        customAccentColor.set(accent)
+        if (gradientEnd != null) {
+            accentGradientEnabled.set(true)
+            accentGradientEndColor.set(gradientEnd)
+        } else {
+            accentGradientEnabled.set(false)
+        }
+        customBackgroundEnabled.set(true)
+        customBackgroundColor.set(background)
+        customSurfaceEnabled.set(true)
+        customSurfaceColor.set(surface)
+        if (textColor != null) {
+            customTextEnabled.set(true)
+            customTextColor.set(textColor)
+        } else {
+            customTextEnabled.set(false)
+        }
+        if (glareDim != null) {
+            lightGlareDim.set(glareDim)
+        }
+        glassOpacity.set(opacity)
+        glassBlurPercent.set(blur)
+        glassBorderIntensity.set(border)
+        glassCornerRadius.set(corner)
+        glassAccentGlow.set(glow)
+        cardBorderStyle.set(borderStyle)
     }
 
     fun resetColorsToDefaults() {

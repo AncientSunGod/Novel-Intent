@@ -358,4 +358,25 @@ class ReaderProgressTest {
         assertEquals(true, shouldSkipTtsAutoScroll(TtsScrollMode.MANUAL, isUserTouchingReader = false))
         assertEquals(false, shouldClampTtsDrag(TtsScrollMode.MANUAL))
     }
+
+    @Test
+    fun ttsSmoothScrollDurationScalesWithDistanceAndSnapsHugeJumps() {
+        assertEquals(0, computeTtsSmoothScrollDurationMs(deltaPx = 0, viewportHeightPx = 2000))
+        val shortMs = computeTtsSmoothScrollDurationMs(deltaPx = 80, viewportHeightPx = 2000)
+        val mediumMs = computeTtsSmoothScrollDurationMs(deltaPx = 900, viewportHeightPx = 2000)
+        val fullPageMs = computeTtsSmoothScrollDurationMs(deltaPx = 2000, viewportHeightPx = 2000)
+        assertEquals(true, shortMs in 190..230)
+        assertEquals(true, mediumMs > shortMs && mediumMs < fullPageMs)
+        assertEquals(440, fullPageMs)
+        // Jump > 1.5x viewport snaps immediately
+        assertEquals(0, computeTtsSmoothScrollDurationMs(deltaPx = 3200, viewportHeightPx = 2000))
+    }
+
+    @Test
+    fun dragCooldownAppliesOnlyToFreeDragFollowMode() {
+        assertEquals(true, shouldRespectDragCooldown(TtsScrollMode.STICKY_LOCK, elapsedSinceReleaseMs = 400L))
+        assertEquals(false, shouldRespectDragCooldown(TtsScrollMode.STICKY_LOCK, elapsedSinceReleaseMs = 1_800L))
+        assertEquals(false, shouldRespectDragCooldown(TtsScrollMode.CLASSIC_TOP, elapsedSinceReleaseMs = 200L))
+        assertEquals(false, shouldRespectDragCooldown(TtsScrollMode.MANUAL, elapsedSinceReleaseMs = 200L))
+    }
 }

@@ -43,6 +43,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
+import android.view.animation.PathInterpolator
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -160,6 +161,27 @@ internal fun computeUpstreamTtsClampDelta(
         newScroll < lockBottom -> lockBottom - newScroll
         else -> 0
     }
+}
+
+internal fun computeTtsSmoothScrollDurationMs(
+    deltaPx: Int,
+    viewportHeightPx: Int,
+): Int {
+    val distance = kotlin.math.abs(deltaPx)
+    if (distance <= 0) return 0
+    val viewport = viewportHeightPx.coerceAtLeast(1)
+    // Snap only for very large jumps (> 1.5x viewport) so chapter skips feel instantaneous.
+    if (distance > (viewport * 3) / 2) return 0
+    val normalized = (distance.toFloat() / viewport.toFloat()).coerceIn(0f, 1f)
+    return (190f + normalized * 250f).toInt().coerceIn(190, 440)
+}
+
+internal fun shouldRespectDragCooldown(
+    scrollMode: TtsScrollMode,
+    elapsedSinceReleaseMs: Long,
+    cooldownMs: Long = 1_600L,
+): Boolean {
+    return scrollMode == TtsScrollMode.STICKY_LOCK && elapsedSinceReleaseMs in 0L until cooldownMs
 }
 
 class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
@@ -515,6 +537,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     private var isProgressVisibleInOverlay: Boolean = false
     private var autoScrollJob: Job? = null
     private var isUserTouchingReader: Boolean = false
+    private var lastUserDragReleaseUptimeMs: Long = 0L
+    private var isTtsAutoScrolling: Boolean = false
+    private val ttsSmoothInterpolator = PathInterpolator(0.4f, 0.0f, 0.2f, 1.0f)
     private var lastScrollUpdate: Long = 0L
     private var sessionStartMs: Long = 0L
 
@@ -879,7 +904,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             lockBottom = null
         }
 
-        // Scroll cleanly so the entire active sentence starts at safeTopGap below realText top
+        // Scroll cleanly with distance-adaptive easing so both Top-Anchored Lock
+        // and Free Drag Follow glide smoothly without jarring snaps or fighting gestures.
+        val elapsedSinceRelease = SystemClock.uptimeMillis() - lastUserDragReleaseUptimeMs
+        if (lastUserDragReleaseUptimeMs > 0L &&
+            shouldRespectDragCooldown(scrollMode, elapsedSinceRelease)
+        ) {
+            return
+        }
+
         val edgeDelta = computeUpstreamTtsEdgeScrollDelta(
             topScroll = topScroll,
             bottomScroll = bottomScroll,
@@ -888,10 +921,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         if ((edgeDelta > 0 && binding.realText.canScrollVertically(1)) ||
             (edgeDelta < 0 && binding.realText.canScrollVertically(-1))
         ) {
-            if (scrollMode == TtsScrollMode.STICKY_LOCK) {
-                binding.realText.smoothScrollBy(0, edgeDelta)
-            } else {
+            val viewportH = (getBottomY() - getTopY()).coerceAtLeast(binding.realText.height)
+            val durationMs = computeTtsSmoothScrollDurationMs(edgeDelta, viewportH)
+            if (durationMs <= 0) {
+                isTtsAutoScrolling = true
                 binding.realText.scrollBy(0, edgeDelta)
+                isTtsAutoScrolling = false
+            } else {
+                isTtsAutoScrolling = true
+                binding.realText.smoothScrollBy(0, edgeDelta, ttsSmoothInterpolator, durationMs)
             }
         }
     }
@@ -1913,6 +1951,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         isUserTouchingReader = true
+                        if (isTtsAutoScrolling) {
+                            stopScroll()
+                            isTtsAutoScrolling = false
+                        }
                     }
 
                     MotionEvent.ACTION_MOVE -> {
@@ -1945,6 +1987,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         isUserTouchingReader = false
+                        lastUserDragReleaseUptimeMs = SystemClock.uptimeMillis()
                         currentOverScroll = 0.0f
                     }
 
@@ -1957,7 +2000,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             addOnScrollListener(object :
                 RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    val clampDelta = if (shouldClampTtsDrag(viewModel.ttsScrollMode) && dy != 0) {
+                    val clampDelta = if (!isTtsAutoScrolling &&
+                        shouldClampTtsDrag(viewModel.ttsScrollMode) &&
+                        dy != 0
+                    ) {
                         computeUpstreamTtsClampDelta(
                             currentScroll = currentScroll,
                             dy = dy,
@@ -1996,6 +2042,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 // this is to reduce heavy postLines calls while still finalizing at idle
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                     super.onScrollStateChanged(recyclerView, newState)
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        isTtsAutoScrolling = false
+                    }
                     if (newState == RecyclerView.SCROLL_STATE_SETTLING || newState == RecyclerView.SCROLL_STATE_IDLE) {
                         lastScrollUpdate = SystemClock.uptimeMillis()
                         onScroll()

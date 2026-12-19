@@ -54,6 +54,9 @@ data class SearchRow(
     val items: ImmutableList<ImmutableSearchResponse> = persistentListOf(),
     val error: Throwable? = null,
     val siteUrl: String = "",
+    val iconId: Int? = null,
+    val iconUrl: String? = null,
+    val iconBackgroundId: Int = com.lagradost.quicknovel.R.color.primaryGrayBackground,
 )
 
 @Immutable
@@ -254,7 +257,14 @@ class HomeViewModel2 : ViewModel(),
                 }
                 result.onSuccess { value ->
                     val uniqueItems = value.distinctBy { it.url }.toImmutableList()
-                    val row = SearchRow(name = api.name, items = uniqueItems, siteUrl = api.mainUrl)
+                    val row = SearchRow(
+                        name = api.name,
+                        items = uniqueItems,
+                        siteUrl = api.mainUrl,
+                        iconId = api.iconId,
+                        iconUrl = api.iconUrl,
+                        iconBackgroundId = api.iconBackgroundId,
+                    )
                     updateState {
                         if (uniqueItems.isEmpty()) {
                             copy(searchRows = searchRows.adding(row))
@@ -265,7 +275,14 @@ class HomeViewModel2 : ViewModel(),
                     }
                 }.onFailure { error ->
                     if (error is CancellationException) return@onFailure
-                    val row = SearchRow(name = api.name, error = error, siteUrl = api.mainUrl)
+                    val row = SearchRow(
+                        name = api.name,
+                        error = error,
+                        siteUrl = api.mainUrl,
+                        iconId = api.iconId,
+                        iconUrl = api.iconUrl,
+                        iconBackgroundId = api.iconBackgroundId,
+                    )
                     updateState {
                         copy(searchRows = searchRows.adding(row))
                     }

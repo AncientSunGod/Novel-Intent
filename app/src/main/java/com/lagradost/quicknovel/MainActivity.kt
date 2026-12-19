@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -46,6 +47,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.lagradost.cloudstream4.compose.CloudStreamThemeAppSettings
 import com.lagradost.quicknovel.compose.KototoroBottomNav
+import com.lagradost.quicknovel.compose.NovelIntentLaunchSplash
 import com.lagradost.nicehttp.Requests
 import com.lagradost.nicehttp.ResponseParser
 import com.lagradost.nicehttp.ignoreAllSSLErrors
@@ -99,6 +101,7 @@ import com.lagradost.cloudstream4.AppSettings
 
 class MainActivity : AppCompatActivity() {
     companion object {
+        private var hasPlayedLaunchSplash: Boolean = false
         private var _mainActivity: WeakReference<MainActivity>? = null
         private var mainActivity
             get() = _mainActivity?.get()
@@ -669,7 +672,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<ComposeView>(R.id.compose_view)?.apply {
             setContent {
-                CloudStreamThemeAppSettings {
+                CloudStreamThemeAppSettings(renderWallpaperBackdrop = false) {
                     var nullableViewmodel by viewModel2
                     nullableViewmodel?.let { viewModel ->
                         val viewModelState by viewModel.state.collectAsState()
@@ -682,6 +685,15 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
 
+                    var showLaunchSplash by remember { mutableStateOf(!hasPlayedLaunchSplash) }
+                    if (showLaunchSplash) {
+                        NovelIntentLaunchSplash(
+                            onFinished = {
+                                hasPlayedLaunchSplash = true
+                                showLaunchSplash = false
+                            }
+                        )
+                    }
                 }
             }
         }

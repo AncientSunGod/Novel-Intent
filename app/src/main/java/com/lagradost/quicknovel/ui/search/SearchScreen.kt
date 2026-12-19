@@ -48,12 +48,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -77,6 +81,7 @@ import com.lagradost.quicknovel.compose.BaseSearchBar
 import com.lagradost.quicknovel.compose.isLandscape
 import com.lagradost.quicknovel.mvvm.throwableToMessage
 import com.lagradost.quicknovel.network.CloudflareChallengeManager
+import com.lagradost.quicknovel.ui.common.ProviderIcon
 import com.lagradost.quicknovel.ui.common.SearchResponseAction
 import com.lagradost.quicknovel.ui.common.SearchResponseItem
 import com.lagradost.quicknovel.ui.mainpage.MainPageFragment
@@ -288,9 +293,9 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                         end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                         top = innerPadding.calculateTopPadding()
                     ),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 108.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.shownMainPageApis, key = { item -> item.name }) { api ->
                     MainAPIItem(api = api, action = action)
@@ -348,11 +353,40 @@ fun MainAPIItem(
     modifier: Modifier = Modifier,
     action: (HomeAction) -> Unit,
 ) {
+    val accent = MaterialTheme.colorScheme.primary
+    val subtleTint = remember(api.name, accent) {
+        val huePalette = listOf(
+            Color(0xFF60A5FA),
+            Color(0xFF38BDF8),
+            Color(0xFF2DD4BF),
+            Color(0xFFA78BFA),
+            Color(0xFFF472B6),
+            Color(0xFF34D399),
+            Color(0xFFFBBF24),
+            Color(0xFF818CF8),
+        )
+        val pick = huePalette[(api.name.hashCode() and Int.MAX_VALUE) % huePalette.size]
+        lerp(pick, accent, 0.38f)
+    }
+    val cardShape = RoundedCornerShape(18.dp)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(108.dp)
-            .liquidGlass(shape = RoundedCornerShape(18.dp))
+            .height(112.dp)
+            .liquidGlass(
+                shape = cardShape,
+                borderAlpha = 0.16f,
+            )
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        subtleTint.copy(alpha = 0.08f),
+                        Color.Transparent,
+                    )
+                ),
+                cardShape,
+            )
             .clickable(onClick = {
                 action(HomeAction.Open(api))
             }),
@@ -364,20 +398,25 @@ fun MainAPIItem(
                 .fillMaxSize()
                 .padding(horizontal = 8.dp, vertical = 10.dp),
         ) {
-            com.lagradost.quicknovel.ui.common.ProviderIcon(
+            ProviderIcon(
                 iconId = api.iconId,
                 iconUrl = api.iconUrl,
                 iconBackgroundId = api.iconBackgroundId,
                 contentDescription = api.name,
-                containerSize = 42.dp,
+                containerSize = 44.dp,
                 iconSize = 30.dp,
-                cornerRadius = 12.dp,
+                cornerRadius = 13.dp,
+                highlightBorder = true,
+                highlightColor = subtleTint,
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = api.name,
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 14.sp,
+                ),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -410,13 +449,29 @@ private fun SearchRow(
         row.error?.let { CloudflareChallengeManager.findCloudflareChallenge(it) }
     }
 
+    val accent = MaterialTheme.colorScheme.primary
+    val rowTint = remember(row.name, accent) {
+        val huePalette = listOf(
+            Color(0xFF60A5FA),
+            Color(0xFF38BDF8),
+            Color(0xFF2DD4BF),
+            Color(0xFFA78BFA),
+            Color(0xFFF472B6),
+            Color(0xFF34D399),
+            Color(0xFFFBBF24),
+            Color(0xFF818CF8),
+        )
+        val pick = huePalette[(row.name.hashCode() and Int.MAX_VALUE) % huePalette.size]
+        lerp(pick, accent, 0.35f)
+    }
+
     Column {
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(56.dp)
                 .clickable(onClick = {
                     action(HomeAction.OpenRow(row))
                 })
@@ -424,15 +479,28 @@ private fun SearchRow(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {
+                ProviderIcon(
+                    iconId = row.iconId,
+                    iconUrl = row.iconUrl,
+                    iconBackgroundId = row.iconBackgroundId,
+                    contentDescription = row.name,
+                    containerSize = 30.dp,
+                    iconSize = 20.dp,
+                    cornerRadius = 9.dp,
+                    highlightBorder = true,
+                    highlightColor = if (row.error != null) MaterialTheme.colorScheme.error else rowTint,
+                )
                 Text(
                     row.name,
                     color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 19.sp,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 val badgeBg = if (row.error != null) {
                     MaterialTheme.colorScheme.errorContainer
@@ -527,8 +595,8 @@ private fun SearchRow(
             }
         } else if (row.items.isNotEmpty()) {
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp)
             ) {
                 items(items = row.items, key = { item -> item.randomUuid }) { response ->
                     SearchResponseItem(

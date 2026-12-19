@@ -117,6 +117,7 @@ import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
+import com.lagradost.cloudstream4.UIPreferences
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.cloudstream4.theme.CloudStreamPrimaryColor
@@ -556,14 +557,7 @@ object SettingScreen : SearchableSettings {
                     }
                 }
             } else {
-                val presets = remember {
-                    listOf(
-                        "midnight_glass" to "Midnight Glass",
-                        "amoled_pure" to "AMOLED Pure",
-                        "warm_paper" to "Warm Paper",
-                        "default_dark" to "Default Dark",
-                    )
-                }
+                val presets = UIPreferences.APPEARANCE_PRESETS
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val columns = if (maxWidth >= 600.dp) 3 else 2
@@ -616,26 +610,14 @@ object SettingScreen : SearchableSettings {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                items(presets, key = { it.first }) { (id, label) ->
-                                    Box(
-                                        modifier = Modifier
-                                            .liquidGlass(
-                                                shape = RoundedCornerShape(14.dp),
-                                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
-                                            )
-                                            .clickable {
-                                                settings.ui.applyAppearancePreset(id)
-                                                showToast("Applied $label preset", Toast.LENGTH_SHORT)
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                        )
-                                    }
+                                items(presets, key = { it.id }) { preset ->
+                                    AppearancePresetChip(
+                                        preset = preset,
+                                        onClick = {
+                                            settings.ui.applyAppearancePreset(preset.id)
+                                            showToast("Applied ${preset.label} preset", Toast.LENGTH_SHORT)
+                                        },
+                                    )
                                 }
                                 item(key = "quick_clear_cache") {
                                     Box(
@@ -664,7 +646,9 @@ object SettingScreen : SearchableSettings {
                             key = { row -> row.joinToString("_") { it.id } },
                         ) { rowCategories ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 rowCategories.forEach { category ->
@@ -687,15 +671,20 @@ object SettingScreen : SearchableSettings {
                                                 }
                                         SettingCategory.Reader ->
                                             if (totalReadMs > 0L) formatReadingDuration(totalReadMs) else "$totalItems options"
-                                        SettingCategory.Appearance -> "${glassStyle.glassBlurPercent}% blur"
+                                        SettingCategory.Appearance -> "${UIPreferences.APPEARANCE_PRESETS.size} presets"
                                         SettingCategory.Advanced -> "$totalItems tools"
                                     }
-                                    Box(modifier = Modifier.weight(1f)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                    ) {
                                         SettingCategoryFolderCard(
                                             category = category,
                                             itemCount = totalItems,
                                             statusBadge = badgeText,
                                             onClick = { onSelectCategory(category) },
+                                            modifier = Modifier.fillMaxHeight(),
                                         )
                                     }
                                 }
@@ -1547,22 +1536,17 @@ object SettingScreen : SearchableSettings {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    val presets = listOf(
-                                        "default_dark" to "Default Dark",
-                                        "midnight_glass" to "Midnight Glass",
-                                        "amoled_pure" to "AMOLED Pure",
-                                        "warm_paper" to "Warm Paper",
-                                    )
-                                    items(presets, key = { it.first }) { (id, label) ->
-                                        OutlinedButton(
+                                    items(
+                                        items = UIPreferences.APPEARANCE_PRESETS,
+                                        key = { it.id },
+                                    ) { preset ->
+                                        AppearancePresetChip(
+                                            preset = preset,
                                             onClick = {
-                                                settings.ui.applyAppearancePreset(id)
-                                                showToast("Applied $label preset", Toast.LENGTH_SHORT)
+                                                settings.ui.applyAppearancePreset(preset.id)
+                                                showToast("Applied ${preset.label} preset", Toast.LENGTH_SHORT)
                                             },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(label, style = MaterialTheme.typography.labelMedium)
-                                        }
+                                        )
                                     }
                                 }
                             }
@@ -2264,6 +2248,67 @@ object SettingScreen : SearchableSettings {
 }
 
 @Composable
+private fun AppearancePresetChip(
+    preset: UIPreferences.AppearancePreset,
+    onClick: () -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    val bgColor = remember(preset.backgroundColor) { Color(preset.backgroundColor) }
+    val accentStart = remember(preset.accentColor) { Color(preset.accentColor) }
+    val accentEnd = remember(preset.gradientEndColor, preset.accentColor) {
+        Color(preset.gradientEndColor ?: preset.accentColor)
+    }
+
+    Row(
+        modifier = Modifier
+            .liquidGlass(
+                shape = RoundedCornerShape(14.dp),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+            )
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        accentStart.copy(alpha = 0.12f),
+                        Color.Transparent,
+                    )
+                ),
+                RoundedCornerShape(14.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(bgColor)
+                .border(
+                    width = 1.4.dp,
+                    brush = Brush.linearGradient(colors = listOf(accentStart, accentEnd)),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(colors = listOf(accentStart, accentEnd)))
+            )
+        }
+        Text(
+            text = preset.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun HeroControlCard(
     title: String,
     installedExtCount: Int,
@@ -2364,7 +2409,9 @@ private fun HeroControlCard(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HeroStatTile(
@@ -2568,6 +2615,7 @@ private fun HeroStatTile(
 ) {
     Column(
         modifier = modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
             .border(
@@ -2576,8 +2624,9 @@ private fun HeroStatTile(
                 shape = RoundedCornerShape(12.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Text(
             text = label,
@@ -2625,6 +2674,7 @@ private fun SettingCategoryFolderCard(
     itemCount: Int,
     statusBadge: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val glassStyle = LocalGlassStyle.current
     val compact = glassStyle.compactDensity
@@ -2641,7 +2691,7 @@ private fun SettingCategoryFolderCard(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .liquidGlass(
                 shape = cardShape,
@@ -2661,8 +2711,8 @@ private fun SettingCategoryFolderCard(
             .padding(if (compact) 14.dp else 16.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 18.dp),
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2702,6 +2752,8 @@ private fun SettingCategoryFolderCard(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
