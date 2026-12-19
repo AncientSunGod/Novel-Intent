@@ -384,11 +384,11 @@
     <string name="downloads_empty_title">No downloaded novels yet</string>
     <string name="downloads_empty_desc">Download chapters from any source or import your own EPUB files to read offline.</string>
     <string name="open_site">Open site</string>
-    <string name="tts_scroll_mode">TTS scroll behavior</string>
-    <string name="tts_scroll_mode_desc">Choose between classic top-anchored scrolling, sticky band lock, or free manual scroll</string>
-    <string name="tts_scroll_classic_top">Classic Top-Anchored (Original)</string>
-    <string name="tts_scroll_sticky_lock">Sticky Band Lock</string>
-    <string name="tts_scroll_manual">Manual (Free Scroll)</string>
+    <string name="tts_scroll_mode">TTS scroll mode</string>
+    <string name="tts_scroll_mode_desc">Switch between full-sentence top-anchored lock, free drag follow, or manual scrolling</string>
+    <string name="tts_scroll_classic_top">Top-Anchored Lock</string>
+    <string name="tts_scroll_sticky_lock">Free Drag (Smooth Follow)</string>
+    <string name="tts_scroll_manual">Manual (No Auto-Scroll)</string>
     <string name="tts_sync_follow">Sync to TTS</string>
     <string name="glass_blur_percent">Crystal Glass blur (%)</string>
     <string name="clear_cache">Clear image &amp; temp cache</string>

@@ -2077,10 +2077,10 @@ class ReadActivityViewModel : ViewModel() {
         get() = context?.let { ctx ->
             val explicit = getKey<Int>(EPUB_TTS_SCROLL_MODE)
             val appMode = com.lagradost.cloudstream4.AppSettings(ctx).reader.ttsScrollMode.get()
-            if (explicit == null) {
-                resolveInitialTtsScrollMode()
-            } else {
+            if (explicit != null) {
                 TtsScrollMode.fromPref(appMode)
+            } else {
+                resolveInitialTtsScrollMode()
             }
         } ?: resolveInitialTtsScrollMode()
         set(value) {

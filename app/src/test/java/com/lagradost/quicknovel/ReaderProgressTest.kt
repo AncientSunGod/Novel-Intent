@@ -315,4 +315,47 @@ class ReaderProgressTest {
         assertEquals(600, tallTop)
         assertEquals(600, tallBottom)
     }
+
+    @Test
+    fun topAnchoredTtsRespectsSafeTopGapAndPreventsClipping() {
+        val safeGap = 42
+        // Sentence sits inside [safeGap, bottom] -> no scroll
+        assertEquals(0, computeUpstreamTtsEdgeScrollDelta(topScroll = 120, bottomScroll = -600, safeTopGapPx = safeGap))
+
+        // Sentence squeezed above safe top margin -> scrolls cleanly down so full top line is visible
+        assertEquals(-22, computeUpstreamTtsEdgeScrollDelta(topScroll = 20, bottomScroll = -900, safeTopGapPx = safeGap))
+
+        // Sentence clipped above viewport -> scrolls full start back down to safeGap
+        assertEquals(-242, computeUpstreamTtsEdgeScrollDelta(topScroll = -200, bottomScroll = -800, safeTopGapPx = safeGap))
+
+        // Sentence extends past bottom edge -> anchors start of sentence at safeGap
+        assertEquals(1458, computeUpstreamTtsEdgeScrollDelta(topScroll = 1500, bottomScroll = 30, safeTopGapPx = safeGap))
+
+        // Oversized item already anchored at safeGap -> does not ping-pong
+        assertEquals(0, computeUpstreamTtsEdgeScrollDelta(topScroll = safeGap, bottomScroll = 400, safeTopGapPx = safeGap))
+
+        // Lock bounds align lockTop with safeGap
+        val (safeLockTop, safeLockBottom) = computeUpstreamTtsLockBounds(
+            currentScroll = 1000,
+            topScroll = 400,
+            bottomScroll = -1100,
+            safeTopGapPx = safeGap,
+        )
+        assertEquals(1358, safeLockTop)
+        assertEquals(-100, safeLockBottom)
+    }
+
+    @Test
+    fun ttsScrollModesSeparatelyControlAutoFollowAndDragClamp() {
+        assertEquals(false, shouldSkipTtsAutoScroll(TtsScrollMode.CLASSIC_TOP, isUserTouchingReader = false))
+        assertEquals(true, shouldSkipTtsAutoScroll(TtsScrollMode.CLASSIC_TOP, isUserTouchingReader = true))
+        assertEquals(true, shouldClampTtsDrag(TtsScrollMode.CLASSIC_TOP))
+
+        assertEquals(false, shouldSkipTtsAutoScroll(TtsScrollMode.STICKY_LOCK, isUserTouchingReader = false))
+        assertEquals(true, shouldSkipTtsAutoScroll(TtsScrollMode.STICKY_LOCK, isUserTouchingReader = true))
+        assertEquals(false, shouldClampTtsDrag(TtsScrollMode.STICKY_LOCK))
+
+        assertEquals(true, shouldSkipTtsAutoScroll(TtsScrollMode.MANUAL, isUserTouchingReader = false))
+        assertEquals(false, shouldClampTtsDrag(TtsScrollMode.MANUAL))
+    }
 }

@@ -43,7 +43,9 @@ class SettingsFragment : BaseComposeFragment(), SearchableSettings by SettingScr
         }
         // Compose screens observe AppSettings.ui.theme and primaryColor reactively via
         // CloudStreamThemeAppSettings; avoid recreating the host Activity on color/theme picks.
-        super.Content()
+        // Call SettingScreen.Content() directly: super.Content() resolves to the default
+        // SearchableSettings.Content() flat preference list, bypassing the NeoQN category hub.
+        SettingScreen.Content()
     }
 
 

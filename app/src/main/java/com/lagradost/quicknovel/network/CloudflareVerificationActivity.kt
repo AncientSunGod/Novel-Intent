@@ -691,8 +691,11 @@ class CloudflareVerificationActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(verificationPollRunnable)
-        webView?.stopLoading()
-        webView?.destroy()
+        webView?.let { wv ->
+            wv.stopLoading()
+            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+            wv.destroy()
+        }
         webView = null
         if (!completed) {
             completed = true

@@ -1,0 +1,1406 @@
+2026-12-19 15:30:26 18001-18106 QualityInfo I anim_jank|cost:10692067|action:8|scene:1000
+
+2026-12-19 15:30:26 18001-18106 QualityInfo I anim_jank|cost:20474418|action:8|scene:1000
+
+2026-12-19 15:30:27 18001-18106 QualityInfo I anim_jank|cost:48317154|action:8|scene:1000
+
+2026-12-19 15:30:31 18001-18106 QualityInfo I anim_jank|cost:13150027|action:8|scene:1000
+
+2026-12-19 15:30:32 18001-18106 QualityInfo I anim_jank|cost:39714461|action:8|scene:1000
+
+2026-12-19 15:30:33 18001-18106 QualityInfo I anim_jank|cost:17144878|action:8|scene:1000
+
+2026-12-19 15:30:33 18001-18106 QualityInfo I anim_jank|cost:20925846|action:8|scene:1000
+
+2026-12-19 15:30:34 18001-18106 QualityInfo I anim_jank|cost:8515364|action:8|scene:1000
+
+2026-12-19 15:30:35 18001-18106 QualityInfo I anim_jank|cost:5698268|action:8|scene:1000
+
+2026-12-19 15:31:02 18001-18106 QualityInfo I anim_jank|cost:6064417|action:8|scene:1000
+
+2026-12-19 15:32:06 18001-18001 VRI[MainActivity] W handleResized abandoned!
+
+2026-12-19 15:32:06 18001-18001 VRI[MainActivity] W handleResized abandoned!
+
+2026-12-19 15:33:09 18001-18106 QualityInfo I anim_jank|cost:6302184|action:8|scene:1000
+
+2026-12-19 15:33:09 18001-18106 QualityInfo I anim_jank|cost:9626052|action:8|scene:1000
+
+2026-12-19 15:33:12 18001-18106 QualityInfo I anim_jank|cost:7699013|action:8|scene:1000
+
+2026-12-19 15:33:13 18001-18106 QualityInfo I anim_jank|cost:6214990|action:8|scene:1000
+
+2026-12-19 15:33:22 18001-18106 QualityInfo I anim_jank|cost:5168453|action:8|scene:1000
+
+2026-12-19 15:33:24 18001-18106 QualityInfo I anim_jank|cost:22399385|action:8|scene:1000
+
+2026-12-19 15:33:26 18001-18106 QualityInfo I anim_jank|cost:46723692|action:8|scene:1000
+
+2026-12-19 15:33:27 18001-18106 QualityInfo I anim_jank|cost:27918566|action:8|scene:1000
+
+2026-12-19 15:33:30 18001-18106 QualityInfo I anim_jank|cost:9728661|action:8|scene:1000
+
+2026-12-19 15:33:39 18001-18106 QualityInfo I anim_jank|cost:17771228|action:8|scene:1000
+
+2026-12-19 15:33:41 18001-18106 QualityInfo I anim_jank|cost:5570521|action:8|scene:1000
+
+2026-12-19 15:33:42 18001-18106 QualityInfo I anim_jank|cost:8397923|action:8|scene:1000
+
+2026-12-19 15:33:43 18001-18106 QualityInfo I anim_jank|cost:10148846|action:8|scene:1000
+
+2026-12-19 15:33:46 18001-18106 QualityInfo I anim_jank|cost:12301705|action:8|scene:1000
+
+2026-12-19 15:33:51 18001-18106 QualityInfo I anim_jank|cost:15362242|action:8|scene:1000
+
+2026-12-19 15:33:52 18001-18106 QualityInfo I anim_jank|cost:8788409|action:8|scene:1000
+
+2026-12-19 15:33:52 18001-18106 QualityInfo I anim_jank|cost:19634077|action:8|scene:1000
+
+2026-12-19 15:33:58 18001-18106 QualityInfo I anim_jank|cost:10584244|action:8|scene:1000
+
+2026-12-19 15:33:59 18001-18106 QualityInfo I anim_jank|cost:16314860|action:8|scene:1000
+
+2026-12-19 15:34:06 18001-18106 QualityInfo I anim_jank|cost:15736805|action:8|scene:1000
+
+2026-12-19 15:34:06 18001-18106 QualityInfo I anim_jank|cost:9831915|action:8|scene:1000
+
+2026-12-19 15:34:07 18001-18106 QualityInfo I anim_jank|cost:6557715|action:8|scene:1000
+
+2026-12-19 15:34:16 18001-18106 QualityInfo I anim_jank|cost:8754727|action:8|scene:1000
+
+2026-12-19 15:34:16 18001-18106 QualityInfo I anim_jank|cost:14972693|action:8|scene:1000
+
+2026-12-19 15:34:17 18001-18106 QualityInfo I anim_jank|cost:18495384|action:8|scene:1000
+
+2026-12-19 15:34:17 18001-18106 QualityInfo I anim_jank|cost:9040144|action:8|scene:1000
+
+2026-12-19 15:34:18 18001-18106 QualityInfo I anim_jank|cost:23469231|action:8|scene:1000
+
+2026-12-19 15:34:22 18001-18106 QualityInfo I anim_jank|cost:27242153|action:8|scene:1000
+
+2026-12-19 15:34:22 18001-18106 QualityInfo I anim_jank|cost:7480341|action:8|scene:1000
+
+2026-12-19 15:34:25 18001-18106 QualityInfo I anim_jank|cost:9708432|action:8|scene:1000
+
+2026-12-19 15:34:27 18001-18106 QualityInfo I anim_jank|cost:34955692|action:8|scene:1000
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "WebGL: INVALID_VALUE: getVertexAttrib: index out of range", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:33 18001-18978 PowerHalMgrImpl I hdl:693927, pid:18001
+
+2026-12-19 15:34:33 18001-18978 PowerHalMgrImpl I hdl:693928, pid:18001
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object NodeList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object NodeList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object DOMTokenList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:34:33 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object DOMTokenList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object HTMLCollection]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object HTMLCollection]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "_a5d98cc6733d598ca63a4f52", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "_a5d98cc6733d598ca63a4f52", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "_7b240a8f2b18a7f0763cbc8e", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "_7b240a8f2b18a7f0763cbc8e", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "[object HTMLAnchorElement]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "[object HTMLAnchorElement]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18978 PowerHalMgrImpl I hdl:693930, pid:18001
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o: 1", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o: 1", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] " _b1cabf70e90fb5f2b017f46d: _8d89300ce86d4698970c50a4", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] " _b1cabf70e90fb5f2b017f46d: _8d89300ce86d4698970c50a4", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _b1cabf70e90fb5f2b017f46d: _8d89300ce86d4698970c50a4", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _b1cabf70e90fb5f2b017f46d: _8d89300ce86d4698970c50a4", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18106 QualityInfo I anim_jank|cost:5565642|action:8|scene:1000
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _b1cabf70e90fb5f2b017f46d: _8d89300ce86d4698970c50a4", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _b1cabf70e90fb5f2b017f46d: _8d89300ce86d4698970c50a4", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:33 18001-18001 chromium I [INFO:CONSOLE:1] "console.groupEnd", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (1)
+
+2026-12-19 15:34:34 18001-18001 chromium I [INFO:CONSOLE:0] "No available adapters.", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/ldcwv/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=Ctgc_RhqJV6bmLnYCtMaRaEQkBo3zO5qn48F6lO_PtfdcjaErwwyeEbWHE9O6aX0Tq3ON4ZsZoD8KJjhqa6RulIURA66CODBBVw_z5wL6a_bu2HLxP6YGEOIIq3I1Dy05BAMYCWSjQYq11Fq-3LqN5HNth7DRhOjfcsMyLnRT3YPGaKa (0)
+
+2026-12-19 15:34:34 18001-19737 System.out I Loading WebView URL: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/di/a6c595427e323d0f/1797674666826/Cl0V2SkLC9WGSv4bRf6YEXnR2bcxH4vdAxTVrgjiLHmpVXz_4WqZDNsx_MuXKHDU0Yn62jvvsiO8zvSDgFemqAYJyH9BZIBiC1KdPOwwZ1KNudHsOfksooQ4rjblSAU6OBqunrlZu15W6VJSvBNQMaF_I_1bu26cOYq_89o8dY8qo-S_gihWLxiUn34FOyhNwhpZG2IGGhUYBbKp03fkvdfYsFW79zkGSqZh-tvhfX9TunEDEenQZeOmM27FxrU5ee9_054CZ01DiINqX6-r-E0TSE69cuEkP2Bf7QnVW0WnOdLcFzwv3iZJuHwa8Dz1aEY23SKWj0AgGDt0g0P2kS0zpeORgRwsoB4vaPYFxizrmwHCASRETmbO3i547JCHWa0I0fyVWAoP5P3l5-va-pTm65NZFXv5uS-pQwF_GOdlKHJ0MYcuVJcmSp4g0dJcJmQCX2Aia0cMDmmi5KPVAmFbW0hylQYsmZs-oHqBA1mp0eMftAhaLFYiu9vUfO0iTI2IZOwMKtwIm6-pCpLOhs1ONMN0jzv77KQwrnVIFd6hnz50sOnSnc59CLcCWOUdy5-jIhKlZrQHep6fgw
+
+2026-12-19 15:34:34 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:34 18001-18978 PowerHalMgrImpl I hdl:693934, pid:18001
+
+2026-12-19 15:34:34 18001-18978 PowerHalMgrImpl I hdl:693935, pid:18001
+
+2026-12-19 15:34:35 18001-19737 System.out I Loading WebView URL: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/fo/786112697:1797671409:gGySc4qHpIqXWij2aa0zd4-94L5Z9tPEcq68cnteQVY/a6c595427e323d0f/Cqtri1UIFUhkljsVB-Tf-YGNiKRM0XZFHHUaucAtrvTAlkfEbpaa0Bc9_9AFaQhahLrHjjhFzQJp787EfZQYTj8iO-yw7fXyFxTS91El8fNcr5g1_g389SPOYykva-MCuQ
+
+2026-12-19 15:34:35 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:35 18001-18978 PowerHalMgrImpl I hdl:693936, pid:18001
+
+2026-12-19 15:34:36 18001-19737 System.out I Loading WebView URL: https://ranovel.com/cdn-cgi/challenge-platform/h/g/fo/716594195:1797671406:OZBpf9cRgpu-za68wG7Mtb1XzUOvfgiHmU1Ed_9_7MA/a6c595348daa7f4a/CnJGwIXbsGbwD8gD2RpvaiKsFtt1iQpAYIk49qWn_seHNCtioJErjMCiRBzPSwPotTxkIPmIURxsmkEiEidBida1wueBqPcLdS8epILWTz-LdYKCwil-csVU5LcyyFpL3A
+
+2026-12-19 15:34:36 18001-23324 System.out I Exception in NiceHttp: com.lagradost.quicknovel.network.CloudflareChallengeException Cloudflare verification required for ranobes.top. Tap 'Open verification' to continue.
+
+2026-12-19 15:34:36 18001-23324 System.err W com.lagradost.quicknovel.network.CloudflareChallengeException: Cloudflare verification required for ranobes.top. Tap 'Open verification' to continue.
+
+2026-12-19 15:34:36 18001-23324 System.err W at com.lagradost.quicknovel.network.CloudflareKiller$intercept$1.invokeSuspend(CloudflareKiller.kt:268)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:35)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:98)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.BuildersKt.runBlockingImpl(dex-id-b37287b6d4bab249a20742c3b0d2a702603ff185:1)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.BuildersKt.runBlockingK(dex-id-b37287b6d4bab249a20742c3b0d2a702603ff185:1)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+
+2026-12-19 15:34:36 18001-23324 System.err W at kotlinx.coroutines.BuildersKt.runBlockingK$default(dex-id-b37287b6d4bab249a20742c3b0d2a702603ff185:1)
+
+2026-12-19 15:34:36 18001-23324 System.err W at com.lagradost.quicknovel.network.CloudflareKiller.intercept(CloudflareKiller.kt:166)
+
+2026-12-19 15:34:36 18001-23324 System.err W at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:126)
+
+2026-12-19 15:34:36 18001-23324 System.err W at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp(RealCall.kt:226)
+
+2026-12-19 15:34:36 18001-23324 System.err W at okhttp3.internal.connection.RealCall$AsyncCall.run(RealCall.kt:574)
+
+2026-12-19 15:34:36 18001-23324 System.err W at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+
+2026-12-19 15:34:36 18001-23324 System.err W at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+
+2026-12-19 15:34:36 18001-23324 System.err W at java.lang.Thread.run(Thread.java:1572)
+
+2026-12-19 15:34:37 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:37 18001-18978 PowerHalMgrImpl I hdl:693941, pid:18001
+
+2026-12-19 15:34:37 18001-18978 PowerHalMgrImpl I hdl:693942, pid:18001
+
+2026-12-19 15:34:37 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:34:37 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:37 18001-18978 PowerHalMgrImpl I hdl:693944, pid:18001
+
+2026-12-19 15:34:37 18001-18106 QualityInfo I anim_jank|cost:6591868|action:8|scene:1000
+
+2026-12-19 15:34:38 18001-19737 System.out I Loading WebView URL: https://ranovel.com/novel/the-shadowed-legacy-of-the-soulless-messenger/chapter-1/
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'hid'.", source:  (0)
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'serial'.", source:  (0)
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'xr-spatial-tracking'.", source:  (0)
+
+2026-12-19 15:34:38 18001-18001 System.out I Destroyed webview
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'hid'.", source:  (0)
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'serial'.", source:  (0)
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+
+2026-12-19 15:34:38 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'xr-spatial-tracking'.", source:  (0)
+
+2026-12-19 15:34:39 18001-19765 colorx D I can't find colorx layer , let's enumerate colorx layers first.
+
+2026-12-19 15:34:39 18001-19765 Dawn W Warning: maxDynamicUniformBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:39 18001-19765 Dawn W Warning: maxDynamicStorageBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:39 18001-18001 chromium I [INFO:CONSOLE:2] "Unrecognized feature: 'xr-spatial-tracking'.", source: https://challenges.cloudflare.com/turnstile/v0/g/17ee31ac63b7/api.js?onload=_d0556fed1cbfd2d07b8869e4&render=explicit (2)
+
+2026-12-19 15:34:39 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'hid'.", source:  (0)
+
+2026-12-19 15:34:39 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'serial'.", source:  (0)
+
+2026-12-19 15:34:39 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+
+2026-12-19 15:34:39 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'xr-spatial-tracking'.", source:  (0)
+
+2026-12-19 15:34:40 18001-18978 PowerHalMgrImpl I hdl:693946, pid:18001
+
+2026-12-19 15:34:40 18001-18001 chromium I [INFO:CONSOLE:2] "[Cloudflare Turnstile] Ignored message from unexpected source for event: requestExtraParams.", source: https://challenges.cloudflare.com/turnstile/v0/g/17ee31ac63b7/api.js?onload=_d0556fed1cbfd2d07b8869e4&render=explicit (2)
+
+2026-12-19 15:34:40 18001-18001 chromium I [INFO:CONSOLE:2] "Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('https://challenges.cloudflare.com') does not match the recipient window's origin ('https://ranovel.com').", source: https://challenges.cloudflare.com/turnstile/v0/g/17ee31ac63b7/api.js?onload=_d0556fed1cbfd2d07b8869e4&render=explicit (2)
+
+2026-12-19 15:34:41 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'hid'.", source:  (0)
+
+2026-12-19 15:34:41 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'serial'.", source:  (0)
+
+2026-12-19 15:34:41 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+
+2026-12-19 15:34:41 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'xr-spatial-tracking'.", source:  (0)
+
+2026-12-19 15:34:42 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:42 18001-18978 PowerHalMgrImpl I hdl:693950, pid:18001
+
+2026-12-19 15:34:42 18001-18978 PowerHalMgrImpl I hdl:693952, pid:18001
+
+2026-12-19 15:34:42 18001-19765 colorx D I can't find colorx layer , let's enumerate colorx layers first.
+
+2026-12-19 15:34:42 18001-19765 Dawn W Warning: maxDynamicUniformBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:42 18001-19765 Dawn W Warning: maxDynamicStorageBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:42 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:34:42 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:42 18001-18978 PowerHalMgrImpl I hdl:693954, pid:18001
+
+2026-12-19 15:34:42 18001-18106 QualityInfo I anim_jank|cost:22080923|action:8|scene:1000
+
+2026-12-19 15:34:42 18001-18978 PowerHalMgrImpl I hdl:693958, pid:18001
+
+2026-12-19 15:34:42 18001-18978 PowerHalMgrImpl I hdl:693959, pid:18001
+
+2026-12-19 15:34:42 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:34:42 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:42 18001-18978 PowerHalMgrImpl I hdl:693961, pid:18001
+
+2026-12-19 15:34:42 18001-18106 QualityInfo I anim_jank|cost:19269462|action:8|scene:1000
+
+2026-12-19 15:34:43 18001-19751 chromium E [ERROR:net/socket/ssl_client_socket_impl.cc:949] handshake failed; returned -1, SSL error code 1, net_error -202
+
+2026-12-19 15:34:43 18001-19751 chromium E [ERROR:net/socket/ssl_client_socket_impl.cc:949] handshake failed; returned -1, SSL error code 1, net_error -202
+
+2026-12-19 15:34:44 18001-18001 chromium I [INFO:CONSOLE:1] "WebGL: INVALID_VALUE: getVertexAttrib: index out of range", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:44 18001-18001 OplusViewDragTouchViewHelper D dispatchTouchView action = 1
+
+2026-12-19 15:34:44 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:44 18001-18001 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity,window dying
+
+2026-12-19 15:34:44 18001-18001 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity,unregisterSystemUIBroadcastReceiver
+
+2026-12-19 15:34:44 18001-18001 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity, unregisterSystemUIBroadcastReceiver failed java.lang.IllegalArgumentException: Receiver not registered: android.view.OplusScrollToTopManager$2@2a3ad99
+
+2026-12-19 15:34:44 18001-18001 WindowOnBackDispatcher W sendCancelIfRunning: isInProgress=false callback=androidx.navigationevent.OnBackInvokedInput$createOnBackAnimationCallback$1@fe84fd7
+
+2026-12-19 15:34:44 18001-18001 HWUI D RenderProxy::destroy: this=0xb400007de8378400, mContext=0xb400007de6bd6440
+
+2026-12-19 15:34:44 18001-18106 HWUI D SkiaOpenGLPipeline::setSurface: this=0xb400007ca53e4580, surface=NULL
+
+2026-12-19 15:34:44 18001-18001 BLASTBufferQueue D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#8](f:0,a:4) destructor()
+
+2026-12-19 15:34:44 18001-18001 BufferQueueConsumer D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#8(BLAST Consumer)8](id:465100000008,api:0,p:-1,c:18001) disconnect
+
+2026-12-19 15:34:44 18001-18001 Quality I UISlowBinder:143130539
+
+2026-12-19 15:34:44 18001-18001 VRI[MainActivity] D onFocusEvent true
+
+2026-12-19 15:34:45 18001-18978 PowerHalMgrImpl I hdl:693966, pid:18001
+
+2026-12-19 15:34:45 18001-18001 chromium I [INFO:CONSOLE:0] "No available adapters.", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (0)
+
+2026-12-19 15:34:45 18001-18027 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity,This com.android.internal.policy.DecorView{e07bb3 V.E...... R....... 0,0-720,1570 aid=0 alpha=1.0 viewInfo = }[MainActivity] change focus to true
+
+2026-12-19 15:34:46 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:46 18001-18978 PowerHalMgrImpl I hdl:693971, pid:18001
+
+2026-12-19 15:34:46 18001-18978 PowerHalMgrImpl I hdl:693972, pid:18001
+
+2026-12-19 15:34:46 18001-18001 chromium I [INFO:CONSOLE:1] "OTS parsing error: Size of decompressed WOFF 2.0 is less than compressed size", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:46 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:46 18001-18978 PowerHalMgrImpl I hdl:693973, pid:18001
+
+2026-12-19 15:34:46 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:46 18001-18978 PowerHalMgrImpl I hdl:693978, pid:18001
+
+2026-12-19 15:34:46 18001-18978 PowerHalMgrImpl I hdl:693979, pid:18001
+
+2026-12-19 15:34:47 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:34:47 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:47 18001-18978 PowerHalMgrImpl I hdl:693981, pid:18001
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18106 QualityInfo I anim_jank|cost:10283058|action:8|scene:1000
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object NodeList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object NodeList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object DOMTokenList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object DOMTokenList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object HTMLCollection]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object HTMLCollection]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "_e1b387822444626556cbd0ff", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "_e1b387822444626556cbd0ff", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "_07d3313da8a6575b1fec9ff2", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "_07d3313da8a6575b1fec9ff2", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "[object HTMLAnchorElement]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "[object HTMLAnchorElement]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o: 1", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o: 1", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] " _313e0f22bdefe7cd05c76e15: _6b75de3ab4c63666593999eb", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] " _313e0f22bdefe7cd05c76e15: _6b75de3ab4c63666593999eb", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _313e0f22bdefe7cd05c76e15: _6b75de3ab4c63666593999eb", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _313e0f22bdefe7cd05c76e15: _6b75de3ab4c63666593999eb", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _313e0f22bdefe7cd05c76e15: _6b75de3ab4c63666593999eb", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _313e0f22bdefe7cd05c76e15: _6b75de3ab4c63666593999eb", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 chromium I [INFO:CONSOLE:1] "console.groupEnd", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/dc6xh/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CvXm6r2QiV8pddV9pEXbS_e1xfZpHOh4TK-r4-1yKau6JSGzZq2LaDH8f3CXZsh5eLGJlJGd4ZbwGALeBl_xQQc5GonYRE2tbpVztvq3sE1HGTjC-SQdI7Ptcez8hxCPzvq1feoxnGMJno5OQzSwe5lupqFsis_q1oXwcAo1NdKae8LP (1)
+
+2026-12-19 15:34:47 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:47 18001-18978 PowerHalMgrImpl I hdl:693985, pid:18001
+
+2026-12-19 15:34:47 18001-18978 PowerHalMgrImpl I hdl:693986, pid:18001
+
+2026-12-19 15:34:47 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:34:47 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:34:47 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:34:47 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:34:47 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:34:47 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:34:47 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:48 18001-18978 PowerHalMgrImpl I hdl:693987, pid:18001
+
+2026-12-19 15:34:48 18001-18012 uicknovel.debug I Background young concurrent mark compact GC freed 21MB AllocSpace bytes, 21(808KB) LOS objects, 35% free, 39MB/61MB, paused 729us,5.176ms total 284.265ms
+
+2026-12-19 15:34:48 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:48 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:48 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:48 18001-18978 PowerHalMgrImpl I hdl:693994, pid:18001
+
+2026-12-19 15:34:48 18001-18978 PowerHalMgrImpl I hdl:693996, pid:18001
+
+2026-12-19 15:34:49 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:34:49 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:49 18001-18978 PowerHalMgrImpl I hdl:693998, pid:18001
+
+2026-12-19 15:34:49 18001-18106 QualityInfo I anim_jank|cost:10849720|action:8|scene:1000
+
+2026-12-19 15:34:50 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:50 18001-18978 PowerHalMgrImpl I hdl:694002, pid:18001
+
+2026-12-19 15:34:50 18001-18978 PowerHalMgrImpl I hdl:694003, pid:18001
+
+2026-12-19 15:34:50 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:34:50 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:50 18001-18978 PowerHalMgrImpl I hdl:694005, pid:18001
+
+2026-12-19 15:34:50 18001-18106 QualityInfo I anim_jank|cost:11814346|action:8|scene:1000
+
+2026-12-19 15:34:50 18001-18978 PowerHalMgrImpl I hdl:694009, pid:18001
+
+2026-12-19 15:34:50 18001-18978 PowerHalMgrImpl I hdl:694010, pid:18001
+
+2026-12-19 15:34:51 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:51 18001-18978 PowerHalMgrImpl I hdl:694011, pid:18001
+
+2026-12-19 15:34:52 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:52 18001-22960 CloudflareKiller D Resolving Cloudflare for ranobes.top...
+
+2026-12-19 15:34:52 18001-22960 CloudflareKiller D Loading webview to solve cloudflare for https://ranobes.top/novels/1205249-shadow-slave-v741610.html (source=GET https://ranobes.top/novels/1205249-shadow-slave-v741610.html)
+
+2026-12-19 15:34:52 18001-22960 System.out I Initial web-view request: https://ranobes.top/novels/1205249-shadow-slave-v741610.html
+
+2026-12-19 15:34:52 18001-19737 System.out I Loading WebView URL: https://ranobes.top/novels/1205249-shadow-slave-v741610.html
+
+2026-12-19 15:34:52 18001-18978 PowerHalMgrImpl I hdl:694016, pid:18001
+
+2026-12-19 15:34:52 18001-18978 PowerHalMgrImpl I hdl:694017, pid:18001
+
+2026-12-19 15:34:52 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'hid'.", source:  (0)
+
+2026-12-19 15:34:52 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'serial'.", source:  (0)
+
+2026-12-19 15:34:52 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+
+2026-12-19 15:34:52 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'xr-spatial-tracking'.", source:  (0)
+
+2026-12-19 15:34:52 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:52 18001-18978 PowerHalMgrImpl I hdl:694018, pid:18001
+
+2026-12-19 15:34:52 18001-19737 System.out I Loading WebView URL: https://ranobes.top/visit.blocker/assets/img/custom-captcha/4.jpg?v=1785522692
+
+2026-12-19 15:34:52 18001-19737 System.out I Loading WebView URL: https://ranobes.top/visit.blocker/assets/img/custom-captcha/2.jpg?v=1785522692
+
+2026-12-19 15:34:52 18001-19740 System.out I Loading WebView URL: https://ranobes.top/visit.blocker/assets/img/custom-captcha/3.jpg?v=1785522692
+
+2026-12-19 15:34:52 18001-19741 System.out I Loading WebView URL: https://ranobes.top/visit.blocker/assets/img/custom-captcha/1.jpg?v=1785522692
+
+2026-12-19 15:34:52 18001-19740 System.out I Loading WebView URL: https://ranobes.top/visit.blocker/assets/img/custom-captcha/6.jpg?v=1785522692
+
+2026-12-19 15:34:52 18001-19737 System.out I Loading WebView URL: https://ranobes.top/visit.blocker/assets/img/custom-captcha/5.jpg?v=1785522692
+
+2026-12-19 15:34:52 18001-19740 System.out I Loading WebView URL: https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092
+
+2026-12-19 15:34:53 18001-19737 System.out I Loading WebView URL: https://ranobes.top/cdn-cgi/rum?
+
+2026-12-19 15:34:53 18001-19765 colorx D I can't find colorx layer , let's enumerate colorx layers first.
+
+2026-12-19 15:34:53 18001-19765 Dawn W Warning: maxDynamicUniformBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:53 18001-19765 Dawn W Warning: maxDynamicStorageBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:53 18001-19737 System.out I Loading WebView URL: https://ranobes.top/templates/Dark/images/favicon.ico
+
+2026-12-19 15:34:53 18001-18001 chromium I [INFO:CONSOLE:2] "Unrecognized feature: 'xr-spatial-tracking'.", source: https://challenges.cloudflare.com/turnstile/v0/g/17ee31ac63b7/api.js?onload=_57de90acac121b55dc786ff9&render=explicit (2)
+
+2026-12-19 15:34:53 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:53 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'hid'.", source:  (0)
+
+2026-12-19 15:34:53 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'serial'.", source:  (0)
+
+2026-12-19 15:34:53 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+
+2026-12-19 15:34:53 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'xr-spatial-tracking'.", source:  (0)
+
+2026-12-19 15:34:53 18001-18978 PowerHalMgrImpl I hdl:694023, pid:18001
+
+2026-12-19 15:34:53 18001-18978 PowerHalMgrImpl I hdl:694024, pid:18001
+
+2026-12-19 15:34:54 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:54 18001-18978 PowerHalMgrImpl I hdl:694025, pid:18001
+
+2026-12-19 15:34:55 18001-18001 chromium I [INFO:CONSOLE:2] "[Cloudflare Turnstile] Ignored message from unexpected source for event: requestExtraParams.", source: https://challenges.cloudflare.com/turnstile/v0/g/17ee31ac63b7/api.js?onload=_57de90acac121b55dc786ff9&render=explicit (2)
+
+2026-12-19 15:34:55 18001-18001 chromium I [INFO:CONSOLE:2] "Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('https://challenges.cloudflare.com') does not match the recipient window's origin ('https://ranovel.com').", source: https://challenges.cloudflare.com/turnstile/v0/g/17ee31ac63b7/api.js?onload=_57de90acac121b55dc786ff9&render=explicit (2)
+
+2026-12-19 15:34:55 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'hid'.", source:  (0)
+
+2026-12-19 15:34:55 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'serial'.", source:  (0)
+
+2026-12-19 15:34:55 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+
+2026-12-19 15:34:55 18001-18001 chromium I [INFO:CONSOLE:0] "Error with Permissions-Policy header: Unrecognized feature: 'xr-spatial-tracking'.", source:  (0)
+
+2026-12-19 15:34:56 18001-19765 colorx D I can't find colorx layer , let's enumerate colorx layers first.
+
+2026-12-19 15:34:56 18001-19765 Dawn W Warning: maxDynamicUniformBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:56 18001-19765 Dawn W Warning: maxDynamicStorageBuffersPerPipelineLayout artificially reduced from 32 to 16 to fit dynamic offset allocation limit.
+
+2026-12-19 15:34:58 18001-18001 chromium I [INFO:CONSOLE:1] "WebGL: INVALID_VALUE: getVertexAttrib: index out of range", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:34:59 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:59 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:34:59 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:34:59 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:34:59 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:00 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:00 18001-18001 chromium I [INFO:CONSOLE:0] "No available adapters.", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (0)
+
+2026-12-19 15:35:00 18001-18978 PowerHalMgrImpl I hdl:694036, pid:18001
+
+2026-12-19 15:35:00 18001-18978 PowerHalMgrImpl I hdl:694037, pid:18001
+
+2026-12-19 15:35:00 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:35:00 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:00 18001-18978 PowerHalMgrImpl I hdl:694038, pid:18001
+
+2026-12-19 15:35:00 18001-18106 QualityInfo I anim_jank|cost:47911027|action:8|scene:1000
+
+2026-12-19 15:35:00 18001-18978 PowerHalMgrImpl I hdl:694043, pid:18001
+
+2026-12-19 15:35:00 18001-18978 PowerHalMgrImpl I hdl:694044, pid:18001
+
+2026-12-19 15:35:00 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:35:00 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:00 18001-18978 PowerHalMgrImpl I hdl:694046, pid:18001
+
+2026-12-19 15:35:01 18001-18106 QualityInfo I anim_jank|cost:12099000|action:8|scene:1000
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent Error", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object NodeList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object NodeList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object DOMTokenList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object DOMTokenList]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object HTMLCollection]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object HTMLCollection]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "_312d2f3949c06b9066456b9e", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "_312d2f3949c06b9066456b9e", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "_c4f5409e932a5c3797bf551e", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "_c4f5409e932a5c3797bf551e", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "[object HTMLAnchorElement]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "[object HTMLAnchorElement]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o: 1", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o: 1", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] " _2a5d957cd440aeb607f7615c: _2b812d40a2bc7beebe4119ca", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] " _2a5d957cd440aeb607f7615c: _2b812d40a2bc7beebe4119ca", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _2a5d957cd440aeb607f7615c: _2b812d40a2bc7beebe4119ca", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _2a5d957cd440aeb607f7615c: _2b812d40a2bc7beebe4119ca", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _2a5d957cd440aeb607f7615c: _2b812d40a2bc7beebe4119ca", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent _2a5d957cd440aeb607f7615c: _2b812d40a2bc7beebe4119ca", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%d font-size:0;color:transparent NaN", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "%c%o font-size:0;color:transparent [object Object]", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "console.groupEnd", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18978 PowerHalMgrImpl I hdl:694050, pid:18001
+
+2026-12-19 15:35:01 18001-18978 PowerHalMgrImpl I hdl:694051, pid:18001
+
+2026-12-19 15:35:01 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:35:01 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:01 18001-18978 PowerHalMgrImpl I hdl:694052, pid:18001
+
+2026-12-19 15:35:01 18001-18106 QualityInfo I anim_jank|cost:7382582|action:8|scene:1000
+
+2026-12-19 15:35:01 18001-18001 chromium I [INFO:CONSOLE:1] "OTS parsing error: Size of decompressed WOFF 2.0 is less than compressed size", source: https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/f5jx6/0x4AAAAAAADnOjc0PNeA8qVm/light/fbE/new/normal?lang=auto&cpfb=CiBOQJVv1Q31AY1aISo0eHVGyI_GnJlAt4M1NG-c608nFL7WzPUgQNB7TfosmjSghLYTtKRuJ4X5oHJFHLnH0Kjq-mgT1hZ5zjj3LWJgMrNYXHjhF3sHSjfU4gqyC4ExiH5BQoqtgCC5QsyqUCAlURE1D1hqRZ2tu5AfNJWKRuFa4u_0 (1)
+
+2026-12-19 15:35:01 18001-18978 PowerHalMgrImpl I hdl:694057, pid:18001
+
+2026-12-19 15:35:01 18001-18978 PowerHalMgrImpl I hdl:694057, pid:18001
+
+2026-12-19 15:35:02 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:35:02 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:02 18001-18978 PowerHalMgrImpl I hdl:694058, pid:18001
+
+2026-12-19 15:35:02 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:02 18001-18978 PowerHalMgrImpl I hdl:694063, pid:18001
+
+2026-12-19 15:35:02 18001-18978 PowerHalMgrImpl I hdl:694064, pid:18001
+
+2026-12-19 15:35:03 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:35:03 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:03 18001-18978 PowerHalMgrImpl I hdl:694066, pid:18001
+
+2026-12-19 15:35:03 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:03 18001-18978 PowerHalMgrImpl I hdl:694071, pid:18001
+
+2026-12-19 15:35:03 18001-18978 PowerHalMgrImpl I hdl:694072, pid:18001
+
+2026-12-19 15:35:03 18001-18001 ScrollIdentify I on fling
+
+2026-12-19 15:35:03 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:03 18001-18978 PowerHalMgrImpl I hdl:694073, pid:18001
+
+2026-12-19 15:35:03 18001-18978 PowerHalMgrImpl I hdl:694078, pid:18001
+
+2026-12-19 15:35:03 18001-18978 PowerHalMgrImpl I hdl:694079, pid:18001
+
+2026-12-19 15:35:04 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:04 18001-18978 PowerHalMgrImpl I hdl:694080, pid:18001
+
+2026-12-19 15:35:05 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:05 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:05 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:05 18001-18978 PowerHalMgrImpl I hdl:694087, pid:18001
+
+2026-12-19 15:35:05 18001-18978 PowerHalMgrImpl I hdl:694089, pid:18001
+
+2026-12-19 15:35:06 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:06 18001-18978 PowerHalMgrImpl I hdl:694090, pid:18001
+
+2026-12-19 15:35:06 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:06 18001-18978 PowerHalMgrImpl I hdl:694095, pid:18001
+
+2026-12-19 15:35:06 18001-18978 PowerHalMgrImpl I hdl:694096, pid:18001
+
+2026-12-19 15:35:06 18001-22961 System.out I Exception in NiceHttp: com.lagradost.quicknovel.network.CloudflareChallengeException Cloudflare verification required for ranovel.com. Tap 'Open verification' to continue.
+
+2026-12-19 15:35:06 18001-22961 System.err W com.lagradost.quicknovel.network.CloudflareChallengeException: Cloudflare verification required for ranovel.com. Tap 'Open verification' to continue.
+
+2026-12-19 15:35:06 18001-22961 System.err W at com.lagradost.quicknovel.network.CloudflareKiller$intercept$1.invokeSuspend(CloudflareKiller.kt:268)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:35)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:101)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:98)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.BuildersKt.runBlockingImpl(dex-id-b37287b6d4bab249a20742c3b0d2a702603ff185:1)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.BuildersKt.runBlockingK(dex-id-b37287b6d4bab249a20742c3b0d2a702603ff185:1)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+
+2026-12-19 15:35:06 18001-22961 System.err W at kotlinx.coroutines.BuildersKt.runBlockingK$default(dex-id-b37287b6d4bab249a20742c3b0d2a702603ff185:1)
+
+2026-12-19 15:35:06 18001-22961 System.err W at com.lagradost.quicknovel.network.CloudflareKiller.intercept(CloudflareKiller.kt:166)
+
+2026-12-19 15:35:06 18001-22961 System.err W at okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.kt:126)
+
+2026-12-19 15:35:06 18001-22961 System.err W at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp(RealCall.kt:226)
+
+2026-12-19 15:35:06 18001-22961 System.err W at okhttp3.internal.connection.RealCall$AsyncCall.run(RealCall.kt:574)
+
+2026-12-19 15:35:06 18001-22961 System.err W at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+
+2026-12-19 15:35:06 18001-22961 System.err W at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+
+2026-12-19 15:35:06 18001-22961 System.err W at java.lang.Thread.run(Thread.java:1572)
+
+2026-12-19 15:35:06 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:06 18001-18978 PowerHalMgrImpl I hdl:694097, pid:18001
+
+2026-12-19 15:35:07 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:07 18001-18978 PowerHalMgrImpl I hdl:694101, pid:18001
+
+2026-12-19 15:35:07 18001-18978 PowerHalMgrImpl I hdl:694103, pid:18001
+
+2026-12-19 15:35:07 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:35:07 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:35:07 18001-18001 VelocityTracker I LSQ2 speed rezero
+
+2026-12-19 15:35:07 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:07 18001-18978 PowerHalMgrImpl I hdl:694104, pid:18001
+
+2026-12-19 15:35:08 18001-18001 System.out I Destroyed webview
+
+2026-12-19 15:35:08 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:08 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:08 18001-18001 Quality I UISlowBinder:105354769
+
+2026-12-19 15:35:09 18001-18001 ResourcesManagerExtImpl D applyConfigurationToAppResourcesLocked app.getDisplayId() return callback.displayId:0
+
+2026-12-19 15:35:09 18001-18001 uicknovel.debug I AssetManager2(0xb400007d4b793528) locale list changing from [] to [en-GB]
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController E NoSuchMethodException
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController E NoSuchMethodException
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController E NoSuchMethodException
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.network.CloudflareVerificationActivity@e8638e hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController D initPredictiveBackConfig for com.lagradost.quicknovel.network.CloudflareVerificationActivity@e8638e initPredictiveBackConfig mShouldInterceptKeyEvent false
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.network.CloudflareVerificationActivity@e8638e hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.network.CloudflareVerificationActivity@e8638e hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:09 18001-18001 ContentCaptureHelper I Setting logging level to OFF
+
+2026-12-19 15:35:09 18001-18001 ActivityThread D ComponentInfo{com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity} checkFinished=false 2
+
+2026-12-19 15:35:09 18001-18001 ResourcesManagerExtImpl D applyConfigurationToAppResourcesLocked app.getDisplayId() return callback.displayId:0
+
+2026-12-19 15:35:09 18001-18001 WindowManager D Add to mViews: com.android.internal.policy.DecorView{10d8ad1 I.E...... R.....I. 0,0-0,0 alpha=1.0 viewInfo = }[CloudflareVerificationActivity],pkg= com.lagradost.quicknovel.debug
+
+2026-12-19 15:35:09 18001-18106 skia D setRusSupported enable 0
+
+2026-12-19 15:35:09 18001-18001 ViewRootImplExtImpl D onDisplayChanged -1 for VRI android.view.ViewRootImpl@f95c9a4
+
+2026-12-19 15:35:09 18001-18001 VRI[MainActivity] D onFocusEvent false
+
+2026-12-19 15:35:09 18001-18001 ResourcesManagerExtImpl D applyConfigurationToAppResourcesLocked app.getDisplayId() return callback.displayId:0
+
+2026-12-19 15:35:09 18001-18001 OplusBracketLog E [OplusViewMirrorManager] updateHostViewRootIfNeeded, not support android.view.ViewRootImpl@f95c9a4
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.network.CloudflareVerificationActivity@e8638e hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:09 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.network.CloudflareVerificationActivity@e8638e hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:09 18001-18001 ViewRootImplExtImpl D wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=0, residentWS=false, scenario=0, bounds=Rect(0, 0 - 720, 1570), relayoutAsync=false, flags=0, newFlags=823132160, title=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity
+
+2026-12-19 15:35:09 18001-18001 VRI[CloudflareVerificationActivity] D relayoutWindow result, sizeChanged:true, surfaceControlChanged:true, transformHintChanged:false, mSurfaceSize:Point(720, 1570), mLastSurfaceSize:Point(0, 0), mWidth:-1, mHeight:-1, requestedWidth:720, requestedHeight:1570, transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:true, attr.flag:-2055143168, tmpFrames:ClientWindowFrames{frame=[0,0][720,1570] display=[0,0][720,1570] parentFrame=[0,0][0,0]}, relayoutAsync:false, mSyncSeqId:0
+
+2026-12-19 15:35:09 18001-18001 VRI[CloudflareVerificationActivity] W updateBlastSurfaceIfNeeded, surfaceSize:Point(720, 1570), lastSurfaceSize:Point(0, 0), format:-3, blastBufferQueue:null
+
+2026-12-19 15:35:09 18001-18001 BufferQueueConsumer D [](id:465100000009,api:0,p:-1,c:18001) connect: controlledByApp=false
+
+2026-12-19 15:35:09 18001-18001 BufferQueueConsumer D [VRI[CloudflareVerificationActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity]#9(BLAST Consumer)9](id:465100000009,api:0,p:-1,c:18001) setMaxAcquiredBufferCount: 4
+
+2026-12-19 15:35:09 18001-18106 HWUI D createSurface new attribs array
+
+2026-12-19 15:35:09 18001-18106 libEGL D this is from skia gles
+
+2026-12-19 15:35:09 18001-18001 SurfaceControl I setExtendedRangeBrightness sc=Surface(name=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity)/@0xf7c3bca,currentBufferRatio=1.0,desiredRatio=1.0
+
+2026-12-19 15:35:09 18001-18106 BLASTBufferQueue D [VRI[CloudflareVerificationActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity]#9](f:0,a:1) acquireNextBufferLocked size=720x1570 mFrameNumber=1 applyTransaction=true mTimestamp=469333824088204(auto) mPendingTransactions.size=0 graphicBufferId=77313706295350 transform=0
+
+2026-12-19 15:35:09 18001-18106 VRI[CloudflareVerificationActivity] D Received frameCommittedCallback lastAttemptedDrawFrameNum=1 didProduceBuffer=true syncBuffer=false
+
+2026-12-19 15:35:09 18001-18001 TextView W onProvideContentCaptureStructure(): calling assumeLayout()
+
+2026-12-19 15:35:09 18001-18001 ContentCaptureHelper I Setting logging level to OFF
+
+2026-12-19 15:35:09 18001-18001 VRI[CloudflareVerificationActivity] D draw finished. seqId=0
+
+2026-12-19 15:35:09 18001-18001 VRI[CloudflareVerificationActivity] W handleResized, msg:, frameChanged:false, configChanged:false, displayChanged:false, attachedFrameChanged:false, compatScaleChanged:false, pendingDragResizing=false
+
+2026-12-19 15:35:09 18001-18012 uicknovel.debug I Background concurrent mark compact GC freed 23MB AllocSpace bytes, 50(2596KB) LOS objects, 39% free, 36MB/60MB, paused 3.274ms,5.409ms total 385.793ms
+
+2026-12-19 15:35:09 18001-18106 VRI[CloudflareVerificationActivity] D Received frameCommittedCallback lastAttemptedDrawFrameNum=3 didProduceBuffer=true syncBuffer=false
+
+2026-12-19 15:35:09 18001-18001 VRI[CloudflareVerificationActivity] D draw finished. seqId=0
+
+2026-12-19 15:35:09 18001-18106 HWUI D SkiaOpenGLPipeline::setSurface: this=0xb400007ca53e4580, surface=NULL
+
+2026-12-19 15:35:09 18001-18001 VRI[CloudflareVerificationActivity] D onFocusEvent true
+
+2026-12-19 15:35:09 18001-18001 ImeTracker I com.lagradost.quicknovel.debug:e5a7d07e: onRequestHide at ORIGIN_CLIENT reason HIDE_WINDOW_LOST_FOCUS fromUser false
+
+2026-12-19 15:35:09 18001-18001 InsetsController D hide(ime(), fromIme=false)
+
+2026-12-19 15:35:09 18001-18001 ImeTracker I com.lagradost.quicknovel.debug:e5a7d07e: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
+2026-12-19 15:35:09 18001-18001 InsetsController D hide(ime(), fromIme=false)
+
+2026-12-19 15:35:09 18001-18001 ImeTracker I com.lagradost.quicknovel.debug:2e549233: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
+2026-12-19 15:35:09 18001-18906 VRI[MainActivity] D dispatchAppVisibility visible:false mUpcomingWindowFocus:false
+
+2026-12-19 15:35:09 18001-18001 VRI[MainActivity] D visibilityChanged oldVisibility=true newVisibility=false
+
+2026-12-19 15:35:09 18001-18001 HWUI D RenderProxy::destroy: this=0xb400007d4ca52c00, mContext=0xb400007cb69a8540
+
+2026-12-19 15:35:09 18001-18106 HWUI D SkiaOpenGLPipeline::setSurface: this=0xb400007dbe04ab40, surface=NULL
+
+2026-12-19 15:35:09 18001-18001 ViewRootImplExtImpl D wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=360, residentWS=false, scenario=0, bounds=Rect(0, 0 - 720, 1570), relayoutAsync=false, flags=0, newFlags=823143680, title=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity
+
+2026-12-19 15:35:09 18001-18001 VRI[MainActivity] D relayoutWindow result, sizeChanged:false, surfaceControlChanged:true, transformHintChanged:false, mSurfaceSize:Point(720, 1570), mLastSurfaceSize:Point(720, 1570), mWidth:720, mHeight:1570, requestedWidth:720, requestedHeight:1570, transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:false, attr.flag:-2055143168, tmpFrames:ClientWindowFrames{frame=[0,0][720,1570] display=[0,0][720,1570] parentFrame=[0,0][0,0]}, relayoutAsync:false, mSyncSeqId:0
+
+2026-12-19 15:35:09 18001-18001 BLASTBufferQueue D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#0](f:0,a:4) destructor()
+
+2026-12-19 15:35:09 18001-18001 BufferQueueConsumer D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#0(BLAST Consumer)0](id:465100000000,api:0,p:-1,c:18001) disconnect
+
+2026-12-19 15:35:09 18001-18001 VRI[MainActivity] D setWindowStopped stopped:true
+
+2026-12-19 15:35:09 18001-18001 AutofillManager I onInvisibleForAutofill(): expiringResponse
+
+2026-12-19 15:35:09 18001-18001 WindowOnBackDispatcher W sendCancelIfRunning: isInProgress=false callback=androidx.navigationevent.OnBackInvokedInput$createOnBackAnimationCallback$1@87f0207
+
+2026-12-19 15:35:10 18001-18027 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity,This com.android.internal.policy.DecorView{e07bb3 I.E...... R.....ID 0,0-720,1570 aid=0 alpha=1.0 viewInfo = }[MainActivity] change focus to false
+
+2026-12-19 15:35:10 18001-18027 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity,This com.android.internal.policy.DecorView{10d8ad1 V.E...... R....... 0,0-720,1570 aid=3 alpha=1.0 viewInfo = }[CloudflareVerificationActivity] change focus to true
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:11 18001-18001 chromium E [ERROR:components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc:179] Invalid first_paint 2.163 s for first_image_paint 2.089 s
+
+2026-12-19 15:35:12 18001-18001 AssistStructure I Flattened final assist data: 1428 bytes, containing 1 windows, 8 views
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18001 chromium E [ERROR:components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc:179] Invalid first_paint 2.163 s for first_image_paint 2.089 s
+
+2026-12-19 15:35:12 18001-18001 chromium E [ERROR:components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc:179] Invalid first_paint 2.163 s for first_image_paint 2.089 s
+
+2026-12-19 15:35:12 18001-18001 chromium E [ERROR:components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc:179] Invalid first_paint 2.163 s for first_image_paint 2.089 s
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18001 WindowOnBackDispatcher D onBackInvoked callback: androidx.navigationevent.OnBackInvokedInput$createOnBackAnimationCallback$1@135c309, animationCallback is null
+
+2026-12-19 15:35:12 18001-18001 ActivityClient D activity finished by caller: android.app.Activity.finish:7649 android.app.Activity.finish:7666 com.lagradost.quicknovel.network.CloudflareVerificationActivity.finishWithResult:689 com.lagradost.quicknovel.network.CloudflareVerificationActivity.access$finishWithResult:55 com.lagradost.quicknovel.network.CloudflareVerificationActivity$onCreate$13.handleOnBackPressed:480 androidx.activity.OnBackPressedCallback$OnBackPressedEventHandler.onBackCompleted:172 androidx.navigationevent.NavigationEventHandler.doOnBackCompleted$navigationevent:242 androidx.navigationevent.NavigationEventProcessor.dispatchOnCompleted:487 androidx.navigationevent.NavigationEventDispatcher.dispatchOnCompleted$navigationevent:383 androidx.navigationevent.NavigationEventInput.dispatchOnBackCompleted:227
+
+2026-12-19 15:35:12 18001-18854 VRI[MainActivity] D dispatchAppVisibility visible:true mUpcomingWindowFocus:false
+
+2026-12-19 15:35:12 18001-18001 VRI[MainActivity] D setWindowStopped stopped:false
+
+2026-12-19 15:35:12 18001-18001 ViewRootImpl D Skipping stats log for color mode
+
+2026-12-19 15:35:12 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.MainActivity@1b47867 hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:12 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.MainActivity@1b47867 hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:12 18001-18001 ActivityThread D ComponentInfo{com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity} checkFinished=false 2
+
+2026-12-19 15:35:12 18001-18001 ResourcesManagerExtImpl D applyConfigurationToAppResourcesLocked app.getDisplayId() return callback.displayId:0
+
+2026-12-19 15:35:12 18001-18001 chromium E [ERROR:components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc:179] Invalid first_paint 2.163 s for first_image_paint 2.089 s
+
+2026-12-19 15:35:12 18001-18001 VRI[CloudflareVerificationActivity] D onFocusEvent false
+
+2026-12-19 15:35:12 18001-18001 ViewRootImplExtImpl D wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=360, residentWS=false, scenario=0, bounds=Rect(0, 0 - 720, 1570), relayoutAsync=false, flags=0, newFlags=823143680, title=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity
+
+2026-12-19 15:35:12 18001-18001 VRI[MainActivity] D relayoutWindow result, sizeChanged:false, surfaceControlChanged:true, transformHintChanged:false, mSurfaceSize:Point(720, 1570), mLastSurfaceSize:Point(720, 1570), mWidth:720, mHeight:1570, requestedWidth:720, requestedHeight:1570, transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:true, attr.flag:-2055143168, tmpFrames:ClientWindowFrames{frame=[0,0][720,1570] display=[0,0][720,1570] parentFrame=[0,0][0,0]}, relayoutAsync:false, mSyncSeqId:0
+
+2026-12-19 15:35:12 18001-18001 VRI[MainActivity] W updateBlastSurfaceIfNeeded, surfaceSize:Point(720, 1570), lastSurfaceSize:Point(720, 1570), format:-1, blastBufferQueue:null
+
+2026-12-19 15:35:12 18001-18001 BufferQueueConsumer D [](id:46510000000a,api:0,p:-1,c:18001) connect: controlledByApp=false
+
+2026-12-19 15:35:12 18001-18001 BufferQueueConsumer D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#10(BLAST Consumer)10](id:46510000000a,api:0,p:-1,c:18001) setMaxAcquiredBufferCount: 4
+
+2026-12-19 15:35:12 18001-18106 HWUI D createSurface new attribs array
+
+2026-12-19 15:35:12 18001-18106 libEGL D this is from skia gles
+
+2026-12-19 15:35:12 18001-18001 SurfaceControl I setExtendedRangeBrightness sc=Surface(name=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity)/@0x8b5a3e1,currentBufferRatio=1.0,desiredRatio=1.0
+
+2026-12-19 15:35:12 18001-18106 BLASTBufferQueue D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#10](f:0,a:1) acquireNextBufferLocked size=720x1570 mFrameNumber=1 applyTransaction=true mTimestamp=469337155339896(auto) mPendingTransactions.size=0 graphicBufferId=77313706295360 transform=0
+
+2026-12-19 15:35:12 18001-18106 VRI[MainActivity] D Received frameCommittedCallback lastAttemptedDrawFrameNum=1 didProduceBuffer=true syncBuffer=false
+
+2026-12-19 15:35:12 18001-18001 VRI[MainActivity] D draw finished. seqId=0
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18106 GPUAUX E [AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+2026-12-19 15:35:12 18001-18001 chromium E [ERROR:components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc:179] Invalid first_paint 2.163 s for first_image_paint 2.089 s
+
+2026-12-19 15:35:12 18001-18001 VRI[MainActivity] D onFocusEvent true
+
+2026-12-19 15:35:12 18001-18001 chromium E [ERROR:components/page_load_metrics/browser/page_load_metrics_update_dispatcher.cc:179] Invalid first_paint 2.163 s for first_image_paint 2.089 s
+
+2026-12-19 15:35:13 18001-18906 VRI[CloudflareVerificationActivity] D dispatchAppVisibility visible:false mUpcomingWindowFocus:false
+
+2026-12-19 15:35:13 18001-18001 VRI[CloudflareVerificationActivity] D visibilityChanged oldVisibility=true newVisibility=false
+
+2026-12-19 15:35:13 18001-18001 HWUI D RenderProxy::destroy: this=0xb400007d4b794100, mContext=0xb400007de7711480
+
+2026-12-19 15:35:13 18001-18106 HWUI D SkiaOpenGLPipeline::setSurface: this=0xb400007dbe04e4c0, surface=NULL
+
+2026-12-19 15:35:13 18001-18001 ViewRootImplExtImpl D wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=360, residentWS=false, scenario=0, bounds=Rect(0, 0 - 720, 1570), relayoutAsync=false, flags=0, newFlags=823143680, title=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity
+
+2026-12-19 15:35:13 18001-18001 VRI[CloudflareVerificationActivity] D relayoutWindow result, sizeChanged:false, surfaceControlChanged:true, transformHintChanged:false, mSurfaceSize:Point(720, 1570), mLastSurfaceSize:Point(720, 1570), mWidth:720, mHeight:1570, requestedWidth:720, requestedHeight:1570, transformHint:0, installOrientation:0, displayRotation:0, isSurfaceValid:false, attr.flag:-2055143168, tmpFrames:ClientWindowFrames{frame=[0,0][720,1570] display=[0,0][720,1570] parentFrame=[0,0][0,0]}, relayoutAsync:false, mSyncSeqId:0
+
+2026-12-19 15:35:13 18001-18001 BLASTBufferQueue D [VRI[CloudflareVerificationActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity]#9](f:0,a:4) destructor()
+
+2026-12-19 15:35:13 18001-18001 BufferQueueConsumer D [VRI[CloudflareVerificationActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity]#9(BLAST Consumer)9](id:465100000009,api:0,p:-1,c:18001) disconnect
+
+2026-12-19 15:35:13 18001-18001 WindowOnBackDispatcher W sendCancelIfRunning: isInProgress=false callback=androidx.navigationevent.OnBackInvokedInput$createOnBackAnimationCallback$1@135c309
+
+2026-12-19 15:35:13 18001-18001 VRI[CloudflareVerificationActivity] D setWindowStopped stopped:true
+
+2026-12-19 15:35:13 18001-18001 AutofillManager I onInvisibleForAutofill(): expiringResponse
+
+2026-12-19 15:35:13 18001-18001 cr_AwContents W WebView.destroy() called while WebView is still attached to window.
+
+2026-12-19 15:35:13 18001-18001 WindowOnBackDispatcher W sendCancelIfRunning: isInProgress=false callback=android.app.Activity$2@37dc10
+
+2026-12-19 15:35:13 18001-18001 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity,window dying
+
+2026-12-19 15:35:13 18001-18001 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity,unregisterSystemUIBroadcastReceiver
+
+2026-12-19 15:35:13 18001-18001 OplusScrollToTopManager D com.lagradost.quicknovel.debug/com.lagradost.quicknovel.network.CloudflareVerificationActivity, unregisterSystemUIBroadcastReceiver failed java.lang.IllegalArgumentException: Receiver not registered: android.view.OplusScrollToTopManager$2@67a7899
+
+2026-12-19 15:35:13 18001-18001 OplusCursorFeedback D editorDetachFromWindow android.widget.Editor@23a275e
+
+2026-12-19 15:35:13 18001-18001 HWUI D RenderProxy::destroy: this=0xb400007d4b794100, mContext=0xb400007de7711480
+
+2026-12-19 15:35:13 18001-18106 HWUI D SkiaOpenGLPipeline::setSurface: this=0xb400007dbe04e4c0, surface=NULL
+
+2026-12-19 15:35:13 18001-18001 ViewRootImpl D Skipping stats log for color mode
+
+2026-12-19 15:35:13 18001-18001 IJankManager E slideSceneEnd unknown scene 1000 mScene:-1
+
+2026-12-19 15:35:13 18001-18001 ViewRootImplExtImpl D the up motion event handled by client, just return
+
+2026-12-19 15:35:13 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.MainActivity@1b47867 hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:13 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.MainActivity@1b47867 hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:13 18001-18001 WindowManager D Add to mViews: com.android.internal.policy.DecorView{84117c9 V.E...... R.....I. 0,0-0,0 alpha=1.0 viewInfo = }[MainActivity],pkg= com.lagradost.quicknovel.debug
+
+2026-12-19 15:35:13 18001-18106 skia D setRusSupported enable 0
+
+2026-12-19 15:35:13 18001-18001 ViewRootImplExtImpl D onDisplayChanged -1 for VRI android.view.ViewRootImpl@7a694fc
+
+2026-12-19 15:35:13 18001-18001 OplusBracketLog E [OplusViewMirrorManager] updateHostViewRootIfNeeded, not support android.view.ViewRootImpl@7a694fc
+
+2026-12-19 15:35:13 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.MainActivity@1b47867 hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:13 18001-18001 OplusPredictiveBackController D should not HookOnBackInvokedCallbackEnabled for application com.lagradost.quicknovel.MainActivity@1b47867 hasOnBackInvokedCallBackEnabled
+
+2026-12-19 15:35:13 18001-18001 BufferQueueConsumer D [](id:46510000000b,api:0,p:-1,c:18001) connect: controlledByApp=false
+
+2026-12-19 15:35:13 18001-18001 BufferQueueConsumer D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#11(BLAST Consumer)11](id:46510000000b,api:0,p:-1,c:18001) setMaxAcquiredBufferCount: 4
+
+2026-12-19 15:35:13 18001-18106 HWUI D createSurface new attribs array
+
+2026-12-19 15:35:13 18001-18106 libEGL D this is from skia gles
+
+2026-12-19 15:35:13 18001-18001 SurfaceControl I setExtendedRangeBrightness sc=Surface(name=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity)/@0x2d91e93,currentBufferRatio=1.0,desiredRatio=1.0
+
+2026-12-19 15:35:13 18001-18106 BLASTBufferQueue D [VRI[MainActivity][com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity]#11](f:0,a:1) acquireNextBufferLocked size=848x559 mFrameNumber=1 applyTransaction=true mTimestamp=469337953000820(auto) mPendingTransactions.size=0 graphicBufferId=77313706295367 transform=0
+
+2026-12-19 15:35:13 18001-18106 VRI[MainActivity] D Received frameCommittedCallback lastAttemptedDrawFrameNum=1 didProduceBuffer=true syncBuffer=false
+
+2026-12-19 15:35:13 18001-18001 VRI[MainActivity] D draw finished. seqId=0
+
+2026-12-19 15:35:13 18001-18001 VRI[MainActivity] D onFocusEvent false
+
+2026-12-19 15:35:13 18001-18001 SurfaceControl I setExtendedRangeBrightness sc=Surface(name=com.lagradost.quicknovel.debug/com.lagradost.quicknovel.MainActivity)/@0x2d91e93,currentBufferRatio=1.0,desiredRatio=1.0
+
+2026-12-19 15:35:13 18001-18106 VRI[MainActivity] D Received frameCommittedCallback lastAttemptedDrawFrameNum=2 didProduceBuffer=true syncBuffer=false
+
+2026-12-19 15:35:13 18001-18001 VRI[MainActivity] D draw finished. seqId=0
+
+2026-12-19 15:35:13 18001-18001 VRI[MainActivity] D onFocusEvent true
+
+2026-12-19 15:35:13 18001-18001 ImeTracker I com.lagradost.quicknovel.debug:315e95a9: onRequestHide at ORIGIN_CLIENT reason HIDE_WINDOW_LOST_FOCUS fromUser false
+
+2026-12-19 15:35:13 18001-18001 InsetsController D hide(ime(), fromIme=false)
+
+2026-12-19 15:35:13 18001-18001 ImeTracker I com.lagradost.quicknovel.debug:315e95a9: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
+2026-12-19 15:35:13 18001-18001 InsetsController D hide(ime(), fromIme=false)
+
+2026-12-19 15:35:13 18001-18001 ImeTracker I com.lagradost.quicknovel.debug:488acb48: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
