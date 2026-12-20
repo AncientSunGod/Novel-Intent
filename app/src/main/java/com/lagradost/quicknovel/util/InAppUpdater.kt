@@ -38,18 +38,23 @@ class InAppUpdater {
         private var isDownloadingUpdate: Boolean = false
 
         private const val UPDATE_NOTIFICATION_ID = -1
+        private const val RELEASES_API_URL = "https://api.github.com/repos/AncientSunGod/Novel-Intent/releases/latest"
+        private const val APP_UPDATE_TITLE = "Novel Intent Update"
+
         data class GithubAsset(
-            @JsonProperty("name") val name: String,
-            @JsonProperty("size") val size: Int, // Size bytes
-            @JsonProperty("browser_download_url") val browser_download_url: String, // download link
-            @JsonProperty("content_type") val content_type: String, // application/vnd.android.package-archive
+            @JsonProperty("name") val name: String = "",
+            @JsonProperty("size") val size: Long = 0L, // Size bytes
+            @JsonProperty("browser_download_url") val browser_download_url: String = "", // download link
+            @JsonProperty("content_type") val content_type: String = "", // application/vnd.android.package-archive
         )
 
         data class GithubRelease(
-            @JsonProperty("tag_name") val tag_name: String, // Version code
-            @JsonProperty("body") val body: String, // Desc
-            @JsonProperty("assets") val assets: List<GithubAsset>,
-            @JsonProperty("target_commitish") val target_commitish: String, // branch
+            @JsonProperty("tag_name") val tag_name: String = "", // Version tag
+            @JsonProperty("body") val body: String? = null, // Desc
+            @JsonProperty("assets") val assets: List<GithubAsset> = emptyList(),
+            @JsonProperty("target_commitish") val target_commitish: String? = null, // branch
+            @JsonProperty("prerelease") val prerelease: Boolean = false,
+            @JsonProperty("draft") val draft: Boolean = false,
         )
 
         data class Update(
@@ -58,6 +63,27 @@ class InAppUpdater {
             @JsonProperty("updateVersion") val updateVersion: String?,
             @JsonProperty("changelog") val changelog: String?,
         )
+
+        internal fun normalizeVersionString(raw: String): String {
+            return raw.trim()
+                .removePrefix("v")
+                .removePrefix("V")
+                .substringBefore("-")
+                .substringBefore("+")
+                .trim()
+        }
+
+        internal fun compareSemanticVersions(current: String, candidate: String): Int {
+            val leftParts = normalizeVersionString(current).split('.').map { it.toIntOrNull() ?: 0 }
+            val rightParts = normalizeVersionString(candidate).split('.').map { it.toIntOrNull() ?: 0 }
+            val maxLen = maxOf(leftParts.size, rightParts.size)
+            for (i in 0 until maxLen) {
+                val l = leftParts.getOrElse(i) { 0 }
+                val r = rightParts.getOrElse(i) { 0 }
+                if (l != r) return l.compareTo(r)
+            }
+            return 0
+        }
 
         private val mapper = JsonMapper.builder().addModule(
             KotlinModule.Builder()
@@ -92,39 +118,46 @@ class InAppUpdater {
 
         private suspend fun Activity.getAppUpdate(): Update {
             try {
-                val url = "https://api.github.com/repos/LagradOst/QuickNovel/releases/latest"
-                val headers = mapOf("Accept" to "application/vnd.github.v3+json")
-                val response =
-                    mapper.readValue<GithubRelease>(app.get(url, headers = headers).text)
-
-                val versionRegex = Regex("""(.*?((\d)\.(\d)\.(\d)).*\.apk)""")
-
-                val foundAsset = response.assets.getOrNull(0)
-                val currentVersion = packageName?.let {
-                    packageManager.getPackageInfo(
-                        it,
-                        0
-                    )
+                val headers = mapOf(
+                    "Accept" to "application/vnd.github+json",
+                    "User-Agent" to "Novel-Intent-Android",
+                )
+                val httpResp = app.get(RELEASES_API_URL, headers = headers)
+                if (httpResp.code != 200 || httpResp.text.isBlank()) {
+                    return Update(false, null, null, null)
+                }
+                val response = mapper.readValue(httpResp.text, GithubRelease::class.java)
+                if (response.draft) {
+                    return Update(false, null, null, null)
                 }
 
-                val foundVersion = foundAsset?.name?.let { versionRegex.find(it) }
-                val shouldUpdate =
-                    if (foundAsset?.browser_download_url != "" && foundVersion != null) currentVersion?.versionName?.compareTo(
-                        foundVersion.groupValues[2]
-                    )!! < 0 else false
-                return if (foundVersion != null) {
-                    Update(
-                        shouldUpdate,
-                        foundAsset.browser_download_url,
-                        foundVersion.groupValues[2],
-                        response.body
-                    )
-                } else {
-                    Update(false, null, null, null)
-                }
+                val foundAsset = response.assets.firstOrNull { asset ->
+                    asset.browser_download_url.isNotBlank() && (
+                        asset.name.endsWith(".apk", ignoreCase = true) ||
+                            asset.content_type.equals("application/vnd.android.package-archive", ignoreCase = true)
+                        )
+                } ?: return Update(false, null, null, null)
 
+                val versionRegex = Regex("""(\d+\.\d+(?:\.\d+)?)""")
+                val candidateVersion = normalizeVersionString(response.tag_name)
+                    .takeIf { versionRegex.matches(it) }
+                    ?: versionRegex.find(response.tag_name)?.groupValues?.get(1)
+                    ?: versionRegex.find(foundAsset.name)?.groupValues?.get(1)
+                    ?: return Update(false, null, null, null)
+
+                val currentVersionName = packageName?.let {
+                    packageManager.getPackageInfo(it, 0)?.versionName
+                } ?: BuildConfig.VERSION_NAME
+
+                val shouldUpdate = compareSemanticVersions(currentVersionName, candidateVersion) < 0
+                return Update(
+                    shouldUpdate = shouldUpdate,
+                    updateURL = foundAsset.browser_download_url,
+                    updateVersion = candidateVersion,
+                    changelog = response.body.orEmpty(),
+                )
             } catch (e: Exception) {
-                println(e)
+                logError(e)
                 return Update(false, null, null, null)
             }
         }
@@ -224,7 +257,7 @@ class InAppUpdater {
                                     context = this@downloadUpdate,
                                     source = null,
                                     id = UPDATE_NOTIFICATION_ID,
-                                    name = "QuickNovel Update",
+                                    name = APP_UPDATE_TITLE,
                                     stateProgressState = DownloadProgressState(
                                         state = DownloadState.IsDownloading,
                                         downloaded = progress,
@@ -262,7 +295,7 @@ class InAppUpdater {
                         context = this@downloadUpdate,
                         source = url,
                         id = UPDATE_NOTIFICATION_ID,
-                        name = "QuickNovel Update",
+                        name = APP_UPDATE_TITLE,
                         posterUrl = null,
                         stateProgressState = DownloadProgressState(
                             DownloadState.IsDone,

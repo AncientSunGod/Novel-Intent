@@ -438,6 +438,9 @@ object BackupUtils {
                     }
                 }
                 editor.apply()
+                if (scope.includeBookmarks) {
+                    com.lagradost.quicknovel.BookDownloader2.categoriesChanged(Unit)
+                }
             }
         }
     }

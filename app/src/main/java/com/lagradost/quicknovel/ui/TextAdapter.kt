@@ -931,8 +931,10 @@ class TextAdapter(
             return when (oldItem) {
                 is TextSpan -> {
                     if (newItem !is TextSpan) return false
-                    // don't check the span content as that does not change
-                    return newItem.end == oldItem.end && newItem.start == oldItem.start && newItem.index == oldItem.index
+                    return newItem.end == oldItem.end &&
+                        newItem.start == oldItem.start &&
+                        newItem.index == oldItem.index &&
+                        newItem.text.toString() == oldItem.text.toString()
                 }
 
                 is LoadingSpanned -> {

@@ -1248,37 +1248,214 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
     }*/
 
+    private data class ReaderDialogPalette(
+        val surfaceColor: Int,
+        val cardFillColor: Int,
+        val borderColor: Int,
+        val subtleDividerColor: Int,
+        val accentColor: Int,
+        val activeRowColor: Int,
+        val activeRowBorderColor: Int,
+        val textColor: Int,
+        val mutedTextColor: Int,
+        val cornerRadiusPx: Float,
+        val isLight: Boolean,
+    )
+
+    private fun buildReaderDialogPalette(): ReaderDialogPalette {
+        val uiPrefs = com.lagradost.cloudstream4.AppSettings(this).ui
+        val bgColor = viewModel.backgroundColor
+        val isLightPage = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) > 0.45
+        val baseSurface = if (isLightPage) {
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF8FAFC.toInt(), 0.78f)
+        } else {
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF10131C.toInt(), 0.78f)
+        }
+        val finalBase = if (uiPrefs.customSurfaceEnabled.get()) {
+            androidx.core.graphics.ColorUtils.blendARGB(baseSurface, uiPrefs.customSurfaceColor.get(), 0.45f)
+        } else {
+            baseSurface
+        }
+        val isSurfaceLight = androidx.core.graphics.ColorUtils.calculateLuminance(finalBase) > 0.45
+        val accent = if (uiPrefs.customAccentEnabled.get()) {
+            uiPrefs.customAccentColor.get()
+        } else {
+            colorFromAttribute(R.attr.colorPrimary)
+        }
+        val textCol = if (isSurfaceLight) 0xFF0F172A.toInt() else 0xFFF1F5F9.toInt()
+        val mutedCol = androidx.core.graphics.ColorUtils.setAlphaComponent(textCol, 168)
+        val borderAlpha = (maxOf(uiPrefs.glassBorderIntensity.get(), 22).coerceIn(18, 52) / 100f)
+        val borderCol = if (uiPrefs.glassAccentGlow.get() || uiPrefs.cardBorderStyle.get() == "glow") {
+            androidx.core.graphics.ColorUtils.setAlphaComponent(accent, (borderAlpha * 255f).roundToInt().coerceIn(72, 210))
+        } else {
+            val neutral = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
+            androidx.core.graphics.ColorUtils.setAlphaComponent(neutral, (borderAlpha * 255f).roundToInt().coerceIn(48, 130))
+        }
+        val surface = androidx.core.graphics.ColorUtils.setAlphaComponent(finalBase, if (isSurfaceLight) 248 else 242)
+        val cardFill = if (isSurfaceLight) {
+            androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF0F172A.toInt(), 12)
+        } else {
+            androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, 16)
+        }
+        val divider = if (isSurfaceLight) {
+            androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF0F172A.toInt(), 20)
+        } else {
+            androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, 24)
+        }
+        val activeRow = androidx.core.graphics.ColorUtils.setAlphaComponent(accent, if (isSurfaceLight) 38 else 52)
+        val activeBorder = androidx.core.graphics.ColorUtils.setAlphaComponent(accent, if (isSurfaceLight) 96 else 128)
+        val cornerPx = uiPrefs.glassCornerRadius.get().coerceIn(16, 26).toPx.toFloat()
+
+        return ReaderDialogPalette(
+            surfaceColor = surface,
+            cardFillColor = cardFill,
+            borderColor = borderCol,
+            subtleDividerColor = divider,
+            accentColor = accent,
+            activeRowColor = activeRow,
+            activeRowBorderColor = activeBorder,
+            textColor = textCol,
+            mutedTextColor = mutedCol,
+            cornerRadiusPx = cornerPx,
+            isLight = isSurfaceLight,
+        )
+    }
+
+    private fun styleCrystalGlassDialog(dialog: AlertDialog, palette: ReaderDialogPalette) {
+        val window = dialog.window ?: return
+        val insetH = 16.toPx
+        val insetV = 28.toPx
+        val panelDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = palette.cornerRadiusPx
+            setColor(palette.surfaceColor)
+            setStroke(1.toPx, palette.borderColor)
+        }
+        window.setBackgroundDrawable(
+            android.graphics.drawable.InsetDrawable(panelDrawable, insetH, insetV, insetH, insetV)
+        )
+        window.setDimAmount(0.62f)
+        window.setLayout(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+
+        dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
+            setTextColor(palette.textColor)
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(paddingLeft, 8.toPx, paddingRight, 6.toPx)
+        }
+
+        val btnPadH = 16.toPx
+        val btnPadV = 8.toPx
+        val btnRadius = 14.toPx.toFloat()
+
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+            isAllCaps = false
+            setTextColor(
+                if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
+                    0xFF0F172A.toInt()
+                } else {
+                    Color.WHITE
+                }
+            )
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = btnRadius
+                setColor(palette.accentColor)
+            }
+            setPadding(btnPadH, btnPadV, btnPadH, btnPadV)
+            (layoutParams as? LinearLayout.LayoutParams)?.apply {
+                marginStart = 8.toPx
+                layoutParams = this
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+            isAllCaps = false
+            setTextColor(palette.textColor)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = btnRadius
+                setColor(palette.cardFillColor)
+                setStroke(1.toPx, palette.borderColor)
+            }
+            setPadding(btnPadH, btnPadV, btnPadH, btnPadV)
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+            isAllCaps = false
+            setTextColor(0xFFF87171.toInt())
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = btnRadius
+                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(0xFFEF4444.toInt(), 28))
+                setStroke(1.toPx, androidx.core.graphics.ColorUtils.setAlphaComponent(0xFFEF4444.toInt(), 92))
+            }
+            setPadding(btnPadH, btnPadV, btnPadH, btnPadV)
+        }
+    }
+
     private fun showTextReplacements() {
         val currentBookKey = viewModel.getCurrentBookReplacementKey()
+        val palette = buildReaderDialogPalette()
+
+        fun makeGlassInput(hintText: String, initialValue: String): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                setTextColor(palette.textColor)
+                setHintTextColor(palette.mutedTextColor)
+                setSingleLine(false)
+                minLines = 1
+                textSize = 15f
+                setText(initialValue)
+                setPadding(14.toPx, 12.toPx, 14.toPx, 12.toPx)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 14.toPx.toFloat()
+                    setColor(palette.cardFillColor)
+                    setStroke(1.toPx, palette.borderColor)
+                }
+            }
+        }
 
         fun editRule(existingRule: TextReplacementRule? = null, existingIndexInAll: Int? = null) {
             val allRules = viewModel.getTextReplacements()
-            val findInput = EditText(this).apply {
-                hint = "Word or phrase to find"
-                setSingleLine(false)
-                minLines = 1
-                setText(existingRule?.find.orEmpty())
+            val findInput = makeGlassInput("Word or phrase to find", existingRule?.find.orEmpty())
+            val replaceInput = makeGlassInput("Replace it with", existingRule?.replace.orEmpty())
+
+            val scopeLabel = android.widget.TextView(this).apply {
+                text = "APPLY SCOPE"
+                textSize = 11.5f
+                setTextColor(palette.accentColor)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(2.toPx, 14.toPx, 0, 4.toPx)
             }
-            val replaceInput = EditText(this).apply {
-                hint = "Replace it with"
-                setSingleLine(false)
-                minLines = 1
-                setText(existingRule?.replace.orEmpty())
-            }
-            val scopeGlobalId = android.view.View.generateViewId()
-            val scopeNovelId = android.view.View.generateViewId()
+            val scopeGlobalId = View.generateViewId()
+            val scopeNovelId = View.generateViewId()
+            val radioTint = ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf(-android.R.attr.state_checked),
+                ),
+                intArrayOf(palette.accentColor, palette.mutedTextColor),
+            )
             val scopeGroup = RadioGroup(this).apply {
                 orientation = RadioGroup.VERTICAL
-                val padTop = 10.toPx
-                setPadding(0, padTop, 0, 0)
                 addView(RadioButton(this@ReadActivity2).apply {
                     id = scopeGlobalId
                     text = "All novels (global)"
+                    setTextColor(palette.textColor)
+                    buttonTintList = radioTint
+                    setPadding(6.toPx, 6.toPx, 6.toPx, 6.toPx)
                 })
                 if (currentBookKey != null) {
                     addView(RadioButton(this@ReadActivity2).apply {
                         id = scopeNovelId
                         text = "This novel only"
+                        setTextColor(palette.textColor)
+                        buttonTintList = radioTint
+                        setPadding(6.toPx, 6.toPx, 6.toPx, 6.toPx)
                     })
                 }
                 val isCurrentlyNovelScoped = existingRule?.scopeBookKey != null && currentBookKey != null
@@ -1287,12 +1464,16 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 val side = 20.toPx
-                setPadding(side, 4.toPx, side, 0)
+                setPadding(side, 8.toPx, side, 6.toPx)
                 addView(findInput, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ))
                 addView(replaceInput, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = 10.toPx })
+                addView(scopeLabel, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ))
@@ -1311,6 +1492,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 }
                 .create()
             dialog.setOnShowListener {
+                styleCrystalGlassDialog(dialog, palette)
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     val find = findInput.text?.toString().orEmpty()
                     val replacement = replaceInput.text?.toString().orEmpty()
@@ -1350,19 +1532,81 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             rule.scopeBookKey == null ||
                 (currentBookKey != null && rule.scopeBookKey.equals(currentBookKey, ignoreCase = true))
         }
-        val labels = visibleIndexed.map { (_, rule) ->
-            val badge = if (rule.scopeBookKey != null) "[This novel] " else "[Global] "
-            badge + rule.find + "  →  " + rule.replace
-        }.toTypedArray()
-        AlertDialog.Builder(this, R.style.AlertDialogCustom)
-            .setTitle("Custom text replacements")
-            .setItems(labels) { _, which ->
-                val target = visibleIndexed.getOrNull(which) ?: return@setItems
-                editRule(target.value, target.index)
+        val adapter = object : ArrayAdapter<IndexedValue<TextReplacementRule>>(
+            this,
+            android.R.layout.simple_list_item_1,
+            visibleIndexed,
+        ) {
+            override fun getView(
+                position: Int,
+                convertView: View?,
+                parent: android.view.ViewGroup,
+            ): View {
+                val entry = getItem(position)
+                val row = (convertView as? LinearLayout) ?: LinearLayout(this@ReadActivity2).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(18.toPx, 8.toPx, 18.toPx, 8.toPx)
+                    layoutParams = AbsListView.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                }
+                row.removeAllViews()
+                if (entry != null) {
+                    val card = LinearLayout(this@ReadActivity2).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(14.toPx, 10.toPx, 14.toPx, 10.toPx)
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 14.toPx.toFloat()
+                            setColor(palette.cardFillColor)
+                            setStroke(1.toPx, palette.subtleDividerColor)
+                        }
+                        val badgeText = if (entry.value.scopeBookKey != null) "This novel" else "Global"
+                        addView(android.widget.TextView(this@ReadActivity2).apply {
+                            text = badgeText.uppercase(Locale.ROOT)
+                            textSize = 10.5f
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            setTextColor(palette.accentColor)
+                        })
+                        addView(android.widget.TextView(this@ReadActivity2).apply {
+                            text = "${entry.value.find}  →  ${entry.value.replace}"
+                            textSize = 14.5f
+                            setTextColor(palette.textColor)
+                            setPadding(0, 3.toPx, 0, 0)
+                        })
+                    }
+                    row.addView(card, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ))
+                }
+                return row
             }
+        }
+        val listDialogBuilder = AlertDialog.Builder(this, R.style.AlertDialogCustom)
+            .setTitle("Custom text replacements")
             .setPositiveButton("Add new") { _, _ -> editRule() }
             .setNegativeButton("Close", null)
-            .show()
+        if (visibleIndexed.isEmpty()) {
+            listDialogBuilder.setMessage("No rules yet. Tap Add new to fix recurring words instantly without restarting.")
+        } else {
+            listDialogBuilder.setAdapter(adapter) { _, which ->
+                val target = visibleIndexed.getOrNull(which) ?: return@setAdapter
+                editRule(target.value, target.index)
+            }
+        }
+        val listDialog = listDialogBuilder.create()
+        listDialog.setOnShowListener {
+            styleCrystalGlassDialog(listDialog, palette)
+            listDialog.listView?.apply {
+                divider = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                dividerHeight = 0
+                setPadding(0, 4.toPx, 0, 8.toPx)
+                clipToPadding = false
+            }
+        }
+        listDialog.show()
     }
 
     private fun showFonts() {
@@ -1800,36 +2044,107 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         observe(viewModel.chaptersTitles) { titles ->
             binding.readActionChapters.setOnClickListener {
-                val builderSingle: AlertDialog.Builder = AlertDialog.Builder(this)
-                //builderSingle.setIcon(R.drawable.ic_launcher)
+                val palette = buildReaderDialogPalette()
                 val currentChapter = viewModel.desiredIndex?.index
-                // cant be too safe here
                 val validChapter =
                     currentChapter != null && currentChapter >= 0 && currentChapter < titles.size
-                if (validChapter) {
-                    builderSingle.setTitle(titles[currentChapter].asString(this)) //  "Select Chapter"
-                } else {
-                    builderSingle.setTitle(R.string.select_chapter)
+
+                val headerView = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(20.toPx, 18.toPx, 20.toPx, 12.toPx)
+                    addView(android.widget.TextView(this@ReadActivity2).apply {
+                        text = if (validChapter) {
+                            titles[currentChapter].asString(this@ReadActivity2)
+                        } else {
+                            getString(R.string.select_chapter)
+                        }
+                        setTextColor(palette.textColor)
+                        textSize = 17.5f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    addView(android.widget.TextView(this@ReadActivity2).apply {
+                        text = if (validChapter) {
+                            "Chapter ${currentChapter + 1} of ${titles.size}"
+                        } else {
+                            "${titles.size} chapters"
+                        }
+                        setTextColor(palette.accentColor)
+                        textSize = 12.5f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setPadding(0, 3.toPx, 0, 0)
+                    })
+                    addView(View(this@ReadActivity2).apply {
+                        setBackgroundColor(palette.subtleDividerColor)
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        1.toPx,
+                    ).apply { topMargin = 12.toPx })
                 }
 
-                val arrayAdapter = ArrayAdapter<String>(this, R.layout.chapter_select_dialog)
-
-                arrayAdapter.addAll(titles.map { it.asString(this) })
-
-                builderSingle.setNegativeButton(R.string.cancel) { dialog, _ -> dialog.dismiss() }
-
-                builderSingle.setAdapter(arrayAdapter) { _, which ->
-                    viewModel.seekToChapter(which)
+                val chapterLabels = titles.map { it.asString(this) }
+                val arrayAdapter = object : ArrayAdapter<String>(
+                    this,
+                    R.layout.chapter_select_dialog,
+                    chapterLabels,
+                ) {
+                    override fun getView(
+                        position: Int,
+                        convertView: View?,
+                        parent: android.view.ViewGroup,
+                    ): View {
+                        val row = super.getView(position, convertView, parent) as android.widget.TextView
+                        val isCurrent = validChapter && position == currentChapter
+                        row.setTextColor(if (isCurrent) palette.accentColor else palette.textColor)
+                        row.setTypeface(
+                            null,
+                            if (isCurrent) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL,
+                        )
+                        row.background = if (isCurrent) {
+                            GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = 14.toPx.toFloat()
+                                setColor(palette.activeRowColor)
+                                setStroke(1.toPx, palette.activeRowBorderColor)
+                            }
+                        } else {
+                            GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = 14.toPx.toFloat()
+                                setColor(Color.TRANSPARENT)
+                            }
+                        }
+                        val sidePad = 14.toPx
+                        row.setPadding(sidePad, 12.toPx, sidePad, 12.toPx)
+                        return row
+                    }
                 }
 
-                val dialog = builderSingle.create()
+                val dialog = AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                    .setCustomTitle(headerView)
+                    .setNegativeButton(R.string.cancel) { d, _ -> d.dismiss() }
+                    .setAdapter(arrayAdapter) { _, which ->
+                        viewModel.seekToChapter(which)
+                    }
+                    .create()
+
+                dialog.setOnShowListener {
+                    styleCrystalGlassDialog(dialog, palette)
+                    dialog.listView?.apply {
+                        choiceMode = AbsListView.CHOICE_MODE_SINGLE
+                        divider = android.graphics.drawable.ColorDrawable(palette.subtleDividerColor)
+                        dividerHeight = 1.toPx
+                        setPadding(12.toPx, 4.toPx, 12.toPx, 8.toPx)
+                        clipToPadding = false
+                        isVerticalScrollBarEnabled = true
+                        if (validChapter) {
+                            setSelectionFromTop(currentChapter, 140.toPx)
+                            setItemChecked(currentChapter, true)
+                        }
+                    }
+                }
                 dialog.show()
-
-                dialog.listView.choiceMode = AbsListView.CHOICE_MODE_SINGLE
-                if (validChapter) {
-                    dialog.listView.setSelection(currentChapter)
-                    dialog.listView.setItemChecked(currentChapter, true)
-                }
             }
         }
 
@@ -2105,10 +2420,12 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         observe(viewModel.chapter) { chapter ->
             cachedChapter = chapter.data
 
-            if (chapter.seekToDesired) {
+            if (chapter.seekToDesired || chapter.forceRefresh) {
                 textAdapter.submitIncomparableList(chapter.data) {
                     viewModel._loadingStatus.postValue(Resource.Success(true))
-                    scrollToDesired()
+                    if (chapter.seekToDesired) {
+                        scrollToDesired()
+                    }
                     onScroll()
                     if (isSystemUiVisible) {
                         binding.realText.post { refreshLiquidGlassBackdrops(force = true) }

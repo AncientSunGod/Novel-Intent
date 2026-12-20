@@ -631,6 +631,7 @@ class ResultViewModel2(
                         removeKey(RESULT_BOOKMARK, id.toString())
                     }
                     BookDownloader2.bookmarkChanged(id)
+                    BookDownloader2.categoriesChanged(Unit)
                     val customCats = getCustomCategories().toPersistentList()
                     val assignedIds = updatedAssignments.filterValues { id in it }.keys.toPersistentSet()
                     updateState {
@@ -687,6 +688,7 @@ class ResultViewModel2(
                     val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, response.toResultCached(id))
                     setKey(RESULT_BOOKMARK, id.toString(), merged)
                     BookDownloader2.bookmarkChanged(id)
+                    BookDownloader2.categoriesChanged(Unit)
                     val customCats = added.filter { !it.isSystem }.toPersistentList()
                     val assignedIds = updatedAssignments.filterValues { id in it }.keys.toPersistentSet()
                     updateState {

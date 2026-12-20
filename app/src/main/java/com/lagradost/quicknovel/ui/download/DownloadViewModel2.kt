@@ -616,18 +616,91 @@ class DownloadViewModel2(
         }
     }
 
+    private fun onCategoriesChanged(ignored: Unit) = viewModelScope.launch {
+        reloadCategoriesAndAssignments()
+    }
+
+    private suspend fun reloadCategoriesAndAssignments() = withContext(Dispatchers.Default) {
+        val savedCategories = LibraryCategoryStoreHelper.mergeAndOrderCategories(
+            customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
+            orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
+        )
+        val savedAssignments = LibraryCategoryStoreHelper.deserializeAssignments(
+            getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
+        )
+        val assignedIds = savedAssignments.values.flatten().toSet()
+        val loadedFallbacks = hashMapOf<Int, ImmutableSearchResponse>()
+        for (assignedId in assignedIds) {
+            runCatching {
+                val cached = getKey<ResultCached>(RESULT_BOOKMARK, assignedId.toString()) ?: return@runCatching
+                loadedFallbacks[assignedId] = ImmutableSearchResponse.from(cached)
+            }
+        }
+        val loadedBookmarks: MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>> = hashMapOf(
+            ReadType.PLAN_TO_READ.prefValue to hashMapOf(),
+            ReadType.DROPPED.prefValue to hashMapOf(),
+            ReadType.COMPLETED.prefValue to hashMapOf(),
+            ReadType.ON_HOLD.prefValue to hashMapOf(),
+            ReadType.READING.prefValue to hashMapOf(),
+        )
+        val keys = getKeys(RESULT_BOOKMARK_STATE)
+        val loadedIds = hashSetOf<Int>()
+        for (key in keys ?: emptyList()) {
+            runCatching {
+                val type = getKey<Int>(key) ?: return@runCatching
+                val id = key.replaceFirst(RESULT_BOOKMARK_STATE, RESULT_BOOKMARK)
+                val cached = getKey<ResultCached>(id) ?: return@runCatching
+                loadedBookmarks[type]?.put(cached.id, ImmutableSearchResponse.from(cached))
+                loadedIds.add(cached.id)
+            }
+        }
+        for (id in loadedIds) {
+            loadedFallbacks.remove(id)
+        }
+        stateMutex.withLock {
+            bookmarkMaps = loadedBookmarks
+            customFallbackBookmarks = loadedFallbacks
+            categoryAssignmentsMap = savedAssignments
+        }
+        val persistentAssignments = savedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
+        updateState {
+            val clampedPage = activePage.coerceIn(0, (savedCategories.size - 1).coerceAtLeast(0))
+            copy(
+                categories = savedCategories.toPersistentList(),
+                categoryAssignments = persistentAssignments,
+                activePage = clampedPage,
+            )
+        }
+        rebuildPagesLocked()
+    }
+
     private fun onBookmarkChanged(id: Int) = viewModelScope.launch {
-        val result = withContext(Dispatchers.IO) { getKey<ResultCached>(RESULT_BOOKMARK, id.toString()) }
-        val bookmarkState = withContext(Dispatchers.IO) { getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) }
+        val loaded = withContext(Dispatchers.IO) {
+            val r = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+            val s = getKey<Int>(RESULT_BOOKMARK_STATE, id.toString())
+            val cats = LibraryCategoryStoreHelper.mergeAndOrderCategories(
+                customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
+                orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
+            )
+            val assigns = LibraryCategoryStoreHelper.deserializeAssignments(
+                getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
+            )
+            Pair(Pair(r, s), Pair(cats, assigns))
+        }
+        val typedResult = loaded.first.first
+        val typedState = loaded.first.second
+        val typedCategories = loaded.second.first
+        val typedAssignments = loaded.second.second
 
         stateMutex.withLock {
+            categoryAssignmentsMap = typedAssignments
             for (map in bookmarkMaps.values) {
                 map.remove(id)
             }
-            val inCustomFolder = categoryAssignmentsMap.values.any { id in it }
-            if (result != null) {
-                val readType = ReadType.fromSpinner(bookmarkState)
-                val response = ImmutableSearchResponse.from(result)
+            val inCustomFolder = typedAssignments.values.any { id in it }
+            if (typedResult != null) {
+                val readType = ReadType.fromSpinner(typedState)
+                val response = ImmutableSearchResponse.from(typedResult)
                 if (readType != ReadType.NONE) {
                     bookmarkMaps.getOrPut(readType.prefValue) { hashMapOf() }[id] = response
                     customFallbackBookmarks.remove(id)
@@ -639,6 +712,15 @@ class DownloadViewModel2(
             } else {
                 customFallbackBookmarks.remove(id)
             }
+        }
+        val persistentAssignments = typedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
+        updateState {
+            val clampedPage = activePage.coerceIn(0, (typedCategories.size - 1).coerceAtLeast(0))
+            copy(
+                categories = typedCategories.toPersistentList(),
+                categoryAssignments = persistentAssignments,
+                activePage = clampedPage,
+            )
         }
         rebuildPagesLocked()
     }
@@ -779,6 +861,7 @@ class DownloadViewModel2(
         BookState.onStatusChanged += this::onDownloadAdded
 
         BookDownloader2.bookmarkChanged += this::onBookmarkChanged
+        BookDownloader2.categoriesChanged += this::onCategoriesChanged
         BookDownloader2.refreshingChanged += this::onRefreshingChanged
         BookDownloader2.chapterReadChanged += this::onChapterChanged
         BookDownloader2.openChanged += this::onOpen
@@ -789,6 +872,7 @@ class DownloadViewModel2(
         BookState.onStatusChanged -= this::onDownloadAdded
 
         BookDownloader2.bookmarkChanged -= this::onBookmarkChanged
+        BookDownloader2.categoriesChanged -= this::onCategoriesChanged
         BookDownloader2.refreshingChanged -= this::onRefreshingChanged
         BookDownloader2.chapterReadChanged -= this::onChapterChanged
         BookDownloader2.openChanged -= this::onOpen

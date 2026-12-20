@@ -563,7 +563,8 @@ internal fun applyTextReplacementRules(
 
 data class ChapterUpdate(
     val data: ArrayList<SpanDisplay>,
-    val seekToDesired: Boolean
+    val seekToDesired: Boolean,
+    val forceRefresh: Boolean = false,
 )
 
 class ReadActivityViewModel : ViewModel() {
@@ -869,7 +870,7 @@ class ReadActivityViewModel : ViewModel() {
         }
     }
 
-    fun updateReadArea(seekToDesired: Boolean = false) {
+    fun updateReadArea(seekToDesired: Boolean = false, forceRefresh: Boolean = false) {
         val cIndex = currentIndex
         val chapters = ArrayList<SpanDisplay>()
         val canReload = this.book.canReload
@@ -922,7 +923,13 @@ class ReadActivityViewModel : ViewModel() {
             }
         }
 
-        _chapterData.postValue(ChapterUpdate(data = chapters, seekToDesired = seekToDesired))
+        _chapterData.postValue(
+            ChapterUpdate(
+                data = chapters,
+                seekToDesired = seekToDesired,
+                forceRefresh = forceRefresh,
+            )
+        )
     }
 
     private fun notifyChapterUpdate(index: Int, seekToDesired: Boolean = false) {
@@ -1160,27 +1167,67 @@ class ReadActivityViewModel : ViewModel() {
         val cleaned = rules.filter { it.find.isNotBlank() }
         setKey(TEXT_REPLACEMENTS_KEY, cleaned)
 
-        // Re-render the chapter currently on screen from the cached book text.
-        // Wait for an in-flight chapter load to finish first: loadIndividualChapter()
-        // deliberately ignores duplicate requests while an index is marked as loading.
         val targetIndex = desiredIndex?.index ?: currentIndex
         if (::book.isInitialized && targetIndex >= 0) {
             val sourceName = (book as? QuickBook)?.data?.meta?.apiName ?: "Local EPUB"
+            val activeRules = filterTextReplacementsForBook(cleaned, getCurrentBookReplacementKey())
             CrashLog.updateContext(
                 "Text replacement rerender; source=$sourceName; rules=${cleaned.size}; chapter=$targetIndex"
             )
             ioSafe {
                 try {
-                    while (chapterMutex.withLock { loading.contains(targetIndex) }) {
-                        delay(40)
+                    if (mlSettings.isInvalid()) {
+                        // Instant in-memory refresh across ALL loaded chapters (no restart, no reload lag).
+                        var updatedCount = 0
+                        chapterMutex.withLock {
+                            val entries = chapterData.entries.toList()
+                            for ((idx, resource) in entries) {
+                                val existing = (resource as? Resource.Success)?.value ?: continue
+                                val (replacedRender, replacedSpans) = applyTextReplacementRules(
+                                    existing.originalRendered,
+                                    existing.originalSpans,
+                                    activeRules,
+                                )
+                                chapterData[idx] = Resource.Success(
+                                    existing.copy(
+                                        rendered = replacedRender,
+                                        spans = replacedSpans,
+                                    )
+                                )
+                                updatedCount++
+                            }
+                        }
+                        if (updatedCount > 0) {
+                            updateReadArea(seekToDesired = false, forceRefresh = true)
+                            return@ioSafe
+                        }
                     }
-                    loadIndividualChapter(
-                        targetIndex,
-                        reload = false,
-                        notify = true,
-                        reTranslate = true,
-                    )
-                    updateReadArea(seekToDesired = false)
+
+                    // Fallback when ML translation is active or chapter cache was empty:
+                    // clear stale out-of-window chapters and reload the visible window.
+                    val cIndex = targetIndex
+                    val lower = (cIndex - chapterPaddingBottom).coerceAtLeast(0)
+                    val upper = cIndex + chapterPaddingTop
+                    chapterMutex.withLock {
+                        chapterData.keys.toList().forEach { key ->
+                            if (key < lower || key > upper) {
+                                chapterData.remove(key)
+                            }
+                        }
+                    }
+                    for (idx in lower..upper) {
+                        if (idx >= book.size()) break
+                        while (chapterMutex.withLock { loading.contains(idx) }) {
+                            delay(40)
+                        }
+                        loadIndividualChapter(
+                            idx,
+                            reload = false,
+                            notify = true,
+                            reTranslate = true,
+                        )
+                    }
+                    updateReadArea(seekToDesired = false, forceRefresh = true)
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
                 } catch (error: Throwable) {

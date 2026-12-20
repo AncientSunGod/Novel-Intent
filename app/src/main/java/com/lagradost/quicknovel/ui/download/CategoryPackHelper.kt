@@ -287,6 +287,7 @@ object CategoryPackHelper {
                 LIBRARY_CATEGORY_ASSIGNMENTS,
                 LibraryCategoryStoreHelper.serializeAssignments(assignments),
             )
+            com.lagradost.quicknovel.BookDownloader2.categoriesChanged(Unit)
 
             CategoryImportResult(
                 categoryName = pack.categoryName,

@@ -1640,6 +1640,7 @@ object BookDownloader2 {
     val downloadRemoved = Event<Int>()
     val downloadDataRefreshed = Event<Int>()
     val bookmarkChanged = Event<Int>()
+    val categoriesChanged = Event<Unit>()
     val refreshingChanged = Event<RefreshQuery>()
     val chapterReadChanged = Event<String>()
     val openChanged = Event<Int>()

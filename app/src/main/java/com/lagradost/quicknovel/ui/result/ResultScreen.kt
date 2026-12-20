@@ -468,24 +468,52 @@ object ResultScreen {
                 var selectedStatus by remember(dialog.selected) { mutableStateOf(dialog.selected) }
                 var newFolderName by remember { mutableStateOf("") }
                 val glassStyle = LocalGlassStyle.current
+                val dialogShape = GlassCardShape()
                 AlertDialog(
                     onDismissRequest = { onAction(DismissDialog) },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                        alpha = glassStyle.containerAlpha.coerceIn(0.84f, 0.98f)
+                        alpha = glassStyle.containerAlpha.coerceIn(0.88f, 0.98f)
                     ),
-                    shape = GlassCardShape(),
+                    shape = dialogShape,
+                    modifier = Modifier.liquidGlass(
+                        shape = dialogShape,
+                        borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.14f),
+                    ),
                     title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Bookmark & Collections",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "Set reading status and add this novel to custom folders",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "Bookmark & Collections",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Updates your Library instantly — no restart needed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (dialog.assignedCategoryIds.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                ) {
+                                    Text(
+                                        text = "${dialog.assignedCategoryIds.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
                         }
                     },
                     text = {
@@ -1012,11 +1040,27 @@ object ResultScreen {
                 }
 
                 item(key = "content") {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val statusBarTopPx = with(density) { padding.calculateTopPadding().roundToPx() }
+                    val contentTopInset by remember(statusBarTopPx) {
+                        derivedStateOf {
+                            val contentItem = outerListState.layoutInfo.visibleItemsInfo
+                                .firstOrNull { it.key == "content" }
+                            if (contentItem == null) {
+                                0.dp
+                            } else {
+                                val overlapPx = (statusBarTopPx - contentItem.offset).coerceIn(0, statusBarTopPx)
+                                with(density) { overlapPx.toDp() }
+                            }
+                        }
+                    }
+
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier
                             .fillParentMaxHeight()
-                            .background(MaterialTheme.colorScheme.background),
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(top = contentTopInset),
                         verticalAlignment = Alignment.Top
                     ) { page ->
                         when (tabNames[page]) {
@@ -1062,6 +1106,21 @@ object ResultScreen {
                         }
                     }
                 }
+            }
+
+            // Guard scrim behind the system status bar once the header collapses so scrolled
+            // tabs, filter chips, and chapter rows never visually clash with the clock/icons.
+            val statusGuardAlpha = ((scrollAlpha.value - 0.55f) / 0.35f).coerceIn(0f, 1f)
+            if (statusGuardAlpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(padding.calculateTopPadding())
+                        .align(Alignment.TopCenter)
+                        .background(
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.96f * statusGuardAlpha)
+                        )
+                )
             }
 
             val animatedAlpha: Float by animateFloatAsState(
@@ -1160,45 +1219,59 @@ object ResultScreen {
             )
         }
 
-        RootBaseSearchBar(
-            windowInsets = WindowInsets(),
-            onQueryChange = { query ->
-                onAction(SetChapterFilterQuery(query))
-            }, onSearch = { query ->
-                onAction(SetChapterFilterQuery(query))
-            },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.search_icon),
-                    contentDescription = stringResource(R.string.search),
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            },
-            trailingIcon = {
-                IconButton(onClick = {
-                    selectSortingMethodDialog = true
-                }) {
+        val glassStyle = LocalGlassStyle.current
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .liquidGlass(
+                    shape = RoundedCornerShape(20.dp),
+                    borderAlpha = (glassStyle.borderAlpha * 1.0f).coerceAtLeast(0.10f),
+                ),
+        ) {
+            RootBaseSearchBar(
+                windowInsets = WindowInsets(),
+                onQueryChange = { query ->
+                    onAction(SetChapterFilterQuery(query))
+                }, onSearch = { query ->
+                    onAction(SetChapterFilterQuery(query))
+                },
+                leadingIcon = {
                     Icon(
-                        painter = painterResource(R.drawable.ic_sort_24dp),
+                        painter = painterResource(R.drawable.search_icon),
+                        contentDescription = stringResource(R.string.search),
+                        modifier = Modifier.size(22.dp),
                         tint = MaterialTheme.colorScheme.onBackground,
-                        contentDescription = stringResource(R.string.mainpage_sort_by_button_text),
-                        modifier = Modifier.size(24.dp)
                     )
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
-            placeholder = stringResource(R.string.search_chapters_hint)
-        )
+                },
+                trailingIcon = {
+                    IconButton(onClick = {
+                        selectSortingMethodDialog = true
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_sort_24dp),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            contentDescription = stringResource(R.string.mainpage_sort_by_button_text),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+                placeholder = stringResource(R.string.search_chapters_hint)
+            )
+        }
     }
 
     @Composable
     fun FilterHeader(chapters: ImmutableChapterList, onAction: (ResultPageAction) -> Unit) {
+        val glassStyle = LocalGlassStyle.current
         Row(
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(state = rememberScrollState()),
+                .horizontalScroll(state = rememberScrollState())
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
@@ -1222,19 +1295,38 @@ object ResultScreen {
             )
             Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
         }
-        Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
-        Text(
-            text = stringResource(
-                R.string.read_action_chapters_formatted,
-                if (chapters.filtered.size == chapters.data.size) {
-                    chapters.filtered.size.toString()
-                } else {
-                    "${chapters.filtered.size}/${chapters.data.size}"
-                }
-            ),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium)
-        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.medium),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                modifier = Modifier.liquidGlass(
+                    shape = RoundedCornerShape(12.dp),
+                    borderAlpha = (glassStyle.borderAlpha * 0.9f).coerceAtLeast(0.08f),
+                ),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.read_action_chapters_formatted,
+                        if (chapters.filtered.size == chapters.data.size) {
+                            chapters.filtered.size.toString()
+                        } else {
+                            "${chapters.filtered.size}/${chapters.data.size}"
+                        }
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 
     @Composable
@@ -1251,15 +1343,18 @@ object ResultScreen {
                 .fillMaxSize()
                 .nestedScroll(nestedScrollConnection)
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(bottom = 80.dp + MaterialTheme.padding.medium * 2 + 20.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(
+                top = 8.dp,
+                bottom = 80.dp + MaterialTheme.padding.medium * 2 + 20.dp
+            )
         ) {
             item(key = "sort header") {
                 SortHeader(chapters = chapters, onAction = onAction)
-                Spacer(Modifier.height(MaterialTheme.padding.small))
             }
             item(key = "filter header") {
                 FilterHeader(chapters = chapters, onAction = onAction)
-                Spacer(Modifier.height(MaterialTheme.padding.small))
+                Spacer(Modifier.height(2.dp))
             }
             items(chapters.sorted, key = { index ->
                 index
@@ -1339,17 +1434,16 @@ object ResultScreen {
             ChapterStroke((chapter.index + 1).toString())
         }
 
-        val backgroundColor = if (isSelected) {
-            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
-        } else {
-            Color.Transparent
+        val glassStyle = LocalGlassStyle.current
+        val isRead = response.chaptersRead?.get(chapter.index) == true
+        val rowShape = RoundedCornerShape(14.dp)
+        val backgroundColor = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            isRead -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.36f)
+            else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f)
         }
 
-        val contentColor = MaterialTheme.colorScheme.onBackground /*if (isSelected) {
-            MaterialTheme.colorScheme.background
-        } else {
-            MaterialTheme.colorScheme.onBackground
-        }*/
+        val contentColor = MaterialTheme.colorScheme.onBackground
 
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             Row(
@@ -1357,7 +1451,14 @@ object ResultScreen {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = modifier
                     .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.small)
+                    .clip(rowShape)
                     .background(backgroundColor)
+                    .liquidGlass(
+                        shape = rowShape,
+                        accentGlow = isSelected,
+                        borderAlpha = (glassStyle.borderAlpha * if (isRead) 0.55f else 0.90f).coerceAtLeast(0.06f),
+                    )
                     .combinedClickable(
                         role = Role.Button,
                         onClick = if (isSelectingChapters) {
@@ -1381,9 +1482,8 @@ object ResultScreen {
                         onLongClick = toggleClick,
                         onLongClickLabel = stringResource(R.string.select_chapter)
                     )
-                    .padding(MaterialTheme.padding.small)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                val isRead = response.chaptersRead?.get(chapter.index) == true
                 AnimatedVisibility(isRead) {
                     Icon(
                         painter = painterResource(R.drawable.check_24px),

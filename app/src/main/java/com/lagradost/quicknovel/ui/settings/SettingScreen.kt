@@ -1998,11 +1998,11 @@ object SettingScreen : SearchableSettings {
 
         val updateSubtitle = when {
             updateCheck?.shouldUpdate == true ->
-                "Current v${BuildConfig.VERSION_NAME} · Update v${updateCheck.updateVersion} ready!"
+                "Current v${BuildConfig.VERSION_NAME} · Novel Intent v${updateCheck.updateVersion} ready!"
             updateCheck != null ->
-                "Current v${BuildConfig.VERSION_NAME} · Up to date"
+                "Current v${BuildConfig.VERSION_NAME} · Up to date (Novel Intent releases)"
             else ->
-                "Current v${BuildConfig.VERSION_NAME} · Tap to check GitHub releases"
+                "Current v${BuildConfig.VERSION_NAME} · Checks Novel Intent GitHub releases"
         }
 
         val appSettingsGroup = Preference.PreferenceGroup(
