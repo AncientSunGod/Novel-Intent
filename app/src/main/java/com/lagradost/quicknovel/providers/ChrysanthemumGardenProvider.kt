@@ -51,10 +51,10 @@ object ChrysanthemumGardenProvider : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
-        val apiResults = runCatching {
+        val apiResults: List<SearchResponse> = runCatching {
             val response = app.get("$mainUrl/wp-json/cg/novels")
             val body = response.text.trim()
-            if (body.isBlank() || !body.startsWith("[")) return@runCatching emptyList()
+            if (body.isBlank() || !body.startsWith("[")) return@runCatching emptyList<SearchResponse>()
             val parsed = com.lagradost.quicknovel.DataStore.mapper.readValue(body, Array<CgNovel>::class.java)
             parsed.filter {
                 it.name.contains(trimmed, ignoreCase = true)
@@ -65,7 +65,7 @@ object ChrysanthemumGardenProvider : MainAPI() {
             if (com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error) != null) {
                 throw error
             }
-            emptyList()
+            emptyList<SearchResponse>()
         }
         if (apiResults.isNotEmpty()) return apiResults
 

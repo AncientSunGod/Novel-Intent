@@ -3,8 +3,10 @@ package com.lagradost.quicknovel.providers
 import com.lagradost.quicknovel.ChapterData
 import com.lagradost.quicknovel.LoadResponse
 import com.lagradost.quicknovel.Score
+import com.lagradost.quicknovel.SearchResponse
 import com.lagradost.quicknovel.fixUrlNull
 import com.lagradost.quicknovel.newChapterData
+import com.lagradost.quicknovel.newSearchResponse
 import com.lagradost.quicknovel.newStreamResponse
 import com.lagradost.quicknovel.setStatus
 import org.jsoup.nodes.Document
@@ -70,7 +72,7 @@ object NovLoveProvider : MeioNovelAPI() {
         }
     }
 
-    override suspend fun search(query: String): List<com.lagradost.quicknovel.SearchResponse> {
+    override suspend fun search(query: String): List<SearchResponse> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
         val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
@@ -83,7 +85,7 @@ object NovLoveProvider : MeioNovelAPI() {
             val name = title.text().trim()
             if (name.isBlank() || name.contains("Comic", ignoreCase = true)) return@mapNotNull null
             val href = title.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            com.lagradost.quicknovel.newSearchResponse(name, href) {
+            newSearchResponse(name, href) {
                 posterUrl = fixUrlNull(h.selectFirst("img")?.let {
                     it.attr("data-src").takeIf { src -> src.isNotBlank() } ?: it.attr("src")
                 })

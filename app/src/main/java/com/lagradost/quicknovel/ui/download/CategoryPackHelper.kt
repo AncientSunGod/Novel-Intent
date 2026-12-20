@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.mapper
@@ -116,7 +115,7 @@ object CategoryPackHelper {
 
     fun decodePack(rawJson: String): CategoryPack {
         require(rawJson.isNotBlank()) { "Category file is empty." }
-        val pack: CategoryPack = mapper.readValue(rawJson)
+        val pack: CategoryPack = mapper.readValue(rawJson, CategoryPack::class.java)
         require(pack.categoryName.isNotBlank()) { "Category file is missing a category name." }
         return pack.copy(
             categoryName = pack.categoryName.trim().take(36),

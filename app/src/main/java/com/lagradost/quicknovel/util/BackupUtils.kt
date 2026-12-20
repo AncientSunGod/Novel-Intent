@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.quicknovel.BookDownloader2Helper.checkWrite
 import com.lagradost.quicknovel.BookDownloader2Helper.requestRW
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
@@ -156,7 +155,7 @@ object BackupUtils {
     }
 
     fun summarize(backup: BackupFile): BackupSummary {
-        val allDsKeys = buildSet {
+        val allDsKeys = buildSet<String> {
             backup.datastore._Bool?.keys?.let(this::addAll)
             backup.datastore._Int?.keys?.let(this::addAll)
             backup.datastore._String?.keys?.let(this::addAll)
@@ -207,7 +206,7 @@ object BackupUtils {
             }
             out.toByteArray()
         } ?: throw ErrorLoadingException("Unable to read backup file.")
-        return mapper.readValue(bytes)
+        return mapper.readValue(bytes, BackupFile::class.java)
     }
 
     suspend fun inspectBackup(context: Context, uri: Uri): Result<BackupSummary> =
@@ -366,10 +365,10 @@ object BackupUtils {
             emptyMap()
         }
         val existingBookmarks: Map<String, ResultCached> = if (mergeExisting && scope.includeBookmarks) {
-            buildMap {
+            buildMap<String, ResultCached> {
                 prefs.all.forEach { (k, v) ->
                     if (k.startsWith("$RESULT_BOOKMARK/") && v is String) {
-                        runCatching { mapper.readValue<ResultCached>(v) }.getOrNull()?.let { put(k, it) }
+                        runCatching { mapper.readValue(v, ResultCached::class.java) }.getOrNull()?.let { put(k, it) }
                     }
                 }
             }
@@ -401,7 +400,7 @@ object BackupUtils {
                     if (isSensitiveKey(key) || !filter(key)) return@forEach
                     if (mergeExisting && scope.includeBookmarks && key.startsWith("$RESULT_BOOKMARK/")) {
                         val existing = existingBookmarks[key]
-                        val incoming = runCatching { mapper.readValue<ResultCached>(value) }.getOrNull()
+                        val incoming = runCatching { mapper.readValue(value, ResultCached::class.java) }.getOrNull()
                         if (existing != null && incoming != null) {
                             val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, incoming)
                             editor.setKeyRaw(key, mapper.writeValueAsString(merged))

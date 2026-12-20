@@ -176,7 +176,7 @@ object FaqWikiProvider : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
-        val ajaxResults = runCatching {
+        val ajaxResults: List<SearchResponse> = runCatching {
             kotlinx.coroutines.withTimeoutOrNull(8_000L) {
                 val searchUrl = "$siteRoot/wp-admin/admin-ajax.php"
                 val raw = app.post(
@@ -191,7 +191,7 @@ object FaqWikiProvider : MainAPI() {
                     )
                 ).text.trim()
                 if (raw.isBlank() || (!raw.startsWith("{") && !raw.startsWith("["))) {
-                    return@withTimeoutOrNull emptyList()
+                    return@withTimeoutOrNull emptyList<SearchResponse>()
                 }
                 val response = com.lagradost.quicknovel.DataStore.mapper.readValue(raw, SearchResult::class.java)
                 response.html?.let { html ->
@@ -205,13 +205,13 @@ object FaqWikiProvider : MainAPI() {
                             posterUrl = fixUrlNull(extractFaqWikiImageUrl(h.selectFirst("img"), siteRoot))
                         }
                     }
-                } ?: emptyList()
-            } ?: emptyList()
+                } ?: emptyList<SearchResponse>()
+            } ?: emptyList<SearchResponse>()
         }.getOrElse { error ->
             if (com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error) != null) {
                 throw error
             }
-            emptyList()
+            emptyList<SearchResponse>()
         }
 
         if (ajaxResults.isNotEmpty()) return ajaxResults
