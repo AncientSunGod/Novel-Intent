@@ -17,15 +17,15 @@ class ProvidersCompatibilityTest {
     @Test
     fun faqWikiNormalizesMirrorUrlsAndExtractsEzsrcImagesAndFiltersSearch() {
         assertEquals(
-            "https://faqwiki.us/novel/shadow-slave/",
-            normalizeFaqWikiNovelUrl("http://faqwiki.xyz/shadow-slave/"),
+            "https://faqwiki.xyz/novel/shadow-slave/",
+            normalizeFaqWikiNovelUrl("http://faqwiki.us/shadow-slave/"),
         )
 
         val doc = Jsoup.parse(
             """
             <div class="plt-page-list">
               <div class="plt-page-item">
-                <a href="http://faqwiki.xyz/shadow-slave/">Shadow Slave Novel – All Chapters</a>
+                <a href="http://faqwiki.us/shadow-slave/">Shadow Slave Novel – All Chapters</a>
                 <img data-ezsrc="https://cdn.faqwiki.us/ss.jpg?ezimgfmt=ng:webp/ngcb2" src="/fallback.jpg" />
               </div>
               <div class="plt-page-item">
@@ -39,9 +39,9 @@ class ProvidersCompatibilityTest {
         val all = parseFaqWikiNovels(doc)
         assertEquals(2, all.size)
         assertEquals("Shadow Slave", all[0].name)
-        assertEquals("https://faqwiki.us/novel/shadow-slave/", all[0].url)
+        assertEquals("https://faqwiki.xyz/novel/shadow-slave/", all[0].url)
         assertEquals("https://cdn.faqwiki.us/ss.jpg", all[0].posterUrl)
-        assertEquals("https://faqwiki.us/covers/lotm.png", all[1].posterUrl)
+        assertEquals("https://faqwiki.xyz/covers/lotm.png", all[1].posterUrl)
 
         val filtered = parseFaqWikiNovels(doc, filterQuery = "shadow")
         assertEquals(1, filtered.size)

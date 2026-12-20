@@ -413,9 +413,10 @@ fun MainAPIItem(
             Text(
                 text = api.name,
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall.copy(
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
-                    lineHeight = 14.sp,
+                    lineHeight = 13.sp,
                 ),
                 textAlign = TextAlign.Center,
                 maxLines = 2,

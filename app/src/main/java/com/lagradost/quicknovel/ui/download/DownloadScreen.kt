@@ -158,37 +158,6 @@ fun DownloadScreen(
     Scaffold(
         containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        floatingActionButton = {
-            if (!state.selectionMode) {
-                ExtendedFloatingActionButton(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = 136.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    onClick = {
-                        onAction(DownloadPageAction.ShowSorting)
-                    },
-                    elevation = FloatingActionButtonDefaults.elevation(
-                        defaultElevation = 2.dp,
-                        pressedElevation = 4.dp,
-                        focusedElevation = 2.dp,
-                        hoveredElevation = 3.dp
-                    ),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    text = {
-                        Text(stringResource(R.string.filter_dialog_sort_by))
-                    },
-                    icon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_sort_24dp),
-                            contentDescription = stringResource(R.string.filter_dialog_sort_by)
-                        )
-                    },
-                    expanded = fabExpanded
-                )
-            }
-        },
         topBar = {
             BaseSearchBar(
                 content = {
@@ -205,6 +174,7 @@ fun DownloadScreen(
                             quickFilter = state.quickFilter,
                             sourceFilter = state.sourceFilter,
                             availableSources = state.availableSources,
+                            selectionMode = state.selectionMode,
                             onAction = onAction,
                         )
                     }
@@ -224,90 +194,15 @@ fun DownloadScreen(
                     )
                 },
                 trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        var expanded by remember { mutableStateOf(false) }
-
-                        IconButton(onClick = {
-                            if (state.selectionMode) {
-                                onAction(DownloadPageAction.ExitSelectionMode)
-                            } else {
-                                onAction(DownloadPageAction.EnterSelectionMode())
-                            }
-                        }) {
-                            Icon(
-                                painter = painterResource(
-                                    if (state.selectionMode) R.drawable.close_24px
-                                    else R.drawable.ic_baseline_check_24
-                                ),
-                                contentDescription = if (state.selectionMode) "Exit selection" else "Multi-select",
-                                modifier = Modifier.size(22.dp),
-                                tint = if (state.selectionMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-
-                        IconButton(onClick = { expanded = true }) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_baseline_add_24),
-                                contentDescription = stringResource(R.string.import_epub),
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.import_epub)) },
-                                onClick = {
-                                    expanded = false
-                                    MainActivity.importEpub()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.import_epubs)) },
-                                onClick = {
-                                    expanded = false
-                                    MainActivity.importEpubs()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.refresh)) },
-                                onClick = {
-                                    expanded = false
-                                    onAction(DownloadPageAction.Refresh)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Manage categories") },
-                                onClick = {
-                                    expanded = false
-                                    onAction(DownloadPageAction.ShowManageCategories)
-                                }
-                            )
-                        }
-
-                        IconButton(onClick = {
-                            onAction(DownloadPageAction.CycleDisplayMode)
-                        }) {
-                            Icon(
-                                painter = painterResource(
-                                    when (displayMode) {
-                                        LibraryDisplayMode.List -> R.drawable.ic_baseline_list_24
-                                        LibraryDisplayMode.Grid,
-                                        LibraryDisplayMode.CompactGrid -> R.drawable.ic_baseline_grid_view_24
-                                    }
-                                ),
-                                contentDescription = "Display mode: ${displayMode.label}",
-                                modifier = Modifier.size(22.dp),
-                                tint = if (displayMode == LibraryDisplayMode.CompactGrid) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onBackground
-                                }
-                            )
-                        }
+                    IconButton(onClick = {
+                        onAction(DownloadPageAction.ShowSorting)
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_sort_24dp),
+                            contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
                     }
                 },
                 placeholder = stringResource(R.string.search_downloads)
@@ -374,6 +269,7 @@ fun DownloadScreen(
                     pagerState = pagerState,
                     labels = tabLabels,
                     containerColor = Color.Transparent,
+                    edgePadding = 10.dp,
                 )
             }
         }
@@ -387,11 +283,12 @@ private fun LibraryHeaderControls(
     quickFilter: LibraryQuickFilter,
     sourceFilter: String?,
     availableSources: PersistentList<String>,
+    selectionMode: Boolean,
     onAction: (DownloadPageAction) -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
             modifier = Modifier
@@ -403,37 +300,44 @@ private fun LibraryHeaderControls(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f, fill = false),
             ) {
                 Text(
                     text = stringResource(R.string.library_title),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
+                    val bookWord = if (totalUniqueBooks == 1) "book" else "books"
                     Text(
-                        text = "${stringResource(R.string.library_books_count_format, totalUniqueBooks)} · ${displayMode.label}",
+                        text = "$totalUniqueBooks $bookWord · ${displayMode.label}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 if (availableSources.isNotEmpty()) {
                     var sourceMenuOpen by remember { mutableStateOf(false) }
                     Box {
                         TextButton(
                             onClick = { sourceMenuOpen = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                text = sourceFilter ?: "All sources",
+                                text = sourceFilter ?: "All",
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -463,6 +367,47 @@ private fun LibraryHeaderControls(
                     }
                 }
                 IconButton(
+                    onClick = {
+                        if (selectionMode) {
+                            onAction(DownloadPageAction.ExitSelectionMode)
+                        } else {
+                            onAction(DownloadPageAction.EnterSelectionMode())
+                        }
+                    },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (selectionMode) R.drawable.close_24px
+                            else R.drawable.ic_baseline_check_24
+                        ),
+                        contentDescription = if (selectionMode) "Exit selection" else "Multi-select",
+                        modifier = Modifier.size(18.dp),
+                        tint = if (selectionMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
+                    onClick = { onAction(DownloadPageAction.CycleDisplayMode) },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            when (displayMode) {
+                                LibraryDisplayMode.List -> R.drawable.ic_baseline_list_24
+                                LibraryDisplayMode.Grid,
+                                LibraryDisplayMode.CompactGrid -> R.drawable.ic_baseline_grid_view_24
+                            }
+                        ),
+                        contentDescription = "Display mode: ${displayMode.label}",
+                        modifier = Modifier.size(18.dp),
+                        tint = if (displayMode == LibraryDisplayMode.CompactGrid) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                IconButton(
                     onClick = { onAction(DownloadPageAction.ShowManageCategories) },
                     modifier = Modifier.size(32.dp),
                 ) {
@@ -473,16 +418,52 @@ private fun LibraryHeaderControls(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(
-                    onClick = { onAction(DownloadPageAction.ShowSorting) },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sort_24dp),
-                        contentDescription = stringResource(R.string.filter_dialog_sort_by),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                var addMenuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(
+                        onClick = { addMenuExpanded = true },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_baseline_add_24),
+                            contentDescription = stringResource(R.string.import_epub),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = addMenuExpanded,
+                        onDismissRequest = { addMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.import_epub)) },
+                            onClick = {
+                                addMenuExpanded = false
+                                MainActivity.importEpub()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.import_epubs)) },
+                            onClick = {
+                                addMenuExpanded = false
+                                MainActivity.importEpubs()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.refresh)) },
+                            onClick = {
+                                addMenuExpanded = false
+                                onAction(DownloadPageAction.Refresh)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Manage categories") },
+                            onClick = {
+                                addMenuExpanded = false
+                                onAction(DownloadPageAction.ShowManageCategories)
+                            }
+                        )
+                    }
                 }
             }
         }

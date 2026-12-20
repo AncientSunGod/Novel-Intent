@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
@@ -913,6 +914,7 @@ object ResultScreen {
                         // Interactive title + copy button layer sitting inside the LazyColumn item so
                         // taps and long-presses are never swallowed behind the scrolling container.
                         if (response.name.isNotBlank()) {
+                            var showFullTitleDialog by remember(response.name) { mutableStateOf(false) }
                             val headerFade = (1.0f - scrollAlpha.value * 0.5f).coerceIn(0f, 1f)
                             Box(
                                 modifier = Modifier
@@ -933,11 +935,7 @@ object ResultScreen {
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
                                             onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                                                    copyContext,
-                                                    response.name,
-                                                )
+                                                showFullTitleDialog = true
                                             },
                                             onLongClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -948,6 +946,89 @@ object ResultScreen {
                                             },
                                         )
                                 )
+                            if (showFullTitleDialog) {
+                                val glassStyle = LocalGlassStyle.current
+                                val dialogShape = GlassCardShape()
+                                AlertDialog(
+                                    onDismissRequest = { showFullTitleDialog = false },
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                        alpha = glassStyle.containerAlpha.coerceIn(0.88f, 0.98f)
+                                    ),
+                                    shape = dialogShape,
+                                    modifier = Modifier.liquidGlass(
+                                        shape = dialogShape,
+                                        borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.14f),
+                                    ),
+                                    title = {
+                                        Text(
+                                            text = "Full Novel Title",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    },
+                                    text = {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            SelectionContainer {
+                                                Text(
+                                                    text = response.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                            val subtitle = buildString {
+                                                response.author?.takeIf { it.isNotBlank() }?.let {
+                                                    append(it)
+                                                    append(" · ")
+                                                }
+                                                append(response.apiName)
+                                            }
+                                            if (subtitle.isNotBlank()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                                ) {
+                                                    Text(
+                                                        text = subtitle,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        Button(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                                                    copyContext,
+                                                    response.name,
+                                                )
+                                                showFullTitleDialog = false
+                                            }
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_baseline_content_copy_24),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(stringResource(R.string.copy_novel_name))
+                                        }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showFullTitleDialog = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
                                 IconButton(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

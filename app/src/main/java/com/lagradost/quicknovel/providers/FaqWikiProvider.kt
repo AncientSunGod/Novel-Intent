@@ -22,19 +22,19 @@ internal data class ParsedFaqWikiNovel(
     val posterUrl: String?,
 )
 
-internal fun normalizeFaqWikiNovelUrl(url: String, defaultUrl: String = "https://faqwiki.us/novel"): String {
+internal fun normalizeFaqWikiNovelUrl(url: String, defaultUrl: String = "https://faqwiki.xyz/novel"): String {
     val canonical = url.trim()
         .replace("http://", "https://")
-        .replace("faqwiki.xyz", "faqwiki.us")
-    val path = canonical.substringAfter("faqwiki.us/", "")
+        .replace("faqwiki.us", "faqwiki.xyz")
+    val path = canonical.substringAfter("faqwiki.xyz/", "")
         .ifBlank { if (canonical.startsWith("/")) canonical else "" }
         .trimStart('/')
     if (path.isBlank()) return defaultUrl
     val novelPath = if (path.startsWith("novel/")) path else "novel/$path"
-    return "https://faqwiki.us/$novelPath"
+    return "https://faqwiki.xyz/$novelPath"
 }
 
-internal fun extractFaqWikiImageUrl(img: Element?, siteRoot: String = "https://faqwiki.us"): String? {
+internal fun extractFaqWikiImageUrl(img: Element?, siteRoot: String = "https://faqwiki.xyz"): String? {
     img ?: return null
     val raw = img.attr("data-ezsrc").trim().takeIf { it.isNotBlank() }
         ?.replace(Regex("""\?ezimgfmt=.*$"""), "")
@@ -52,7 +52,7 @@ internal fun extractFaqWikiImageUrl(img: Element?, siteRoot: String = "https://f
 internal fun parseFaqWikiNovels(
     document: Document,
     filterQuery: String? = null,
-    siteRoot: String = "https://faqwiki.us",
+    siteRoot: String = "https://faqwiki.xyz",
 ): List<ParsedFaqWikiNovel> {
     val defaultUrl = "${siteRoot.trimEnd('/')}/novel"
     val seenUrls = HashSet<String>()
@@ -79,8 +79,8 @@ internal fun parseFaqWikiNovels(
 
 object FaqWikiProvider : MainAPI() {
     override val name = "FaqWiki"
-    override val mainUrl = "https://faqwiki.us/novel"
-    private val siteRoot = "https://faqwiki.us"
+    override val mainUrl = "https://faqwiki.xyz/novel"
+    private val siteRoot = "https://faqwiki.xyz"
     override val iconId = R.drawable.icon_faqwiki
     override val iconBackgroundId = R.color.black
     override val hasMainPage = true

@@ -89,7 +89,7 @@ class Apis {
         private val builtInApis: List<MainAPI> = listOf(
             //AllProvider,
             AllNovelProvider,
-            AnnasArchive,
+            //AnnasArchive, // Ceased operations Dec 16, 2026 (kept in legacyFallbackApis)
             ArNoProvider,
             AsianNovelProvider,
             //AzynovelProvider, // dont exist anymore
@@ -105,7 +105,7 @@ class Apis {
             FaqWikiProvider,
             FenrirRealProvider,
             FreewebnovelProvider,
-            GraycityProvider,
+            //GraycityProvider, // graycity.net domain expired/dormant (kept in legacyFallbackApis)
             GalaxyNovelsProvider,
             HiraethTranslationProvider,
             IndoWebNovelProvider,
@@ -122,7 +122,7 @@ class Apis {
             MtlNovelProvider,
             NoBadNovelProvider,
             NovelasLigerasProvider,
-            NovelBinProvider,
+            //NovelBinProvider, // Old novelarrow.com superseded by NovelArrowProvider on novelping.com (kept in legacyFallbackApis)
             NovelBuddyProvider,
             NovelFireProvider,
             NovelArrowProvider,
@@ -164,6 +164,17 @@ class Apis {
             //WuxiaWorldOnlineProvider, // Site does not work
             //WuxiaWorldSiteProvider,
         ).sortedBy { it.name }
+
+        /**
+         * Kept out of the main Search/Provider list, but still resolvable so existing
+         * saved library entries, downloads, and history never break.
+         */
+        private val legacyFallbackApis: List<MainAPI> = listOf(
+            RedditProvider,
+            AnnasArchive,
+            GraycityProvider,
+            NovelBinProvider,
+        )
 
         @Volatile
         private var cachedExtensionRevision: Int = Int.MIN_VALUE
@@ -259,7 +270,12 @@ class Apis {
         }
 
         fun getApiFromNameNull(apiName: String?): MainAPI? {
+            if (apiName == null) return null
             for (api in apis) {
+                if (apiName == api.name)
+                    return api
+            }
+            for (api in legacyFallbackApis) {
                 if (apiName == api.name)
                     return api
             }
@@ -272,7 +288,11 @@ class Apis {
                     return APIRepository(a)
                 }
             }
-            if (name == RedditProvider.name) return APIRepository(RedditProvider)
+            for (a in legacyFallbackApis) {
+                if (a.name == name) {
+                    return APIRepository(a)
+                }
+            }
             return null
         }
 
@@ -394,8 +414,9 @@ class Apis {
 
             val activeLangs = this.getApiProviderLangSettings()
             val list = HashSet<String>()
+            val activeApisByName = apis.associateBy { it.name }
             for (name in set) {
-                val api = getApiFromNameNull(name) ?: continue
+                val api = activeApisByName[name] ?: continue
                 if (activeLangs.contains(api.lang)) {
                     list.add(name)
                 }
