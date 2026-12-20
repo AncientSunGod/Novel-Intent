@@ -168,8 +168,15 @@ object ExtensionResponseMapper {
         return response
     }
 
-    private fun JSONObject.safeText(key: String): String =
-        optString(key, "").take(MAX_TEXT_LENGTH).trim()
+    private fun JSONObject.safeText(key: String): String {
+        if (isNull(key)) return ""
+        val value = optString(key, "").take(MAX_TEXT_LENGTH).trim()
+        return if (value.equals("null", ignoreCase = true) || value.equals("undefined", ignoreCase = true)) {
+            ""
+        } else {
+            value
+        }
+    }
 
     private fun JSONArray?.toTextList(): List<String>? {
         if (this == null) return null

@@ -6,6 +6,7 @@ import com.lagradost.quicknovel.DataStore.mapper
 import com.lagradost.quicknovel.downloader.BookDownloadStatus
 import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
+import com.lagradost.quicknovel.util.ResultCached
 
 @Immutable
 enum class LibraryDisplayMode(val id: Int, val label: String) {
@@ -47,7 +48,7 @@ data class LibraryCategory(
 object LibraryCategoryDefaults {
     const val DOWNLOADS_CATEGORY_ID = 0
     const val CUSTOM_CATEGORY_START_ID = 100
-    const val MAX_CUSTOM_CATEGORIES = 12
+    const val MAX_CUSTOM_CATEGORIES = 32
 
     val systemBookmarkCategories: List<LibraryCategory> = listOf(
         LibraryCategory(ReadType.READING.prefValue, "Reading", isSystem = true, readType = ReadType.READING),
@@ -242,5 +243,29 @@ object LibraryCategoryStoreHelper {
             }
             matchesSource && matchesQuick
         }
+    }
+
+    /**
+     * Merges updated novel metadata into an existing cached entry without ever
+     * overwriting valid cover art, titles, authors, synopses, or tags with blanks.
+     */
+    fun mergeResultCached(existing: ResultCached?, incoming: ResultCached): ResultCached {
+        if (existing == null) return incoming
+        return incoming.copy(
+            source = incoming.source.ifBlank { existing.source },
+            name = incoming.name.ifBlank { existing.name },
+            apiName = incoming.apiName.ifBlank { existing.apiName },
+            author = incoming.author?.takeIf { it.isNotBlank() } ?: existing.author,
+            poster = incoming.poster?.takeIf { it.isNotBlank() } ?: existing.poster,
+            posterHeaders = incoming.posterHeaders?.takeIf { it.isNotEmpty() } ?: existing.posterHeaders,
+            tags = incoming.tags?.takeIf { it.isNotEmpty() } ?: existing.tags,
+            rating = incoming.rating?.takeIf { it > 0 } ?: existing.rating,
+            totalChapters = maxOf(incoming.totalChapters, existing.totalChapters),
+            cachedTime = maxOf(incoming.cachedTime, existing.cachedTime),
+            synopsis = incoming.synopsis?.takeIf { it.isNotBlank() } ?: existing.synopsis,
+            contentWarnings = incoming.contentWarnings?.takeIf { it.isNotEmpty() } ?: existing.contentWarnings,
+            genre = incoming.genre?.takeIf { it.isNotEmpty() } ?: existing.genre,
+            slopStatus = incoming.slopStatus ?: existing.slopStatus,
+        )
     }
 }

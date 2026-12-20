@@ -49,14 +49,29 @@ object ChrysanthemumGardenProvider : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val url = "$mainUrl/wp-json/cg/novels"
-        val response = app.get(url).parsed<Array<CgNovel>>()
-
-        return response.filter {
-            it.name.contains(query, ignoreCase = true)
-        }.map { novel ->
-            newSearchResponse(novel.name, novel.link)
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val apiResults = runCatching {
+            val response = app.get("$mainUrl/wp-json/cg/novels")
+            val body = response.text.trim()
+            if (body.isBlank() || !body.startsWith("[")) return@runCatching emptyList()
+            val parsed = com.lagradost.quicknovel.DataStore.mapper.readValue(body, Array<CgNovel>::class.java)
+            parsed.filter {
+                it.name.contains(trimmed, ignoreCase = true)
+            }.map { novel ->
+                newSearchResponse(novel.name, novel.link)
+            }
+        }.getOrElse { error ->
+            if (com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error) != null) {
+                throw error
+            }
+            emptyList()
         }
+        if (apiResults.isNotEmpty()) return apiResults
+
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        val doc = app.get("$mainUrl/?s=$encoded&post_type=books").document
+        return parseNovels(doc)
     }
 
     override suspend fun load(url: String): LoadResponse? {

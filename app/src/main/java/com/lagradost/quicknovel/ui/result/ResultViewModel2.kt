@@ -19,10 +19,14 @@ import com.lagradost.quicknovel.BaseApplication.Companion.removeKey
 import com.lagradost.quicknovel.BaseApplication.Companion.setKey
 import com.lagradost.quicknovel.BookDownloader2
 import com.lagradost.quicknovel.CommonActivity.activity
+import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_CHAPTER
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_SCROLL_CHAR
 import com.lagradost.quicknovel.EPUB_CURRENT_VISUAL_POSITION
+import com.lagradost.quicknovel.LIBRARY_CATEGORIES_ORDER
+import com.lagradost.quicknovel.LIBRARY_CATEGORY_ASSIGNMENTS
+import com.lagradost.quicknovel.LIBRARY_CUSTOM_CATEGORIES
 import com.lagradost.quicknovel.R
 import com.lagradost.quicknovel.RESULT_BOOKMARK
 import com.lagradost.quicknovel.RESULT_BOOKMARK_STATE
@@ -47,13 +51,19 @@ import com.lagradost.quicknovel.ui.common.ImmutableReview
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
 import com.lagradost.quicknovel.ui.common.SearchResponseAction
 import com.lagradost.quicknovel.ui.common.SearchResponseOperation
+import com.lagradost.quicknovel.ui.download.LibraryCategory
+import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
 import com.lagradost.quicknovel.ui.result.ResultDialog.Bookmark
 import com.lagradost.quicknovel.ui.result.ResultPageEffect.Error
 import com.lagradost.quicknovel.ui.result.ResultPageEffect.Toast
 import com.lagradost.quicknovel.util.Apis.Companion.getApiFromName
+import com.lagradost.quicknovel.util.ResultCached
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -74,6 +84,8 @@ data class ResultState(
     val loadingResponse: Boolean = true,
     val reviews: ResultReviewState = ResultReviewState(),
     val bookmark: ReadType = ReadType.NONE,
+    val customCategories: PersistentList<LibraryCategory> = persistentListOf(),
+    val assignedCategoryIds: PersistentSet<Int> = persistentSetOf(),
     val isFollowed: Boolean = false,
     val dialog: ResultDialog? = null,
     val api: APIRepository?,
@@ -81,7 +93,11 @@ data class ResultState(
 
 @Immutable
 sealed class ResultDialog {
-    data class Bookmark(val selected: ReadType) : ResultDialog()
+    data class Bookmark(
+        val selected: ReadType,
+        val customCategories: PersistentList<LibraryCategory> = persistentListOf(),
+        val assignedCategoryIds: PersistentSet<Int> = persistentSetOf(),
+    ) : ResultDialog()
     data class DeleteItem(val item: ImmutableSearchResponse) : ResultDialog()
 }
 
@@ -102,6 +118,8 @@ enum class ChapterOperation {
 @Immutable
 sealed class ResultPageAction {
     data class SetBookmark(val type: ReadType) : ResultPageAction()
+    data class ToggleCategory(val categoryId: Int, val assigned: Boolean) : ResultPageAction()
+    data class CreateAndAssignCategory(val name: String) : ResultPageAction()
     object OpenBookmark : ResultPageAction()
     object ToggleFollow : ResultPageAction()
     object DismissDialog : ResultPageAction()
@@ -221,16 +239,38 @@ class ResultViewModel2(
             )
         )
 
+        fun getCustomCategories(): List<LibraryCategory> =
+            LibraryCategoryStoreHelper.mergeAndOrderCategories(
+                customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
+                orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
+            ).filter { !it.isSystem }
+
+        fun getAssignedCategoryIds(id: Int): Set<Int> {
+            val assignments = LibraryCategoryStoreHelper.deserializeAssignments(
+                getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
+            )
+            return assignments.filterValues { id in it }.keys
+        }
+
         fun setBookmark(id: Int, response: ImmutableSearchResponse, type: ReadType) {
+            val existing = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+            val assignedIds = getAssignedCategoryIds(id)
             if (ReadType.NONE == type) {
                 removeKey(RESULT_BOOKMARK_STATE, id.toString())
-                removeKey(RESULT_BOOKMARK, id.toString())
+                // Keep cached metadata if the novel is still inside any custom category folder.
+                if (assignedIds.isEmpty()) {
+                    removeKey(RESULT_BOOKMARK, id.toString())
+                } else {
+                    val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, response.toResultCached(id))
+                    setKey(RESULT_BOOKMARK, id.toString(), merged)
+                }
             } else {
                 setKey(
                     RESULT_BOOKMARK_STATE, id.toString(), type.prefValue
                 )
+                val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, response.toResultCached(id))
                 setKey(
-                    RESULT_BOOKMARK, id.toString(), response.toResultCached(id)
+                    RESULT_BOOKMARK, id.toString(), merged
                 )
             }
             BookDownloader2.bookmarkChanged(id)
@@ -277,6 +317,8 @@ class ResultViewModel2(
             val id =
                 value.id ?: throw IllegalStateException("loadResult must give an id")
             val bookmarkState = getBookmarkState(id)
+            val customCats = getCustomCategories().toPersistentList()
+            val assignedIds = getAssignedCategoryIds(id).toPersistentSet()
             val appCtx = BaseApplication.context?.applicationContext
             val followed = if (appCtx != null) {
                 UpdateCenterStore.syncBaselineFromLoad(
@@ -298,6 +340,8 @@ class ResultViewModel2(
                     loadingResponse = false,
                     responseError = null,
                     bookmark = bookmarkState,
+                    customCategories = customCats,
+                    assignedCategoryIds = assignedIds,
                     isFollowed = followed,
                     chapters = newChaptersList(value, settings = appSettings)
                 )
@@ -307,8 +351,10 @@ class ResultViewModel2(
             ImmutableSearchResponse.setTimeOfPageOpened(id, System.currentTimeMillis())
             BookDownloader2.openChanged(id)
 
-            // When we open this we can update the cached data in downloads
-            setBookmark(id, response = value, type = bookmarkState)
+            // Refresh cached metadata without losing covers or custom category membership.
+            if (bookmarkState != ReadType.NONE || assignedIds.isNotEmpty()) {
+                setBookmark(id, response = value, type = bookmarkState)
+            }
         }
     }
 
@@ -400,13 +446,23 @@ class ResultViewModel2(
         if (id != state.value.response?.id) {
             return@launch
         }
+        val freshCustomCats = withContext(Dispatchers.IO) { getCustomCategories().toPersistentList() }
+        val freshAssigned = withContext(Dispatchers.IO) { getAssignedCategoryIds(id).toPersistentSet() }
         updateState {
-            val id = response?.id
-            if (id == null) {
-                // how?
+            val currentId = response?.id
+            if (currentId == null) {
                 this
             } else {
-                copy(bookmark = getBookmarkState(id))
+                copy(
+                    bookmark = getBookmarkState(currentId),
+                    customCategories = freshCustomCats,
+                    assignedCategoryIds = freshAssigned,
+                    dialog = (dialog as? Bookmark)?.copy(
+                        selected = getBookmarkState(currentId),
+                        customCategories = freshCustomCats,
+                        assignedCategoryIds = freshAssigned,
+                    ) ?: dialog,
+                )
             }
         }
     }
@@ -461,8 +517,25 @@ class ResultViewModel2(
             }
 
             ResultPageAction.OpenBookmark -> {
-                updateState {
-                    copy(dialog = Bookmark(bookmark))
+                viewModelScope.launch {
+                    val currentId = state.value.response?.id
+                    val customCats = withContext(Dispatchers.IO) { getCustomCategories().toPersistentList() }
+                    val assignedIds = if (currentId != null) {
+                        withContext(Dispatchers.IO) { getAssignedCategoryIds(currentId).toPersistentSet() }
+                    } else {
+                        persistentSetOf()
+                    }
+                    updateState {
+                        copy(
+                            customCategories = customCats,
+                            assignedCategoryIds = assignedIds,
+                            dialog = Bookmark(
+                                selected = bookmark,
+                                customCategories = customCats,
+                                assignedCategoryIds = assignedIds,
+                            ),
+                        )
+                    }
                 }
             }
 
@@ -502,13 +575,12 @@ class ResultViewModel2(
                         val response = state.value.response
                         val id = response?.id
                         if (id != null) {
-                            // Do note that bookmarkChanged invoked the UI change, so this does not have to change state
                             setBookmark(id = id, response = response, type = action.type)
                         } else {
                             api?.loadResult(url)?.onFailure { error ->
                                 logError(error)
                             }?.onSuccess { newResponse ->
-                                val id =
+                                val newId =
                                     newResponse.id
                                         ?: throw IllegalStateException("loadResult must give an id")
                                 updateState {
@@ -516,16 +588,116 @@ class ResultViewModel2(
                                         response = newResponse,
                                         loadingResponse = false,
                                         responseError = null,
-                                        bookmark = getBookmarkState(id),
+                                        bookmark = getBookmarkState(newId),
                                         chapters = newChaptersList(
                                             newResponse,
                                             settings = appSettings
                                         )
                                     )
                                 }
-                                setBookmark(id = id, response = newResponse, type = action.type)
+                                setBookmark(id = newId, response = newResponse, type = action.type)
                             }
                         }
+                    }
+                }
+            }
+
+            is ResultPageAction.ToggleCategory -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val response = state.value.response ?: return@launch
+                    val id = response.id ?: return@launch
+                    val assignments = LibraryCategoryStoreHelper.deserializeAssignments(
+                        getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
+                    )
+                    val updatedAssignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                        assignments = assignments,
+                        novelIds = listOf(id),
+                        categoryId = action.categoryId,
+                        assigned = action.assigned,
+                    )
+                    setKey(
+                        DOWNLOAD_SETTINGS,
+                        LIBRARY_CATEGORY_ASSIGNMENTS,
+                        LibraryCategoryStoreHelper.serializeAssignments(updatedAssignments),
+                    )
+                    // Always preserve/save RESULT_BOOKMARK metadata so custom-category novels never vanish.
+                    val existing = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+                    val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, response.toResultCached(id))
+                    val anyAssigned = updatedAssignments.values.any { id in it }
+                    val currentState = getBookmarkState(id)
+                    if (action.assigned || anyAssigned || currentState != ReadType.NONE) {
+                        setKey(RESULT_BOOKMARK, id.toString(), merged)
+                    } else {
+                        removeKey(RESULT_BOOKMARK, id.toString())
+                    }
+                    BookDownloader2.bookmarkChanged(id)
+                    val customCats = getCustomCategories().toPersistentList()
+                    val assignedIds = updatedAssignments.filterValues { id in it }.keys.toPersistentSet()
+                    updateState {
+                        copy(
+                            customCategories = customCats,
+                            assignedCategoryIds = assignedIds,
+                            dialog = (dialog as? Bookmark)?.copy(
+                                customCategories = customCats,
+                                assignedCategoryIds = assignedIds,
+                            ) ?: dialog,
+                        )
+                    }
+                }
+            }
+
+            is ResultPageAction.CreateAndAssignCategory -> {
+                val trimmed = action.name.trim()
+                if (trimmed.isBlank()) return
+                viewModelScope.launch(Dispatchers.IO) {
+                    val response = state.value.response ?: return@launch
+                    val id = response.id ?: return@launch
+                    val allCats = LibraryCategoryStoreHelper.mergeAndOrderCategories(
+                        customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
+                        orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
+                    )
+                    val added = LibraryCategoryStoreHelper.addCategory(allCats, trimmed)
+                    val targetCat = added.firstOrNull { !it.isSystem && it.name.equals(trimmed, ignoreCase = true) }
+                        ?: return@launch
+                    setKey(
+                        DOWNLOAD_SETTINGS,
+                        LIBRARY_CUSTOM_CATEGORIES,
+                        LibraryCategoryStoreHelper.serializeCustomCategories(added),
+                    )
+                    setKey(
+                        DOWNLOAD_SETTINGS,
+                        LIBRARY_CATEGORIES_ORDER,
+                        LibraryCategoryStoreHelper.serializeOrder(added),
+                    )
+                    val assignments = LibraryCategoryStoreHelper.deserializeAssignments(
+                        getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
+                    )
+                    val updatedAssignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                        assignments = assignments,
+                        novelIds = listOf(id),
+                        categoryId = targetCat.id,
+                        assigned = true,
+                    )
+                    setKey(
+                        DOWNLOAD_SETTINGS,
+                        LIBRARY_CATEGORY_ASSIGNMENTS,
+                        LibraryCategoryStoreHelper.serializeAssignments(updatedAssignments),
+                    )
+                    val existing = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+                    val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, response.toResultCached(id))
+                    setKey(RESULT_BOOKMARK, id.toString(), merged)
+                    BookDownloader2.bookmarkChanged(id)
+                    val customCats = added.filter { !it.isSystem }.toPersistentList()
+                    val assignedIds = updatedAssignments.filterValues { id in it }.keys.toPersistentSet()
+                    updateState {
+                        copy(
+                            customCategories = customCats,
+                            assignedCategoryIds = assignedIds,
+                            dialog = (dialog as? Bookmark)?.copy(
+                                customCategories = customCats,
+                                assignedCategoryIds = assignedIds,
+                            ) ?: dialog,
+                        )
                     }
                 }
             }

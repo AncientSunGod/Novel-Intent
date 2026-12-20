@@ -41,6 +41,29 @@ class TextReplacementRuleTest {
         )
     }
 
+    @Test
+    fun normalizesAndFiltersPerNovelAndGlobalScopes() {
+        val bookA = buildBookReplacementKey("FreeWebNovel", "My Great Novel")
+        val bookB = buildBookReplacementKey("WTR-LAB", "Another Story")
+        val legacy = listOf(
+            mapOf("find" to "globalOld", "replace" to "globalNew"),
+            mapOf("find" to "heroA", "replace" to "Yu Liang", "scopeBookKey" to bookA!!),
+            mapOf("find" to "heroB", "replace" to "Klein", "scopeBookKey" to bookB!!),
+            mapOf("find" to "blankScope", "replace" to "ok", "scopeBookKey" to "   "),
+        )
 
+        val normalized = normalizeTextReplacementRules(legacy)
+        assertEquals(4, normalized.size)
+        assertEquals(null, normalized[0].scopeBookKey)
+        assertEquals(bookA, normalized[1].scopeBookKey)
+        assertEquals(bookB, normalized[2].scopeBookKey)
+        assertEquals(null, normalized[3].scopeBookKey)
 
+        val forBookA = filterTextReplacementsForBook(normalized, bookA)
+        assertEquals(listOf("globalOld", "heroA", "blankScope"), forBookA.map { it.find })
+
+        val forUnknown = filterTextReplacementsForBook(normalized, null)
+        assertEquals(listOf("globalOld", "blankScope"), forUnknown.map { it.find })
+    }
 }
+

@@ -51,7 +51,27 @@ object NoBadNovelProvider : MainAPI() {
         if (trimmed.isEmpty()) return emptyList()
         val url = "$mainUrl/series?keyword=${URLEncoder.encode(trimmed, "UTF-8")}"
         val document = app.get(url).document
-        return document.select(".grid > div").mapNotNull { parseCard(it) }
+        val cards = document.select(".grid > div, main .grid > a[href*=/series/], article")
+        val parsed = cards.mapNotNull { parseCard(it) }
+        if (parsed.isNotEmpty()) return parsed
+
+        val seen = HashSet<String>()
+        return document.select("a[href*='/series/']").mapNotNull { a ->
+            val href = a.attr("href").trim().takeIf { it.isNotEmpty() && !it.contains("/page/") && !it.contains("?keyword=") }
+                ?: return@mapNotNull null
+            if (!seen.add(href)) return@mapNotNull null
+            val title = a.attr("title").trim()
+                .ifBlank { a.selectFirst("h4, h3, h2")?.text()?.trim().orEmpty() }
+                .ifBlank { a.text().trim() }
+            if (title.isBlank()) return@mapNotNull null
+            newSearchResponse(name = title, url = href) {
+                posterUrl = fixUrlNull(
+                    a.selectFirst("img")?.let { img ->
+                        img.attr("data-src").ifBlank { img.attr("src") }
+                    }
+                )
+            }
+        }
     }
 
     override suspend fun load(url: String): LoadResponse? {

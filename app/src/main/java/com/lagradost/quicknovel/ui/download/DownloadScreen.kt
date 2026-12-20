@@ -1,6 +1,8 @@
 package com.lagradost.quicknovel.ui.download
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -648,12 +650,31 @@ fun LibraryDialogs(
         }
 
         DownloadDialog.ManageCategories -> {
+            val importLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    onAction(DownloadPageAction.ImportCategoryPack(uri))
+                }
+            }
+            val counts = remember(state.categories, state.pages) {
+                state.categories.mapIndexed { idx, cat ->
+                    cat.id to (state.pages.getOrNull(idx)?.data?.size ?: 0)
+                }.toMap()
+            }
             ManageCategoriesDialog(
                 categories = state.categories,
+                categoryCounts = counts,
                 onAdd = { name -> onAction(DownloadPageAction.AddCategory(name)) },
                 onRename = { id, name -> onAction(DownloadPageAction.RenameCategory(id, name)) },
                 onDelete = { id -> onAction(DownloadPageAction.DeleteCategory(id)) },
                 onMove = { id, delta -> onAction(DownloadPageAction.MoveCategory(id, delta)) },
+                onExport = { id -> onAction(DownloadPageAction.ExportCategory(id)) },
+                onImport = {
+                    runCatching {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                },
                 onDismiss = { onAction(DownloadPageAction.DismissDialog) },
             )
         }
@@ -714,19 +735,40 @@ fun LibraryDialogs(
 @Composable
 private fun ManageCategoriesDialog(
     categories: List<LibraryCategory>,
+    categoryCounts: Map<Int, Int>,
     onAdd: (String) -> Unit,
     onRename: (Int, String) -> Unit,
     onDelete: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
+    onExport: (Int) -> Unit,
+    onImport: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var newName by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf<Int?>(null) }
     var editingName by remember { mutableStateOf("") }
+    val glassStyle = LocalGlassStyle.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Manage Library Categories") },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = glassStyle.containerAlpha.coerceIn(0.85f, 0.98f)
+        ),
+        shape = GlassCardShape(),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Library Categories",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Organize, share & import full folders with covers preserved",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -739,11 +781,13 @@ private fun ManageCategoriesDialog(
                         onValueChange = { newName = it },
                         label = { Text("New folder name") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),
                     )
                     Button(
                         enabled = newName.isNotBlank() &&
                             categories.count { !it.isSystem } < LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES,
+                        shape = RoundedCornerShape(14.dp),
                         onClick = {
                             onAdd(newName)
                             newName = ""
@@ -753,17 +797,57 @@ private fun ManageCategoriesDialog(
                     }
                 }
 
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), accentGlow = true)
+                        .clickable { onImport() },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.restore_page_24px),
+                            contentDescription = "Import category file",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Import Category File (.json)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Restores folder & novels while keeping existing covers",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp),
+                        .height(300.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(categories, key = { _, cat -> cat.id }) { index, cat ->
+                        val count = categoryCounts[cat.id] ?: 0
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(shape = RoundedCornerShape(14.dp)),
                         ) {
                             if (editingId == cat.id) {
                                 Row(
@@ -777,6 +861,7 @@ private fun ManageCategoriesDialog(
                                         value = editingName,
                                         onValueChange = { editingName = it },
                                         singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(onClick = {
@@ -796,34 +881,50 @@ private fun ManageCategoriesDialog(
                                             text = cat.name,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = if (cat.isSystem) "Built-in" else "Custom folder",
+                                            text = "${if (cat.isSystem) "Built-in" else "Custom"} · $count novel${if (count == 1) "" else "s"}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                    }
+                                    if (cat.id != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) {
+                                        IconButton(
+                                            enabled = count > 0,
+                                            onClick = { onExport(cat.id) },
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_outline_share_24),
+                                                contentDescription = "Export & share category",
+                                                tint = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
                                     }
                                     if (index > 0) {
                                         IconButton(
                                             enabled = index > 1,
                                             onClick = { onMove(cat.id, -1) },
-                                            modifier = Modifier.size(32.dp),
+                                            modifier = Modifier.size(30.dp),
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_baseline_arrow_upward_24),
                                                 contentDescription = "Move up",
-                                                modifier = Modifier.size(16.dp),
+                                                modifier = Modifier.size(15.dp),
                                             )
                                         }
                                         IconButton(
                                             enabled = index < categories.lastIndex,
                                             onClick = { onMove(cat.id, 1) },
-                                            modifier = Modifier.size(32.dp),
+                                            modifier = Modifier.size(30.dp),
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_baseline_arrow_downward_24),
                                                 contentDescription = "Move down",
-                                                modifier = Modifier.size(16.dp),
+                                                modifier = Modifier.size(15.dp),
                                             )
                                         }
                                     }
@@ -833,23 +934,23 @@ private fun ManageCategoriesDialog(
                                                 editingId = cat.id
                                                 editingName = cat.name
                                             },
-                                            modifier = Modifier.size(32.dp),
+                                            modifier = Modifier.size(30.dp),
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_baseline_edit_24),
                                                 contentDescription = "Rename",
-                                                modifier = Modifier.size(16.dp),
+                                                modifier = Modifier.size(15.dp),
                                             )
                                         }
                                         IconButton(
                                             onClick = { onDelete(cat.id) },
-                                            modifier = Modifier.size(32.dp),
+                                            modifier = Modifier.size(30.dp),
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.delete_24px),
                                                 contentDescription = "Delete category",
                                                 tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(16.dp),
+                                                modifier = Modifier.size(15.dp),
                                             )
                                         }
                                     }
@@ -861,7 +962,10 @@ private fun ManageCategoriesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Done") }
         },
     )
 }
@@ -876,11 +980,30 @@ private fun AssignCategoriesDialog(
     onDismiss: () -> Unit,
 ) {
     var quickNewName by remember { mutableStateOf("") }
+    val glassStyle = LocalGlassStyle.current
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Assign Folders (${novelIds.size})") },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = glassStyle.containerAlpha.coerceIn(0.85f, 0.98f)
+        ),
+        shape = GlassCardShape(),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Assign Folders (${novelIds.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Add selected novels to one or more custom folders",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -891,10 +1014,13 @@ private fun AssignCategoriesDialog(
                         onValueChange = { quickNewName = it },
                         label = { Text("Create folder") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),
                     )
                     Button(
-                        enabled = quickNewName.isNotBlank(),
+                        enabled = quickNewName.isNotBlank() &&
+                            categories.size < LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES,
+                        shape = RoundedCornerShape(14.dp),
                         onClick = {
                             onAddCategory(quickNewName)
                             quickNewName = ""
@@ -908,23 +1034,51 @@ private fun AssignCategoriesDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LazyColumn(modifier = Modifier.height(220.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.height(220.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         items(categories, key = { it.id }) { cat ->
                             val assignedSet = assignments[cat.id].orEmpty()
                             val allAssigned = novelIds.isNotEmpty() && novelIds.all { it in assignedSet }
-                            Row(
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (allAssigned) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onToggle(cat.id, !allAssigned) }
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .liquidGlass(shape = RoundedCornerShape(14.dp), accentGlow = allAssigned)
+                                    .clickable { onToggle(cat.id, !allAssigned) },
                             ) {
-                                Checkbox(
-                                    checked = allAssigned,
-                                    onCheckedChange = { checked -> onToggle(cat.id, checked) },
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(cat.name, style = MaterialTheme.typography.bodyLarge)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = allAssigned,
+                                        onCheckedChange = { checked -> onToggle(cat.id, checked) },
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = cat.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (allAssigned) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "${assignedSet.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -932,7 +1086,10 @@ private fun AssignCategoriesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Done") }
         },
     )
 }

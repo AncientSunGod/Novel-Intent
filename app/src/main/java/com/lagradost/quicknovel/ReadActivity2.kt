@@ -28,6 +28,8 @@ import android.widget.FrameLayout
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1247,20 +1249,40 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     }*/
 
     private fun showTextReplacements() {
-        fun editRule(existingIndex: Int? = null) {
-            val current = viewModel.getTextReplacements()
-            val existing = existingIndex?.let(current::getOrNull)
+        val currentBookKey = viewModel.getCurrentBookReplacementKey()
+
+        fun editRule(existingRule: TextReplacementRule? = null, existingIndexInAll: Int? = null) {
+            val allRules = viewModel.getTextReplacements()
             val findInput = EditText(this).apply {
                 hint = "Word or phrase to find"
                 setSingleLine(false)
                 minLines = 1
-                setText(existing?.find.orEmpty())
+                setText(existingRule?.find.orEmpty())
             }
             val replaceInput = EditText(this).apply {
                 hint = "Replace it with"
                 setSingleLine(false)
                 minLines = 1
-                setText(existing?.replace.orEmpty())
+                setText(existingRule?.replace.orEmpty())
+            }
+            val scopeGlobalId = android.view.View.generateViewId()
+            val scopeNovelId = android.view.View.generateViewId()
+            val scopeGroup = RadioGroup(this).apply {
+                orientation = RadioGroup.VERTICAL
+                val padTop = 10.toPx
+                setPadding(0, padTop, 0, 0)
+                addView(RadioButton(this@ReadActivity2).apply {
+                    id = scopeGlobalId
+                    text = "All novels (global)"
+                })
+                if (currentBookKey != null) {
+                    addView(RadioButton(this@ReadActivity2).apply {
+                        id = scopeNovelId
+                        text = "This novel only"
+                    })
+                }
+                val isCurrentlyNovelScoped = existingRule?.scopeBookKey != null && currentBookKey != null
+                check(if (isCurrentlyNovelScoped) scopeNovelId else scopeGlobalId)
             }
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1274,14 +1296,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ))
+                addView(scopeGroup, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ))
             }
             val dialog = AlertDialog.Builder(this, R.style.AlertDialogCustom)
-                .setTitle(if (existing == null) "Add text replacement" else "Edit text replacement")
+                .setTitle(if (existingRule == null) "Add text replacement" else "Edit text replacement")
                 .setView(container)
-                .setPositiveButton(if (existing == null) "Add" else "Save", null)
+                .setPositiveButton(if (existingRule == null) "Add" else "Save", null)
                 .setNegativeButton("Cancel", null)
                 .apply {
-                    if (existing != null) setNeutralButton("Delete", null)
+                    if (existingRule != null) setNeutralButton("Delete", null)
                 }
                 .create()
             dialog.setOnShowListener {
@@ -1292,18 +1318,26 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         findInput.error = "Enter a word or phrase"
                         return@setOnClickListener
                     }
-                    val updated = current.toMutableList()
-                    if (existingIndex == null) {
-                        updated.add(TextReplacementRule(find, replacement))
+                    val chosenScope = if (currentBookKey != null && scopeGroup.checkedRadioButtonId == scopeNovelId) {
+                        currentBookKey
                     } else {
-                        updated[existingIndex] = TextReplacementRule(find, replacement)
+                        null
+                    }
+                    val newRule = TextReplacementRule(find, replacement, chosenScope)
+                    val updated = allRules.toMutableList()
+                    if (existingIndexInAll == null || existingIndexInAll !in updated.indices) {
+                        updated.add(newRule)
+                    } else {
+                        updated[existingIndexInAll] = newRule
                     }
                     viewModel.saveTextReplacements(updated)
                     dialog.dismiss()
                 }
-                if (existing != null) {
+                if (existingRule != null && existingIndexInAll != null) {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        viewModel.saveTextReplacements(current.filterIndexed { index, _ -> index != existingIndex })
+                        viewModel.saveTextReplacements(
+                            allRules.filterIndexed { index, _ -> index != existingIndexInAll }
+                        )
                         dialog.dismiss()
                     }
                 }
@@ -1311,11 +1345,21 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             dialog.show()
         }
 
-        val rules = viewModel.getTextReplacements()
-        val labels = rules.map { it.find + "  →  " + it.replace }.toTypedArray()
+        val allRules = viewModel.getTextReplacements()
+        val visibleIndexed = allRules.withIndex().filter { (_, rule) ->
+            rule.scopeBookKey == null ||
+                (currentBookKey != null && rule.scopeBookKey.equals(currentBookKey, ignoreCase = true))
+        }
+        val labels = visibleIndexed.map { (_, rule) ->
+            val badge = if (rule.scopeBookKey != null) "[This novel] " else "[Global] "
+            badge + rule.find + "  →  " + rule.replace
+        }.toTypedArray()
         AlertDialog.Builder(this, R.style.AlertDialogCustom)
             .setTitle("Custom text replacements")
-            .setItems(labels) { _, which -> editRule(which) }
+            .setItems(labels) { _, which ->
+                val target = visibleIndexed.getOrNull(which) ?: return@setItems
+                editRule(target.value, target.index)
+            }
             .setPositiveButton("Add new") { _, _ -> editRule() }
             .setNegativeButton("Close", null)
             .show()

@@ -69,4 +69,27 @@ object NovLoveProvider : MeioNovelAPI() {
             )
         }
     }
+
+    override suspend fun search(query: String): List<com.lagradost.quicknovel.SearchResponse> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        val response = kotlinx.coroutines.withTimeoutOrNull(14_000L) {
+            app.get("$mainUrl/?s=$encoded&post_type=wp-manga", headers = mapOf("Referer" to "$mainUrl/"))
+        } ?: throw java.util.concurrent.TimeoutException("NovLove search timed out")
+        val document = response.document
+        return document.select("div.c-tabs-item__content, div.page-item-detail").mapNotNull { h ->
+            val title = h.selectFirst("div.tab-summary div.post-title h3 a, h3 a, h5 a") ?: return@mapNotNull null
+            val name = title.text().trim()
+            if (name.isBlank() || name.contains("Comic", ignoreCase = true)) return@mapNotNull null
+            val href = title.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            com.lagradost.quicknovel.newSearchResponse(name, href) {
+                posterUrl = fixUrlNull(h.selectFirst("img")?.let {
+                    it.attr("data-src").takeIf { src -> src.isNotBlank() } ?: it.attr("src")
+                })
+                score = Score.from5(h.selectFirst("div.tab-meta div.rating span.total_votes, span.score")?.text())
+                latestChapter = h.selectFirst("div.tab-meta div.latest-chap span.chapter a, div.chapter-item a")?.text()
+            }
+        }
+    }
 }

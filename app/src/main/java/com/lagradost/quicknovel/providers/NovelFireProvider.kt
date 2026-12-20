@@ -419,14 +419,19 @@ open class NovelFireAPI : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
-        val url = "$mainUrl/search/?keyword=${URLEncoder.encode(trimmed, "UTF-8")}&page=1"
-        val document = app.get(url).document
+        val encoded = URLEncoder.encode(trimmed, "UTF-8")
+        val url = "$mainUrl/search?keyword=$encoded&page=1"
+        val response = kotlinx.coroutines.withTimeoutOrNull(14_000L) {
+            app.get(url, headers = mapOf("Referer" to "$mainUrl/"))
+        } ?: throw java.util.concurrent.TimeoutException("NovelFire search timed out")
+        val document = response.document
 
         return document.select("ul.novel-list.chapters li.novel-item, ul.novel-list li.novel-item, li.novel-item")
             .mapNotNull { element ->
-                val a = element.selectFirst("a") ?: return@mapNotNull null
+                val a = element.selectFirst("a[href]") ?: return@mapNotNull null
                 val title = a.attr("title").trim()
                     .ifBlank { element.selectFirst("h4.novel-title, h4, .novel-title")?.text()?.trim().orEmpty() }
+                    .ifBlank { a.text().trim() }
                 if (title.isBlank()) return@mapNotNull null
                 val novelUrl = a.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 val coverUrl = fixUrlNull(

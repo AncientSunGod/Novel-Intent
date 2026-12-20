@@ -1,0 +1,804 @@
+================================================================
+NOVEL INTENT — PROVIDER & EXTENSION DIAGNOSTICS REPORT
+================================================================
+Generated : 2026-12-19 17:41:05 GMT+05:30
+App Ver   : 3.9.1-DEBUG
+Android   : 16 (API 36)
+Device    : realme RMX5253
+Supported LNReader modules (14):
+  @/types/constants, @libs/aes, @libs/defaultCover, @libs/fetch, @libs/filterInputs, @libs/isAbsoluteUrl, @libs/novelStatus, @libs/pluginError, @libs/storage, @libs/utils, cheerio, dayjs, htmlparser2, urlencode
+
+----------------------------------------------------------------
+UNINSTALLED LNREADER CATALOG COMPATIBILITY (393 scanned)
+Compatible: 228 | Warning: 165 | Cloudflare: 0 | Incompatible: 0
+----------------------------------------------------------------
+[WARNING] Baca Light Novel (bacalightnovel v1.2.12, Bahasa Indonesia) · https://bacalightnovel.co/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] MeioNovel (meionovel v3.0.0, Bahasa Indonesia) · https://meionovels.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelBookID (novelbookid v2.5.0, Bahasa Indonesia) · https://www.novelbook.id/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelGratis (novelgratis v1.0.0, Bahasa Indonesia) · https://novelgratis.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Sekte Novel (sektenovel v1.2.12, Bahasa Indonesia) · https://sektenovel.web.id/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Vanovel (morenovel v2.5.0, Bahasa Indonesia) · https://vanovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Wattpad (wattpad v1.0.1, Bahasa Indonesia) · https://www.wattpad.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WBNovel (wbnovel v2.5.0, Bahasa Indonesia) · https://wbnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] AllNovel (allnovel v2.4.0, English) · https://novelfull.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] AllNovelFull (anf.net v2.4.0, English) · https://novgo.net/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Arcane Translations (arcane v1.2.12, English) · https://arcanetranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Archive Of Our Own (archiveofourown v1.3.0, English) · https://archiveofourown.org/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Asianovel (asianovel v1.0.0, English) · https://www.asianovel.net/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Belle Repository (bellereservoir v2.5.0, English) · https://bellerepository.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] BlumeVerse (blumeverse v1.2.12, English) · https://blume-verse.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Boti Translation (botitranslation v1.0.0, English) · https://www.botitranslation.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] BoxNovel (boxnovel v2.5.0, English) · https://novelnice.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Bright Novels (brightnovels v1.0.0, English) · https://brightnovels.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Bunkobon (bunkobon v1.0.1, English) · https://bunkobon.moe
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Citrus Aurora (citrusaurora v2.5.0, English) · https://citrusaurora.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Coral Boutique (coralboutique v2.5.0, English) · https://coralboutique.xyz/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] CPUnovel (cpunovel v1.2.12, English) · https://cpunovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Curspe (curspe v1.0.0, English) · https://curspe.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] DaoNovel (daonovel v2.5.0, English) · https://daonovel.co/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] DaoTranslate (daotranslate v1.2.12, English) · https://daotranslate.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Doby Translations (dobytranslations v1.0.0, English) · https://dobytranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] DobyNovels (dobynovels v1.2.12, English) · https://dobynovels.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Dragon Tea (dragontea v2.5.0, English) · https://dragontea.ink/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Dusk Blossoms (duskblossoms v2.5.0, English) · https://duskblossoms.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] ElloTL (ellotl v1.2.12, English) · https://ellotl.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Eternalune (eternalune v2.5.0, English) · https://eternalune.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Etude Translations (etudetranslations v2.5.0, English) · https://etudetranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Fans Translations (fanstranslations v2.5.0, English) · https://fanstranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Fenrir Realm (fenrir v1.2.3, English) · https://fenrirealm.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] FirstKissNovel (1stkissnovel v2.5.0, English) · https://1stkissnovel.org/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Foxaholic (foxaholic v2.5.0, English) · https://www.foxaholic.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Foxteller (foxteller v1.0.4, English) · https://www.foxteller.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Free Web Novel (FWN.com v2.4.0, English) · https://freewebnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] FuckNovelpia (FuckNovelpia v1.1.6, English) · https://fucknovelpia.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Galaxy Translations (galaxytranslations v2.5.0, English) · https://darkstartranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Guavaread (guavaread v2.5.0, English) · https://guavaread.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] HangulPlanet (hangulplanet v2.4.0, English) · https://hangulplanet.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Hiraeth Translation (hiraethtranslation v2.5.0, English) · https://hiraethtranslation.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Hyacinth in Bloom (hyacinthbloom v1.2.12, English) · https://hyacinthbloom.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] iNovelTranslation (inoveltranslation v1.0.3, English) · https://inoveltranslation.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Ippotranslations (ippotranslations v1.2.12, English) · https://ippotranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Keopi Translations (keopi v1.2.12, English) · https://keopitranslations.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] KnoxT (knoxt v1.2.12, English) · https://knoxt.space/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Lazy Girl Translations (lazygirltranslations v1.2.12, English) · https://lazygirltranslations.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Lib Read (libread v2.4.0, English) · https://libread.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Light Novel Updates (LightNovelUpdates v2.5.0, English) · https://www.lightnovelupdates.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] LightNovelHeaven (lnheaven v2.5.0, English) · https://lightnovelheaven.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] LightNovelPlus (lightnovelplus v2.4.0, English) · https://lightnovelplus.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Lily on the Valley (lilyonthevalley v1.3.1, English) · https://lilyonthevalley.com
+  WARN   : Uses eval() or new Function() (may fail or be blocked)
+[WARNING] Lovelyblossoms (lovelyblossoms v2.5.0, English) · https://lovelyblossoms.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] LulloBox (lullobox v2.5.0, English) · https://lullobox.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] LunarLetters (lunarletters v2.5.0, English) · https://lunarletters.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Lunox Scans (lunoxscans v1.0.0, English) · https://lunoxscans.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Meownovel (meownovel v2.5.0, English) · https://meownovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Moonlight Novels (moonlightnovel v1.2.13, English) · https://moonlightnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] MostNovel (mostnovel v2.5.0, English) · https://mostnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] MTL-Novel (mtl-novel v2.5.0, English) · https://mtl-novel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] MVLEMPYR (mvlempyr.com v1.0.15, English) · https://www.mvlempyr.io/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] MysticalSeries (mysticalmerries v2.5.0, English) · https://mysticalmerries.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NeoSekai Translations (neosekaiTLS v2.5.0, English) · https://www.neosekaitranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Nitro Manga (nitromanga v2.5.0, English) · https://nitromanga.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NoBadNovel (nobadnovel v1.0.0, English) · https://www.nobadnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NobleMTL (noblemtl v1.2.12, English) · https://noblemtl.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Noice Translations (noicetranslations v2.5.0, English) · https://noicetranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Fire (novelfire v1.4.8, English) · https://novelfire.net/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Nice (novelnice v2.5.0, English) · https://novelnice.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Ninja (novelninja v2.5.0, English) · https://novelninja.xyz/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Phoenix (novelphoenix v1.1.1, English) · https://novelphoenix.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Ping (novelping v2.4.0, English) · https://novelping.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Short (novelshort v2.5.0, English) · https://novel-short.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Updates (novelupdates v0.9.12, English) · https://www.novelupdates.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelFull (novelfull v2.4.0, English) · https://novelfull.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novellunar (novellunar v1.0.0, English) · https://novellunar.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelMultiverse (novelmultiverse v2.5.0, English) · https://www.novelmultiverse.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelScroll (novelscroll v1.0.0, English) · https://novelscroll.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelsKnight (novelsknight v1.2.14, English) · https://novelsknight.punchmanga.online/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelTranslate (novelTL v2.5.0, English) · https://noveltranslate.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] OssanTL (ossantl v1.2.12, English) · https://ossantl.my.id/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Panda Machine Translations (pandamtl v1.2.12, English) · https://pandamtl.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Pastel Tales (pasteltales v2.5.0, English) · https://pasteltales.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Primodial Translation (primodialtranslation v1.2.12, English) · https://primodialtranslation.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Ranobes (ranobes v2.0.4, English) · https://ranobes.net
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Ranovel (ranovel v2.5.0, English) · https://ranovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Read Fanfic (readfanfic v2.5.0, English) · https://readfanfic.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Readhive (readhive v1.0.0, English) · https://readhive.org/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] ReadNovelFull (readnovelfull v2.4.0, English) · https://readnovelfull.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Requiem Translations (requiemtls v1.2.16, English) · https://requiemtls.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Salmon Latte (salmonlatte v2.5.0, English) · https://salmonlatte.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Scrollers Pub (scrollerspub v1.0.0, English) · https://www.scrollerspub.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] SleepyTranslations (sleeptTLS v2.5.0, English) · https://sleepytranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] SonicMTL (sonicmtl v2.5.0, English) · https://www.sonicmtl.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Srank Manga (asuralightnovel v2.5.0, English) · https://srankmanga.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] StorySeedling (storyseedling v1.0.6, English) · https://storyseedling.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Sweet Escape (sweetescape v2.5.0, English) · https://sweetescapetranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] System Translation (systemtranslation v1.2.12, English) · https://systemtranslation.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Tangerine Archive (tangerinearchive v2.5.0, English) · https://tangerinearchive.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] TapToTale (taptotale v1.0.0, English) · https://taptotale.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] The Sun Is Cold (thesuniscold v1.0.0, English) · https://thesuniscold.translatednovels.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] TranslatinOtaku (translatinotaku v2.5.0, English) · https://translatinotaku.net/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Translation Weaver (transweaver v1.2.12, English) · https://transweaver.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Universal Novel (universalnovel v1.2.12, English) · https://universalnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Vandy Translate (vandytranslate v1.2.12, English) · https://vandytranslate.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Violet Lily (violetlily v2.5.0, English) · https://violetlilytranslation.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WebNovelLover (webnovelover v2.5.0, English) · https://www.webnovelover.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WeebsRead (weebsread v1.0.0, English) · https://www.weebsread.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] White Moonlight Novels (whitemoonlightnovels v1.2.12, English) · https://whitemoonlightnovels.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Wook's Teahouse (wooksteahouse v2.5.0, English) · https://wooksteahouse.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WordExcerpt (wordexcerpt v2.5.0, English) · https://wordexcerpt.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WuxiaClick (wuxiaclick v1.0.0, English) · https://wuxia.click/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WuxiaWorld.Site (wuxiaworld.site v3.0.0, English) · https://wuxiaworld.site/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Zetro Translation (zetroTL v2.5.0, English) · https://zetrotranslation.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] AllNovelRead (allnovelread v1.2.12, Español) · https://allnovelread.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] AnimesHoy12 (AnimesHoy12 v2.5.0, Español) · https://animeshoy12.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Anslid (anslid v2.5.0, Español) · https://anslid.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] DevilNovels (devilnovels v1.0.0, Español) · https://devilnovels.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelaLigera4Fan (novelaligera4fan v1.0.1, Español) · https://novelaligera4fan.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Pancho Translations (panchotranslations v2.5.0, Español) · https://panchotranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] TC & Sega (TCSega v1.2.13, Español) · https://teamchmantranslations.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Traducciones Amistosas (traducciones v2.5.0, Español) · https://traduccionesamistosas.topmanhuas.org/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] HarkenEliwood (harkeneliwood v1.0.4, Français) · https://harkeneliwood.wordpress.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] KissWood (kisswood v1.0.4, Français) · https://kisswood.eu
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Ligh Novel FR (lightnovelfr v1.2.12, Français) · https://lightnovelfr.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] MassNovel (massnovel v2.5.0, Français) · https://massnovel.fr/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelDeGlace (noveldeglace v1.0.9, Français) · https://noveldeglace.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novhell (novhell v1.0.6, Français) · https://novhell.org
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Re:Zero Web Novel FR (rezerowebnovelfr v1.0.3, Français) · https://rezerowebnovelfr.wordpress.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Warrior Legend Trad (warriorlegendtrad v1.0.5, Français) · https://warriorlegendtrad.wordpress.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WuxiaLnScantrad (wuxialnscantrad v1.0.5, Français) · https://wuxialnscantrad.wordpress.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Xiaowaz (xiaowaz v1.0.6, Français) · https://xiaowaz.fr
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Better Novels (betternovels v1.2.12, Português) · https://betternovels.net/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] BL Novels (blnovels v1.0.1, Português) · https://blnovels.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Central Novel (centralnovel v1.2.12, Português) · https://centralnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Kiniga (kiniga v2.5.0, Português) · https://kiniga.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Light Novel Brasil (lightnovelbrasil v1.2.12, Português) · https://lightnovelbrasil.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Araz Novel (azraznovel v2.5.0, Türkçe) · https://araznovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] E-KİTAPLAR (ekitaplar v2.5.0, Türkçe) · https://e-kitaplar.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] kakikata (Kakikata v2.5.0, Türkçe) · https://kakikata.com.tr/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Kodeks Library (kodekslibrary v1.2.12, Türkçe) · https://www.kodekslibrary.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NABİ SCANS (nabiscans v2.5.0, Türkçe) · https://nabiscans.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Namevt (namevt v1.2.12, Türkçe) · https://namevt.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel oku (noveloku v2.5.0, Türkçe) · https://noveloku.com.tr/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] NovelTR (noveltr v1.2.12, Türkçe) · https://noveltr.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Ragnar Scans (ragnarscans v2.5.0, Türkçe) · https://ragnarscans.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Re:Zero Türkçe (rezeroturkce v1.0.1, Türkçe) · https://www.rezeroturkce.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] TurkceLightNovels (turkcelightnovels v2.5.0, Türkçe) · https://turkcelightnovels.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] WebNovelOku (webnoveloku v2.5.0, Türkçe) · https://www.webnoveloku.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Ranobes (RU) (ranobes-ru v2.0.4, Русский) · https://ranobes.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel Lucky (novel-lucky v2.5.0, ไทย) · https://novel-lucky.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel PDF (novelpdf v2.5.0, ไทย) · https://novelpdf.xyz/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] ArNovel (arnovel v2.5.0, ‎العربية) · https://ar-no.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Azora (azora v2.5.0, ‎العربية) · https://azoramoon.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Free Kol Novel (freekolnovel v1.2.12, ‎العربية) · https://free.kolnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] HizoManga (hizomanga v2.5.0, ‎العربية) · https://hizomanga.net/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Kol Novel (kolnovel v1.2.22, ‎العربية) · https://kolnovel.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel4Up (novel4up v2.5.0, ‎العربية) · https://novel4up.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novels Paradise (novelsparadise v1.2.12, ‎العربية) · https://novelsparadise.site/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Olaoe.cyou (olaoe v2.5.0, ‎العربية) · https://olaoe.cyou/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Riwyat (riwyat v2.5.1, ‎العربية) · https://cenele.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Novel543 (novel543 v1.0.1, 中文, 汉语, 漢語) · https://www.novel543.com/
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[WARNING] Fortune Eternal (fortuneeternal v2.5.0, 조선말, 한국어) · https://www.fortuneeternal.com
+  WARN   : Contains Cloudflare challenge handling (site may require verification)
+[COMPATIBLE] Grensia (grensia v1.0.1, Bahasa Indonesia) · https://grensia.blogspot.com/
+  OK     : Ready (2 supported import(s), 6.4 KB)
+[COMPATIBLE] IndoWebNovel (IDWN.id v1.3.2, Bahasa Indonesia) · https://indowebnovel.id/
+  OK     : Ready (3 supported import(s), 7.6 KB)
+[COMPATIBLE] MTL Novel (ID) (mtlnovel-id v1.1.4, Bahasa Indonesia) · https://id.mtlnovels.com/
+  OK     : Ready (3 supported import(s), 6.1 KB)
+[COMPATIBLE] NovelID (novelId v1.0.2, Bahasa Indonesia) · https://novelid.org
+  OK     : Ready (3 supported import(s), 6.7 KB)
+[COMPATIBLE] NovelRingan (novelringan.com v1.1.0, Bahasa Indonesia) · https://novelringan.com/
+  OK     : Ready (3 supported import(s), 8.1 KB)
+[COMPATIBLE] SakuraNovel (sakura.id v1.0.2, Bahasa Indonesia) · https://sakuranovel.id/
+  OK     : Ready (3 supported import(s), 7.3 KB)
+[COMPATIBLE] Anime Anyway (animeanyway v1.0.1, English) · https://animeanyway.com/
+  OK     : Ready (2 supported import(s), 7.9 KB)
+[COMPATIBLE] Asian Hobbyist (asianhobbyist v1.0.1, English) · https://www.asianhobbyist.com
+  OK     : Ready (3 supported import(s), 6.7 KB)
+[COMPATIBLE] Asianfanfics (asianfanfics v1.0.1, English) · https://www.asianfanfics.com/
+  OK     : Ready (4 supported import(s), 6.9 KB)
+[COMPATIBLE] Asura Scans (asurascans v1.0.1, English) · https://asurascans.com
+  OK     : Ready (5 supported import(s), 6.9 KB)
+[COMPATIBLE] Atsumaru (atsumaru v1.0.1, English) · https://atsu.moe
+  OK     : Ready (2 supported import(s), 7.1 KB)
+[COMPATIBLE] BaiLianTales (bailiantales v2.3.1, English) · https://bailiantales.com/
+  OK     : Ready (5 supported import(s), 7.6 KB)
+[COMPATIBLE] Baka-Tsuki (bakatsuki v1.1.1, English) · https://www.baka-tsuki.org/project/
+  OK     : Ready (4 supported import(s), 20.4 KB)
+[COMPATIBLE] Beast Novels (beastnovels v1.1.1, English) · https://beastnovels.com/
+  OK     : Ready (5 supported import(s), 6.8 KB)
+[COMPATIBLE] BloodcoreTL (bloodcoretl v1.0.2, English) · https://bloodcoretl.com
+  OK     : Ready (2 supported import(s), 5.2 KB)
+[COMPATIBLE] BoonNovel (boonnovel v1.0.1, English) · https://reader.boondollars.com
+  OK     : Ready (2 supported import(s), 8.7 KB)
+[COMPATIBLE] BornToBeNovel (borntobenovel v1.0.0, English) · https://borntobenovel.com
+  OK     : Ready (4 supported import(s), 8.0 KB)
+[COMPATIBLE] BronsTL (bronstl v1.0.1, English) · https://bronstl.com
+  OK     : Ready (3 supported import(s), 4.6 KB)
+[COMPATIBLE] CClaw Translations (cclawtranslations v1.0.1, English) · https://cclawtranslations.home.blog
+  OK     : Ready (4 supported import(s), 6.6 KB)
+[COMPATIBLE] Cherry Mist Cafe (cherrymistcafe v2.0.1, English) · https://cherrymist.cafe/
+  OK     : Ready (4 supported import(s), 13.7 KB)
+[COMPATIBLE] Chikari (chikari v1.0.3, English) · https://chikari.moe
+  OK     : Ready (3 supported import(s), 6.7 KB)
+[COMPATIBLE] Chrysanthemum Garden (chrysanthemumgarden v1.0.4, English) · https://chrysanthemumgarden.com
+  OK     : Ready (2 supported import(s), 4.7 KB)
+[COMPATIBLE] COTE Reader (cotereader v1.0.8, English) · https://cote-reader.me
+  OK     : Ready (3 supported import(s), 11.0 KB)
+[COMPATIBLE] CraneAnime Translation (craneanime v1.0.1, English) · https://translation.craneanime.xyz
+  OK     : Ready (2 supported import(s), 7.2 KB)
+[COMPATIBLE] Crimson Scrolls (crimsonscrolls v1.1.1, English) · https://crimsonscrolls.net
+  OK     : Ready (5 supported import(s), 8.1 KB)
+[COMPATIBLE] Daoist Quest (daoistquest v1.3.1, English) · https://daoist.quest
+  OK     : Ready (3 supported import(s), 7.1 KB)
+[COMPATIBLE] DaoTekno (daotekno v1.0.4, English) · https://daotekno.com/
+  OK     : Ready (2 supported import(s), 5.7 KB)
+[COMPATIBLE] Dearest Rosalie (dearestrosalie v1.3.0, English) · https://dearestrosalie.com
+  OK     : Ready (3 supported import(s), 7.1 KB)
+[COMPATIBLE] Decoded Novels (decodednovels v1.0.1, English) · https://decodednovels.ca
+  OK     : Ready (4 supported import(s), 7.3 KB)
+[COMPATIBLE] Divine Dao Library (DDL.com v1.3.0, English) · https://www.divinedaolibrary.com/
+  OK     : Ready (3 supported import(s), 7.1 KB)
+[COMPATIBLE] Dragonholic (dragonholic v3.1.0, English) · https://dragonholictranslations.com
+  OK     : Ready (4 supported import(s), 6.6 KB)
+[COMPATIBLE] Dream Big Translations (dreambigtl v1.0.0, English) · https://www.dreambigtl.com/
+  OK     : Ready (2 supported import(s), 5.1 KB)
+[COMPATIBLE] Dreamy Translations (dreamyTranslations v1.1.2, English) · https://dreamy-translations.com
+  OK     : Ready (3 supported import(s), 7.3 KB)
+[COMPATIBLE] EatApplePies (eatapplepies v1.0.1, English) · https://eatapplepies.com
+  OK     : Ready (2 supported import(s), 8.0 KB)
+[COMPATIBLE] Empire Novel (empirenovel v1.0.1, English) · https://www.empirenovel.com/
+  OK     : Ready (4 supported import(s), 9.2 KB)
+[COMPATIBLE] Experimental Translations (experimentaltranslations v1.0.1, English) · https://experimentaltranslations.com
+  OK     : Ready (3 supported import(s), 8.3 KB)
+[COMPATIBLE] FanNovel (fannovel v1.0.5, English) · https://www.fanmtl.com
+  OK     : Ready (4 supported import(s), 64.3 KB)
+[COMPATIBLE] Fans MTL (wuxiamtl v1.0.5, English) · https://www.fanmtl.com
+  OK     : Ready (4 supported import(s), 110.7 KB)
+[COMPATIBLE] Faq Wiki (FWK.US v4.0.0, English) · https://faqwiki.xyz
+  OK     : Ready (3 supported import(s), 4.8 KB)
+[COMPATIBLE] Fiction Zone (fictionzone v1.1.1, English) · https://fictionzone.net
+  OK     : Ready (3 supported import(s), 10.8 KB)
+[COMPATIBLE] Firebird's Nest (firebirdsnest v1.0.1, English) · https://firebirdsnest.org
+  OK     : Ready (4 supported import(s), 12.6 KB)
+[COMPATIBLE] First Try Translations (firsttrytranslations v1.0.1, English) · https://firsttrytranslations.wordpress.com
+  OK     : Ready (2 supported import(s), 7.1 KB)
+[COMPATIBLE] Genesis (genesistudio v2.0.4, English) · https://genesistudio.com
+  OK     : Ready (4 supported import(s), 6.9 KB)
+[COMPATIBLE] Hen Novel Translations (hennoveltranslations v1.0.4, English) · https://hennoveltranslations.com
+  OK     : Ready (2 supported import(s), 7.3 KB)
+[COMPATIBLE] HotNovelPub (hotnovelpub v1.0.1, English) · https://hotnovelpub.com
+  OK     : Ready (2 supported import(s), 5.5 KB)
+[COMPATIBLE] Impatient MTL Reader (impatientmtlreader v1.0.1, English) · https://impatientmtlreader533234643.wordpress.com
+  OK     : Ready (2 supported import(s), 7.6 KB)
+[COMPATIBLE] Indra Translations (indratranslations v1.4.0, English) · https://indratranslations.com
+  OK     : Ready (5 supported import(s), 8.7 KB)
+[COMPATIBLE] Inkitt (inkitt v1.0.1, English) · https://www.inkitt.com
+  OK     : Ready (4 supported import(s), 5.1 KB)
+[COMPATIBLE] Its A Me Translations (itsametranslations v1.0.1, English) · https://itsame-translations.com
+  OK     : Ready (3 supported import(s), 7.6 KB)
+[COMPATIBLE] Kakushi Translations (kakushitranslations v1.0.1, English) · https://kakushitranslations.wordpress.com
+  OK     : Ready (3 supported import(s), 6.9 KB)
+[COMPATIBLE] Kay's Translations (kaystranslations v1.0.1, English) · https://kaystls.site/
+  OK     : Ready (4 supported import(s), 8.6 KB)
+[COMPATIBLE] KDT Novels (kdtnovels v2.0.2, English) · https://kdtnovels.net/
+  OK     : Ready (4 supported import(s), 9.8 KB)
+[COMPATIBLE] Konkon (konkon v1.0.1, English) · https://konkon.ink
+  OK     : Ready (4 supported import(s), 7.4 KB)
+[COMPATIBLE] LeafStudio (LeafStudio v1.0.1, English) · https://leafstudio.site/
+  OK     : Ready (2 supported import(s), 4.0 KB)
+[COMPATIBLE] Light Novel Translations (lightnoveltranslations v1.0.3, English) · https://lightnovelstranslations.com/
+  OK     : Ready (3 supported import(s), 5.3 KB)
+[COMPATIBLE] LightNovel.to (lightnovelto v1.0.0, English) · https://lightnovel.to
+  OK     : Ready (2 supported import(s), 7.4 KB)
+[COMPATIBLE] LightNovelCave (lightnovelcave v1.0.2, English) · https://www.lightnovelcave.com/
+  OK     : Ready (3 supported import(s), 7.5 KB)
+[COMPATIBLE] LightNovelPub Vip (lightnovelpubvip v1.0.2, English) · https://lightnovelpub.vip/
+  OK     : Ready (3 supported import(s), 7.5 KB)
+[COMPATIBLE] LightNovelWorld (lightnovelworld v1.0.2, English) · https://lightnovelworld.org/
+  OK     : Ready (4 supported import(s), 9.8 KB)
+[COMPATIBLE] LNCrawler (lncrawler v1.1.2, English) · https://lncrawler.monster
+  OK     : Ready (3 supported import(s), 11.9 KB)
+[COMPATIBLE] LnMTL (lnmtl v2.1.1, English) · https://lnmtl.com/
+  OK     : Ready (3 supported import(s), 8.2 KB)
+[COMPATIBLE] LNORI (lnori v1.0.2, English) · https://lnori.com/
+  OK     : Ready (3 supported import(s), 9.1 KB)
+[COMPATIBLE] Ltnovel (ltnovel v1.0.4, English) · https://www.ltnovels.com
+  OK     : Ready (4 supported import(s), 38.1 KB)
+[COMPATIBLE] Luminare Translations (luminaretranslations v1.0.1, English) · https://luminaretranslations.com
+  OK     : Ready (4 supported import(s), 9.2 KB)
+[COMPATIBLE] Lupus-sensei Translations (lupussensei v1.0.1, English) · https://www.lupus-sensei.com
+  OK     : Ready (2 supported import(s), 7.5 KB)
+[COMPATIBLE] Machine Editing (MyLasted) (mylasted v1.0.2, English) · https://mylasted.blogspot.com
+  OK     : Ready (2 supported import(s), 7.7 KB)
+[COMPATIBLE] Machine Sliced Bread (machineslicedbread v1.0.1, English) · https://machineslicedbread.xyz
+  OK     : Ready (4 supported import(s), 10.3 KB)
+[COMPATIBLE] Madder Translates (maddertranslates v1.0.1, English) · https://www.maddertranslates.com
+  OK     : Ready (3 supported import(s), 6.1 KB)
+[COMPATIBLE] Maehwasup (maehwasup v1.0.2, English) · https://maehwasup.com
+  OK     : Ready (2 supported import(s), 6.3 KB)
+[COMPATIBLE] Miumiu's musings (miumiu v1.0.1, English) · https://miumiu596.wordpress.com
+  OK     : Ready (3 supported import(s), 8.8 KB)
+[COMPATIBLE] Mizupan's Archives (mizupanshoko v1.0.1, English) · https://mizupanshoko.wordpress.com
+  OK     : Ready (2 supported import(s), 6.8 KB)
+[COMPATIBLE] MTL Novel (mtlnovel v1.1.4, English) · https://www.mtlnovels.com/
+  OK     : Ready (3 supported import(s), 6.1 KB)
+[COMPATIBLE] Mynovels (mynovels v1.0.1, English) · https://mynovels.su/
+  OK     : Ready (6 supported import(s), 10.6 KB)
+[COMPATIBLE] Nani Mo Wakaranai Kedo (wwaraitai v1.0.1, English) · https://wwaraitai.co
+  OK     : Ready (4 supported import(s), 9.9 KB)
+[COMPATIBLE] NephologyTL (nephologytl v1.0.1, English) · https://nephologytl.wordpress.com
+  OK     : Ready (2 supported import(s), 6.8 KB)
+[COMPATIBLE] Nightjar Reads (nightjarreads v1.0.1, English) · https://nightjarreads.com
+  OK     : Ready (2 supported import(s), 8.1 KB)
+[COMPATIBLE] Novel Archive (novelarchive v1.0.1, English) · https://novelarchive.cc
+  OK     : Ready (3 supported import(s), 5.3 KB)
+[COMPATIBLE] Novel Arrow (novelarrow v1.0.1, English) · https://novelarrow.com/
+  OK     : Ready (3 supported import(s), 5.7 KB)
+[COMPATIBLE] Novel Bin (novelbin v3.0.2, English) · https://novelbin.xyz/
+  OK     : Ready (3 supported import(s), 9.1 KB)
+[COMPATIBLE] Novel Hall (novelhall v1.0.4, English) · https://novelhall.com/
+  OK     : Ready (2 supported import(s), 3.9 KB)
+[COMPATIBLE] Novel7s (novel7s v1.0.2, English) · https://novel7s.com
+  OK     : Ready (4 supported import(s), 6.0 KB)
+[COMPATIBLE] NovelBuddy (novelbuddy v2.1.4, English) · https://novelbuddy.me/
+  OK     : Ready (4 supported import(s), 14.4 KB)
+[COMPATIBLE] NovelCool (novelcool v1.0.0, English) · https://www.novelcool.com
+  OK     : Ready (4 supported import(s), 6.2 KB)
+[COMPATIBLE] NovelDex (noveldex v1.1.0, English) · https://noveldex.io
+  OK     : Ready (5 supported import(s), 22.2 KB)
+[COMPATIBLE] NovelHi (novelhi v1.1.3, English) · https://novelhi.com/
+  OK     : Ready (4 supported import(s), 7.7 KB)
+[COMPATIBLE] Novelight (novelight v1.1.6, English) · https://novelight.net/
+  OK     : Ready (6 supported import(s), 9.6 KB)
+[COMPATIBLE] Novelito (novelito v1.0.1, English) · https://noveli.to
+  OK     : Ready (3 supported import(s), 10.4 KB)
+[COMPATIBLE] NovelLib (novelib v1.3.0, English) · https://novelib.com
+  OK     : Ready (3 supported import(s), 7.1 KB)
+[COMPATIBLE] Novelonomicon (novelonomicon v1.0.1, English) · https://novelonomicon.com/
+  OK     : Ready (4 supported import(s), 7.7 KB)
+[COMPATIBLE] NovelRest (novelrest v1.0.1, English) · https://novelrest.vercel.app
+  OK     : Ready (3 supported import(s), 5.6 KB)
+[COMPATIBLE] novelsOnline (NO.net v1.0.2, English) · https://novelsonline.org
+  OK     : Ready (3 supported import(s), 6.7 KB)
+[COMPATIBLE] NyX Translation (nyxtranslation v1.0.1, English) · https://nyx-translation.com
+  OK     : Ready (4 supported import(s), 8.0 KB)
+[COMPATIBLE] Online Read Free Novel (onlinereadfreenovel v1.0.1, English) · https://onlinereadfreenovel.com
+  OK     : Ready (3 supported import(s), 8.0 KB)
+[COMPATIBLE] PawRead (pawread v2.1.1, English) · https://m.pawread.com/
+  OK     : Ready (3 supported import(s), 8.4 KB)
+[COMPATIBLE] Peach Puff Translations (peachpuff v1.3.0, English) · https://peachpuff.in
+  OK     : Ready (3 supported import(s), 7.2 KB)
+[COMPATIBLE] Penguin Squad (penguinsquad v2.0.1, English) · https://penguin-squad.com/
+  OK     : Ready (5 supported import(s), 10.4 KB)
+[COMPATIBLE] Pink Muffin TL (pinkmuffintl v1.0.1, English) · https://pinkmuffinyum.wordpress.com
+  OK     : Ready (3 supported import(s), 8.5 KB)
+[COMPATIBLE] Prizma (prizmatranslation v1.3.0, English) · https://prizmatranslation.com
+  OK     : Ready (3 supported import(s), 7.1 KB)
+[COMPATIBLE] procrastranslation (procrastranslation v1.0.1, English) · https://procrastranslation.wordpress.com
+  OK     : Ready (2 supported import(s), 6.2 KB)
+[COMPATIBLE] Puffin Folio (puffinfolio v1.0.1, English) · https://www.puffinfolio.com/
+  OK     : Ready (3 supported import(s), 5.0 KB)
+[COMPATIBLE] Rainofsnow (rainofsnow v1.1.2, English) · https://rainofsnow.com/
+  OK     : Ready (4 supported import(s), 5.5 KB)
+[COMPATIBLE] Re:Library (ReLib v1.0.5, English) · https://re-library.com
+  OK     : Ready (3 supported import(s), 8.8 KB)
+[COMPATIBLE] Read From Net (readfrom v1.1.1, English) · https://readfrom.net/
+  OK     : Ready (2 supported import(s), 6.2 KB)
+[COMPATIBLE] ReadingPia (readingpia v1.0.1, English) · https://www.readingpia.me
+  OK     : Ready (4 supported import(s), 8.3 KB)
+[COMPATIBLE] ReChapters (rechapters v1.0.1, English) · https://www.rechapters.com
+  OK     : Ready (4 supported import(s), 6.9 KB)
+[COMPATIBLE] RinkageTranslation (rinkagetranslation v1.0.1, English) · https://rinkagetranslation.com
+  OK     : Ready (2 supported import(s), 6.4 KB)
+[COMPATIBLE] Royal Road (royalroad v2.3.5, English) · https://www.royalroad.com/
+  OK     : Ready (6 supported import(s), 17.6 KB)
+[COMPATIBLE] RPGNovels (rpgnovels v1.0.1, English) · https://rpgnovels.com
+  OK     : Ready (4 supported import(s), 6.5 KB)
+[COMPATIBLE] Sads Translates (sadstranslates v1.0.1, English) · https://sadstranslates.page
+  OK     : Ready (3 supported import(s), 10.6 KB)
+[COMPATIBLE] Scribble Hub (scribblehub v1.1.0, English) · https://www.scribblehub.com/
+  OK     : Ready (5 supported import(s), 9.5 KB)
+[COMPATIBLE] Seirei Translations (seireitranslations v1.0.1, English) · https://seireitranslations.blogspot.com
+  OK     : Ready (2 supported import(s), 7.0 KB)
+[COMPATIBLE] Skythewood Translations (skythewoodtranslations v1.0.0, English) · https://skythewood.blogspot.com
+  OK     : Ready (2 supported import(s), 5.1 KB)
+[COMPATIBLE] Stabbing with a Syringe (stabbingwithasyringe v1.0.1, English) · https://stabbingwithasyringe.home.blog
+  OK     : Ready (2 supported import(s), 9.5 KB)
+[COMPATIBLE] Taekan (taekan v1.0.1, English) · https://taekan.wordpress.com
+  OK     : Ready (3 supported import(s), 6.5 KB)
+[COMPATIBLE] TaxingCorn117's Translations (taxingcorn117stranslations v1.0.1, English) · https://taxingcorn117stranslations.wordpress.com
+  OK     : Ready (3 supported import(s), 8.0 KB)
+[COMPATIBLE] Tensurafan (tensurafan v1.0.1, English) · https://tensurafan.github.io
+  OK     : Ready (4 supported import(s), 8.9 KB)
+[COMPATIBLE] The Sylthorian (sylthorian v1.0.1, English) · https://thesylthorian.com
+  OK     : Ready (2 supported import(s), 4.7 KB)
+[COMPATIBLE] The Wandering Inn (wanderinginn v1.0.0, English) · https://wanderinginn.com
+  OK     : Ready (3 supported import(s), 4.8 KB)
+[COMPATIBLE] TinyTranslation (tinytranslation v1.0.1, English) · https://www.tinytranslation.xyz
+  OK     : Ready (3 supported import(s), 6.7 KB)
+[COMPATIBLE] Toasteful (toasteful v1.0.3, English) · https://www.toasteful.com
+  OK     : Ready (4 supported import(s), 11.2 KB)
+[COMPATIBLE] Towards the Sky (towardsthesky v1.0.1, English) · https://adcaelumtranslations.wordpress.com
+  OK     : Ready (3 supported import(s), 6.9 KB)
+[COMPATIBLE] Tseirp Translations (tseirptranslations v1.0.1, English) · https://www.tseirptranslations.com
+  OK     : Ready (3 supported import(s), 6.7 KB)
+[COMPATIBLE] VyNovel (vynovel v1.0.2, English) · https://vynovel.com
+  OK     : Ready (5 supported import(s), 5.0 KB)
+[COMPATIBLE] We Tried TLS (wetriedtls v1.1.0, English) · https://wetriedtls.com
+  OK     : Ready (4 supported import(s), 11.3 KB)
+[COMPATIBLE] Web Novel Pub (webnovelworld v1.0.2, English) · https://www.webnovelworld.org/
+  OK     : Ready (3 supported import(s), 7.5 KB)
+[COMPATIBLE] Web Novel Translation (WebNovelTraslation v2.3.1, English) · https://wntl.net/
+  OK     : Ready (2 supported import(s), 7.8 KB)
+[COMPATIBLE] Webnovel (webnovel v1.1.0, English) · https://www.webnovel.com
+  OK     : Ready (5 supported import(s), 12.6 KB)
+[COMPATIBLE] Witch Cult Translations (witchculttranslations v1.0.0, English) · https://witchculttranslation.com
+  OK     : Ready (3 supported import(s), 5.4 KB)
+[COMPATIBLE] Working NEET Translation (isogashiineeto v1.0.1, English) · https://isogashiineeto.com
+  OK     : Ready (3 supported import(s), 9.9 KB)
+[COMPATIBLE] WTR-LAB (WTRLAB v1.2.6, English) · https://wtr-lab.com/
+  OK     : Ready (5 supported import(s), 56.2 KB)
+[COMPATIBLE] Wuxia Space (wuxiaspace v1.0.4, English) · https://www.wuxiaspot.com
+  OK     : Ready (4 supported import(s), 6.0 KB)
+[COMPATIBLE] Wuxia World (wuxiaworld v0.6.0, English) · https://www.wuxiaworld.com/
+  OK     : Ready (3 supported import(s), 9.6 KB)
+[COMPATIBLE] Wuxiabox (wuxiap v1.0.3, English) · https://www.wuxiabox.com
+  OK     : Ready (4 supported import(s), 206.0 KB)
+[COMPATIBLE] Wuxiafox (wuxiacity v1.0.3, English) · https://www.wuxiafox.com
+  OK     : Ready (4 supported import(s), 113.3 KB)
+[COMPATIBLE] WuxiaV (wuxiav v1.0.3, English) · https://www.wuxiav.com
+  OK     : Ready (4 supported import(s), 6.0 KB)
+[COMPATIBLE] Ynver Moon (ynvermoon v1.0.1, English) · https://ynvermoon.wordpress.com
+  OK     : Ready (2 supported import(s), 6.0 KB)
+[COMPATIBLE] Hasu Translations (HasuTL v1.0.0, Español) · https://hasutl.wordpress.com/
+  OK     : Ready (2 supported import(s), 3.8 KB)
+[COMPATIBLE] LightNovelDaily (lightnoveldaily v1.0.1, Español) · https://lightnoveldaily.com
+  OK     : Ready (2 supported import(s), 5.6 KB)
+[COMPATIBLE] MiraiK Novels (miraiknovels v1.0.1, Español) · https://miraik.nextnovels.com
+  OK     : Ready (4 supported import(s), 9.2 KB)
+[COMPATIBLE] MTL Novel (ES) (mtlnovel-es v1.1.4, Español) · https://es.mtlnovels.com/
+  OK     : Ready (3 supported import(s), 6.1 KB)
+[COMPATIBLE] NOVA (nova v1.1.1, Español) · https://novelasligeras.net
+  OK     : Ready (3 supported import(s), 7.4 KB)
+[COMPATIBLE] Novel Translations (noveltranslations18 v1.0.1, Español) · https://noveltranslations18.blogspot.com/
+  OK     : Ready (3 supported import(s), 8.6 KB)
+[COMPATIBLE] NovelaenEspanol (novelaenespanol v1.0.1, Español) · https://novelaenespanol.com
+  OK     : Ready (4 supported import(s), 6.8 KB)
+[COMPATIBLE] Novelas Ligera (novelasligera v1.0.0, Español) · https://novelasligera.com/
+  OK     : Ready (2 supported import(s), 4.6 KB)
+[COMPATIBLE] Novelas MTL (novelasmtl v1.0.1, Español) · https://www.sinacortadores.com
+  OK     : Ready (2 supported import(s), 8.0 KB)
+[COMPATIBLE] Novelas Topcur (novelastopcur v1.0.1, Español) · https://animeshoy12.blogspot.com
+  OK     : Ready (3 supported import(s), 9.9 KB)
+[COMPATIBLE] Novels2 (novels2 v1.0.1, Español) · https://www.novels2.com
+  OK     : Ready (3 supported import(s), 5.2 KB)
+[COMPATIBLE] Novelyra (novelyra v1.0.2, Español) · https://novelyra.com/
+  OK     : Ready (4 supported import(s), 7.5 KB)
+[COMPATIBLE] Oasis Translations (oasistranslations v1.0.0, Español) · https://oasistranslations.wordpress.com/
+  OK     : Ready (2 supported import(s), 4.2 KB)
+[COMPATIBLE] ReinoWuxia (reinowuxia v1.0.1, Español) · http://www.reinowuxia.com/
+  OK     : Ready (2 supported import(s), 4.7 KB)
+[COMPATIBLE] SkyNovels (skynovels v1.1.0, Español) · https://www.skynovels.net/
+  OK     : Ready (2 supported import(s), 5.9 KB)
+[COMPATIBLE] TuNovelaLigera (tunovelaligera v1.2.2, Español) · https://tunovelaligera.com
+  OK     : Ready (4 supported import(s), 8.8 KB)
+[COMPATIBLE] Yuuki Tls (yuukitls v1.0.0, Español) · https://yuukitls.com/
+  OK     : Ready (2 supported import(s), 4.3 KB)
+[COMPATIBLE] Chireads (chireads v2.3.5, Français) · https://chireads.com
+  OK     : Ready (4 supported import(s), 11.3 KB)
+[COMPATIBLE] J-Garden (jgarden v1.0.6, Français) · https://j-garden.fr/
+  OK     : Ready (3 supported import(s), 9.1 KB)
+[COMPATIBLE] LightNovelVF (lightnovelvf v1.0.5, Français) · https://www.lightnovelvf.com/
+  OK     : Ready (3 supported import(s), 9.2 KB)
+[COMPATIBLE] MTL Novel (FR) (mtlnovel-fr v1.1.4, Français) · https://fr.mtlnovels.com/
+  OK     : Ready (3 supported import(s), 6.1 KB)
+[COMPATIBLE] NovelFrance (novelfrance v1.0.3, Français) · https://novelfrance.fr/
+  OK     : Ready (3 supported import(s), 7.7 KB)
+[COMPATIBLE] Trad-Index (tradindex v1.0.9, Français) · https://trad-index.com/
+  OK     : Ready (3 supported import(s), 8.6 KB)
+[COMPATIBLE] Novelki (novelki.pl v1.0.3, Polski) · https://novelki.pl
+  OK     : Ready (4 supported import(s), 7.0 KB)
+[COMPATIBLE] Anime Center BR (animecenterbr v1.0.1, Português) · https://animecenterbr.com
+  OK     : Ready (3 supported import(s), 8.8 KB)
+[COMPATIBLE] Blog do Amon Novels (blogdoamonnovels v1.0.2, Português) · https://www.blogdoamonnovels.com
+  OK     : Ready (2 supported import(s), 6.2 KB)
+[COMPATIBLE] Illusia (illusia v1.3.0, Português) · https://illusia.com.br
+  OK     : Ready (3 supported import(s), 7.5 KB)
+[COMPATIBLE] LaNovels (lanovels v1.0.1, Português) · https://lanovels.com
+  OK     : Ready (2 supported import(s), 5.6 KB)
+[COMPATIBLE] MTL Novel (PT) (mtlnovel-pt v1.1.4, Português) · https://pt.mtlnovels.com/
+  OK     : Ready (3 supported import(s), 6.1 KB)
+[COMPATIBLE] Novel Mania (novelmania.com.br v2.0.3, Português) · https://novelmania.com.br
+  OK     : Ready (3 supported import(s), 14.0 KB)
+[COMPATIBLE] Tsundoku Traduções (tsundoku v1.0.3, Português) · https://tsundoku.com.br
+  OK     : Ready (4 supported import(s), 7.7 KB)
+[COMPATIBLE] Hako (ln.hako v1.2.1, Tiếng Việt) · https://ln.hako.vn
+  OK     : Ready (5 supported import(s), 9.6 KB)
+[COMPATIBLE] Light Novel VN (lightnovel.vn v1.0.0, Tiếng Việt) · https://lightnovel.vn
+  OK     : Ready (3 supported import(s), 5.2 KB)
+[COMPATIBLE] Nettruyen (nettruyen v1.0.0, Tiếng Việt) · https://nettruyen.com.vn
+  OK     : Ready (3 supported import(s), 4.6 KB)
+[COMPATIBLE] TruyenDich (truyendich v1.0.1, Tiếng Việt) · https://truyendich.space
+  OK     : Ready (3 supported import(s), 6.4 KB)
+[COMPATIBLE] TruyenSS (truyenss.com v1.0.0, Tiếng Việt) · https://truyenss.com
+  OK     : Ready (4 supported import(s), 8.7 KB)
+[COMPATIBLE] WeTruyen (wetruyen v1.0.0, Tiếng Việt) · https://wetruyen.com
+  OK     : Ready (4 supported import(s), 7.9 KB)
+[COMPATIBLE] EpikNovel (epiknovel v1.0.0, Türkçe) · https://www.epiknovel.com/
+  OK     : Ready (2 supported import(s), 4.1 KB)
+[COMPATIBLE] MangaTR (mangatr v1.0.1, Türkçe) · https://manga-tr.com/
+  OK     : Ready (3 supported import(s), 9.8 KB)
+[COMPATIBLE] ThNovels (thnovels v1.0.1, Türkçe) · https://thnovels.com
+  OK     : Ready (2 supported import(s), 5.8 KB)
+[COMPATIBLE] Türkçe Novel Makine Çeviri (lnmakineceviri v1.0.1, Türkçe) · https://lnmakineceviri.blogspot.com
+  OK     : Ready (4 supported import(s), 10.1 KB)
+[COMPATIBLE] Bllate (API) (bllate-api v1.0.2, Русский) · https://bllate.org
+  OK     : Ready (4 supported import(s), 7.9 KB)
+[COMPATIBLE] Bookhamster (bookhamster v1.1.1, Русский) · https://bookhamster.ru
+  OK     : Ready (4 supported import(s), 11.0 KB)
+[COMPATIBLE] Bookriver (bookriver v1.0.1, Русский) · https://bookriver.ru
+  OK     : Ready (4 supported import(s), 8.6 KB)
+[COMPATIBLE] Erolate (API) (erolate-api v1.0.2, Русский) · https://erolate.org
+  OK     : Ready (4 supported import(s), 9.1 KB)
+[COMPATIBLE] EzNovels (eznovels v1.0.1, Русский) · https://eznovels.com
+  OK     : Ready (2 supported import(s), 5.8 KB)
+[COMPATIBLE] ficbook (ficbook v1.0.3, Русский) · https://ficbook.net
+  OK     : Ready (5 supported import(s), 124.9 KB)
+[COMPATIBLE] HexNovels (hexnovels v1.0.3, Русский) · https://hexnovels.me
+  OK     : Ready (3 supported import(s), 6.2 KB)
+[COMPATIBLE] Jaomix (jaomix.ru v1.0.3, Русский) · https://jaomix.ru
+  OK     : Ready (5 supported import(s), 10.4 KB)
+[COMPATIBLE] Lorachi (lorachi v1.0.3, Русский) · https://lorachi.baconana.com
+  OK     : Ready (3 supported import(s), 9.3 KB)
+[COMPATIBLE] MTL Novel (RU) (mtlnovel-ru v1.1.4, Русский) · https://ru.mtlnovels.com/
+  OK     : Ready (3 supported import(s), 6.2 KB)
+[COMPATIBLE] Neobook (neobook v1.0.4, Русский) · https://neobook.org
+  OK     : Ready (3 supported import(s), 7.1 KB)
+[COMPATIBLE] NovelCool (RU) (novelcool-ru v1.0.0, Русский) · https://ru.novelcool.com
+  OK     : Ready (4 supported import(s), 6.2 KB)
+[COMPATIBLE] NovelTL (TL v1.0.4, Русский) · https://novel.tl
+  OK     : Ready (4 supported import(s), 39.8 KB)
+[COMPATIBLE] Ranobe.life (ranobelife v1.0.1, Русский) · https://ranobe.life
+  OK     : Ready (4 supported import(s), 8.5 KB)
+[COMPATIBLE] Ranobe.me (ranobeme v1.0.1, Русский) · https://ranobe.me
+  OK     : Ready (3 supported import(s), 7.5 KB)
+[COMPATIBLE] RanobeHub (RNBH.org v2.0.1, Русский) · https://ranobehub.org
+  OK     : Ready (4 supported import(s), 53.9 KB)
+[COMPATIBLE] RanobeLib (RLIB v2.2.9, Русский) · https://ranobelib.me
+  OK     : Ready (6 supported import(s), 17.5 KB)
+[COMPATIBLE] Renovels (ReN v1.0.5, Русский) · https://renovels.org
+  OK     : Ready (5 supported import(s), 44.0 KB)
+[COMPATIBLE] Rulate (API) (rulate-api v1.0.2, Русский) · https://tl.rulate.ru
+  OK     : Ready (4 supported import(s), 8.0 KB)
+[COMPATIBLE] WebFandom (webfandom v1.0.1, Русский) · https://webfandom.ru
+  OK     : Ready (3 supported import(s), 8.7 KB)
+[COMPATIBLE] Автор Тудей (AT v1.2.4, Русский) · https://author.today
+  OK     : Ready (5 supported import(s), 12.3 KB)
+[COMPATIBLE] РанобэМир (ranobemir v1.0.2, Русский) · https://ranobemir.com
+  OK     : Ready (4 supported import(s), 6.0 KB)
+[COMPATIBLE] РанобэРФ (RNRF v1.0.3, Русский) · https://xn--80acm4afj.xn--p1ai
+  OK     : Ready (5 supported import(s), 5.5 KB)
+[COMPATIBLE] РуРанобэ (ruranobe v1.0.1, Русский) · https://ruranobe.ru
+  OK     : Ready (4 supported import(s), 39.8 KB)
+[COMPATIBLE] Свободный Мир Ранобэ (ifreedom v1.1.1, Русский) · https://ifreedom.su
+  OK     : Ready (4 supported import(s), 11.0 KB)
+[COMPATIBLE] Целлюлоза (zelluloza v1.0.5, Русский) · https://zelluloza.ru
+  OK     : Ready (5 supported import(s), 13.9 KB)
+[COMPATIBLE] BakaInUA (bakainua v3.1.7, Українська) · https://baka.in.ua
+  OK     : Ready (4 supported import(s), 8.0 KB)
+[COMPATIBLE] Смаколики (smakolykytl v1.0.1, Українська) · https://smakolykytl.site/
+  OK     : Ready (3 supported import(s), 5.3 KB)
+[COMPATIBLE] Golper City (golpercity v1.0.1, বাংলা) · https://golpercity.blogspot.com
+  OK     : Ready (2 supported import(s), 6.7 KB)
+[COMPATIBLE] Read All Day (อ่านทั้งวัน) (readallday v1.0.1, ไทย) · https://www.xn--72c5afc3e6a4acd3tpa.net
+  OK     : Ready (3 supported import(s), 8.8 KB)
+[COMPATIBLE] Azora Manga (azorafly v1.0.0, ‎العربية) · https://azorafly.com/
+  OK     : Ready (4 supported import(s), 6.7 KB)
+[COMPATIBLE] dilar tube (dilartube v1.0.3, ‎العربية) · https://golden.rest/
+  OK     : Ready (2 supported import(s), 5.0 KB)
+[COMPATIBLE] EightysixAR (eightysixar v1.0.1, ‎العربية) · https://eightysixar.blogspot.com
+  OK     : Ready (3 supported import(s), 7.6 KB)
+[COMPATIBLE] Galaxy Novels (galaxynovels v1.1.2, ‎العربية) · https://galaxynovels.com/
+  OK     : Ready (4 supported import(s), 7.9 KB)
+[COMPATIBLE] Rewayat Club (rewayatclub v1.0.4, ‎العربية) · https://rewayat.club/
+  OK     : Ready (3 supported import(s), 6.9 KB)
+[COMPATIBLE] Seanovel (seanovel v1.2.0, ‎العربية) · https://seanovel.org/
+  OK     : Ready (3 supported import(s), 6.0 KB)
+[COMPATIBLE] Sunovels (sunovels v1.0.2, ‎العربية) · https://sunovels.com/
+  OK     : Ready (3 supported import(s), 8.6 KB)
+[COMPATIBLE] روايات فانز (rewayatfans v4.2.0, ‎العربية) · https://rewayatfans.com/
+  OK     : Ready (2 supported import(s), 5.4 KB)
+[COMPATIBLE] روايه فانز (rewayahfans v1.0.0, ‎العربية) · https://rewayahfans.net/
+  OK     : Ready (2 supported import(s), 7.0 KB)
+[COMPATIBLE] مكتبة الخيال (mtlarabic v1.0.1, ‎العربية) · https://mtlarabic.com
+  OK     : Ready (4 supported import(s), 6.1 KB)
+[COMPATIBLE] مملكه الروايات (mknov v1.0.0, ‎العربية) · https://mknov.com
+  OK     : Ready (2 supported import(s), 13.6 KB)
+[COMPATIBLE] 69书吧 (69shu v0.2.2, 中文, 汉语, 漢語) · https://www.69shu.xyz
+  OK     : Ready (4 supported import(s), 7.0 KB)
+[COMPATIBLE] linovel (linovel v1.0.1, 中文, 汉语, 漢語) · https://www.linovel.net
+  OK     : Ready (3 supported import(s), 4.8 KB)
+[COMPATIBLE] Linovelib (linovelib v1.2.1, 中文, 汉语, 漢語) · https://www.bilinovel.com
+  OK     : Ready (4 supported import(s), 4.7 KB)
+[COMPATIBLE] Linovelib(繁體) (linovelib_tw v1.0.1, 中文, 汉语, 漢語) · https://tw.linovelib.com/
+  OK     : Ready (4 supported import(s), 7.7 KB)
+[COMPATIBLE] Quanben (quanben v1.1.2, 中文, 汉语, 漢語) · https://www.quanben.io/
+  OK     : Ready (4 supported import(s), 7.4 KB)
+[COMPATIBLE] 乐文小说网 (lewenn v1.0.1, 中文, 汉语, 漢語) · https://www.lewenn.com/
+  OK     : Ready (4 supported import(s), 5.6 KB)
+[COMPATIBLE] 爱下电子书 (ixdzs8 v2.2.10, 中文, 汉语, 漢語) · https://ixdzs8.com/
+  OK     : Ready (3 supported import(s), 7.1 KB)
+[COMPATIBLE] kakuyomu (kakuyomu v1.0.1, 日本語) · https://kakuyomu.jp
+  OK     : Ready (4 supported import(s), 6.9 KB)
+[COMPATIBLE] Syosetu (yomou.syosetu v1.1.5, 日本語) · https://yomou.syosetu.com/
+  OK     : Ready (4 supported import(s), 8.1 KB)
+[COMPATIBLE] Agitoon (agit.xyz v3.1.0, 조선말, 한국어) · https://agit664.xyz
+  OK     : Ready (2 supported import(s), 5.5 KB)
+
+================================================================
+END OF REPORT
+================================================================

@@ -1,5 +1,7 @@
 package com.lagradost.quicknovel.ui.download
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,11 +10,13 @@ import com.lagradost.cloudstream4.state.ActionHandler
 import com.lagradost.cloudstream4.state.DebounceQuery
 import com.lagradost.cloudstream4.state.DefaultStateContainer
 import com.lagradost.cloudstream4.state.StateContainer
+import com.lagradost.quicknovel.BaseApplication
 import com.lagradost.quicknovel.BaseApplication.Companion.getKey
 import com.lagradost.quicknovel.BaseApplication.Companion.getKeys
 import com.lagradost.quicknovel.BaseApplication.Companion.removeKey
 import com.lagradost.quicknovel.BaseApplication.Companion.setKey
 import com.lagradost.quicknovel.BookDownloader2
+import com.lagradost.quicknovel.CommonActivity.showToast
 import com.lagradost.quicknovel.BookDownloader2Helper.IMPORT_SOURCE_PDF
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.LIBRARY_CATEGORIES_ORDER
@@ -126,6 +130,8 @@ sealed class DownloadPageAction {
     data class BatchRefreshDownloads(val novelIds: List<Int>) : DownloadPageAction()
     data class AskBatchDelete(val novelIds: List<Int>) : DownloadPageAction()
     data class ConfirmBatchDelete(val novelIds: List<Int>) : DownloadPageAction()
+    data class ExportCategory(val categoryId: Int) : DownloadPageAction()
+    data class ImportCategoryPack(val uri: Uri) : DownloadPageAction()
 }
 
 class DownloadViewModel2(
@@ -146,6 +152,7 @@ class DownloadViewModel2(
     private val stateMutex = kotlinx.coroutines.sync.Mutex()
     private var downloadsMap: Map<Int, ImmutableSearchResponse> = emptyMap()
     private var bookmarkMaps: MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>> = hashMapOf()
+    private var customFallbackBookmarks: MutableMap<Int, ImmutableSearchResponse> = hashMapOf()
     private var categoryAssignmentsMap: Map<Int, Set<Int>> = emptyMap()
 
     override fun onAction(action: DownloadPageAction) {
@@ -437,6 +444,63 @@ class DownloadViewModel2(
                     }
                 }
             }
+
+            is DownloadPageAction.ExportCategory -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    val category = state.value.categories.firstOrNull { it.id == action.categoryId } ?: return@launch
+                    val items = stateMutex.withLock {
+                        val lookup = buildAllItemsLookup()
+                        when {
+                            category.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID -> downloadsMap.values.toList()
+                            category.isSystem -> bookmarkMaps[category.id]?.values?.toList().orEmpty()
+                            else -> categoryAssignmentsMap[category.id].orEmpty().mapNotNull { lookup[it] }
+                        }
+                    }
+                    if (items.isEmpty()) {
+                        showToast("'${category.name}' is empty — nothing to export.", Toast.LENGTH_SHORT)
+                        return@launch
+                    }
+                    val pack = withContext(Dispatchers.Default) {
+                        CategoryPackHelper.buildPack(
+                            categoryName = category.name,
+                            items = items,
+                            readTypeLookup = { id ->
+                                getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
+                            },
+                        )
+                    }
+                    CategoryPackHelper.writeShareablePackFile(ctx, pack)
+                        .onSuccess { file ->
+                            runCatching {
+                                CategoryPackHelper.sharePackFile(ctx, file, category.name)
+                            }.onFailure { err ->
+                                showToast("Saved ${file.name}, but couldn't open share sheet: ${err.message}", Toast.LENGTH_LONG)
+                            }
+                        }
+                        .onFailure { err ->
+                            showToast("Export failed: ${err.message}", Toast.LENGTH_LONG)
+                        }
+                }
+            }
+
+            is DownloadPageAction.ImportCategoryPack -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    CategoryPackHelper.importPackFromUri(ctx, action.uri)
+                        .onSuccess { result ->
+                            val actionWord = if (result.createdCategory) "Created" else "Updated"
+                            showToast(
+                                "$actionWord '${result.categoryName}' (+${result.importedCount} new, ${result.mergedExistingCount} merged)",
+                                Toast.LENGTH_LONG,
+                            )
+                            loadAll()
+                        }
+                        .onFailure { err ->
+                            showToast("Import failed: ${err.message}", Toast.LENGTH_LONG)
+                        }
+                }
+            }
         }
     }
 
@@ -477,7 +541,10 @@ class DownloadViewModel2(
     }
 
     private fun buildAllItemsLookup(): Map<Int, ImmutableSearchResponse> {
-        val merged = LinkedHashMap<Int, ImmutableSearchResponse>(downloadsMap.size + 64)
+        val merged = LinkedHashMap<Int, ImmutableSearchResponse>(
+            downloadsMap.size + customFallbackBookmarks.size + 64
+        )
+        merged.putAll(customFallbackBookmarks)
         for (bm in bookmarkMaps.values) {
             merged.putAll(bm)
         }
@@ -557,12 +624,20 @@ class DownloadViewModel2(
             for (map in bookmarkMaps.values) {
                 map.remove(id)
             }
-            if (result != null && bookmarkState != null) {
+            val inCustomFolder = categoryAssignmentsMap.values.any { id in it }
+            if (result != null) {
                 val readType = ReadType.fromSpinner(bookmarkState)
+                val response = ImmutableSearchResponse.from(result)
                 if (readType != ReadType.NONE) {
-                    bookmarkMaps.getOrPut(readType.prefValue) { hashMapOf() }[id] =
-                        ImmutableSearchResponse.from(result)
+                    bookmarkMaps.getOrPut(readType.prefValue) { hashMapOf() }[id] = response
+                    customFallbackBookmarks.remove(id)
+                } else if (inCustomFolder) {
+                    customFallbackBookmarks[id] = response
+                } else {
+                    customFallbackBookmarks.remove(id)
                 }
+            } else {
+                customFallbackBookmarks.remove(id)
             }
         }
         rebuildPagesLocked()
@@ -827,12 +902,25 @@ class DownloadViewModel2(
             ReadType.READING.prefValue to hashMapOf(),
         )
         val keys = getKeys(RESULT_BOOKMARK_STATE)
+        val loadedIds = hashSetOf<Int>()
         for (key in keys ?: emptyList()) {
             runCatching {
                 val type = getKey<Int>(key) ?: return@runCatching
                 val id = key.replaceFirst(RESULT_BOOKMARK_STATE, RESULT_BOOKMARK)
                 val cached = getKey<ResultCached>(id) ?: return@runCatching
                 loadedBookmarks[type]?.put(cached.id, ImmutableSearchResponse.from(cached))
+                loadedIds.add(cached.id)
+            }
+        }
+
+        // Also load RESULT_BOOKMARK entries belonging to custom folders even without a default ReadType.
+        val loadedCustomFallbacks = hashMapOf<Int, ImmutableSearchResponse>()
+        val assignedIds = savedAssignments.values.flatten().toSet()
+        for (assignedId in assignedIds) {
+            if (assignedId in loadedIds) continue
+            runCatching {
+                val cached = getKey<ResultCached>(RESULT_BOOKMARK, assignedId.toString()) ?: return@runCatching
+                loadedCustomFallbacks[assignedId] = ImmutableSearchResponse.from(cached)
             }
         }
 
@@ -843,6 +931,7 @@ class DownloadViewModel2(
         stateMutex.withLock {
             downloadsMap = loadedDownloads
             bookmarkMaps = loadedBookmarks
+            customFallbackBookmarks = loadedCustomFallbacks
             categoryAssignmentsMap = savedAssignments
         }
 

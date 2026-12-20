@@ -174,31 +174,38 @@ object FaqWikiProvider : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
         val ajaxResults = runCatching {
-            val searchUrl = "$siteRoot/wp-admin/admin-ajax.php"
-            val response = app.post(
-                searchUrl,
-                headers = mapOf("Referer" to mainUrl),
-                data = mapOf(
-                    "action" to "ajaxsearchlite_search",
-                    "aslp" to query,
-                    "asid" to "1",
-                    "options" to "customset[]=page&asl_gen[]=excerpt&asl_gen[]=content&asl_gen[]=title&qtranslate_lang=0&filters_initial=1&filters_changed=0",
-                    "asl_req_json" to "1"
-                )
-            ).parsed<SearchResult>()
-
-            response.html?.let { html ->
-                Jsoup.parse(html).select("div.item").mapNotNull { h ->
-                    val name = h.selectFirst("h3")?.text()?.trim() ?: return@mapNotNull null
-                    val href = h.selectFirst("a")?.attr("href")?.trim() ?: return@mapNotNull null
-                    newSearchResponse(
-                        name = name,
-                        url = normalizeNovelUrl(href)
-                    ) {
-                        posterUrl = fixUrlNull(extractFaqWikiImageUrl(h.selectFirst("img"), siteRoot))
-                    }
+            kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                val searchUrl = "$siteRoot/wp-admin/admin-ajax.php"
+                val raw = app.post(
+                    searchUrl,
+                    headers = mapOf("Referer" to mainUrl),
+                    data = mapOf(
+                        "action" to "ajaxsearchlite_search",
+                        "aslp" to trimmed,
+                        "asid" to "1",
+                        "options" to "customset[]=page&asl_gen[]=excerpt&asl_gen[]=content&asl_gen[]=title&qtranslate_lang=0&filters_initial=1&filters_changed=0",
+                        "asl_req_json" to "1"
+                    )
+                ).text.trim()
+                if (raw.isBlank() || (!raw.startsWith("{") && !raw.startsWith("["))) {
+                    return@withTimeoutOrNull emptyList()
                 }
+                val response = com.lagradost.quicknovel.DataStore.mapper.readValue(raw, SearchResult::class.java)
+                response.html?.let { html ->
+                    Jsoup.parse(html).select("div.item").mapNotNull { h ->
+                        val name = h.selectFirst("h3")?.text()?.trim() ?: return@mapNotNull null
+                        val href = h.selectFirst("a")?.attr("href")?.trim() ?: return@mapNotNull null
+                        newSearchResponse(
+                            name = name,
+                            url = normalizeNovelUrl(href)
+                        ) {
+                            posterUrl = fixUrlNull(extractFaqWikiImageUrl(h.selectFirst("img"), siteRoot))
+                        }
+                    }
+                } ?: emptyList()
             } ?: emptyList()
         }.getOrElse { error ->
             if (com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error) != null) {
@@ -209,8 +216,10 @@ object FaqWikiProvider : MainAPI() {
 
         if (ajaxResults.isNotEmpty()) return ajaxResults
 
-        val document = app.get(mainUrl).document
-        return parseFaqWikiNovels(document, filterQuery = query, siteRoot = siteRoot).map { novel ->
+        val document = kotlinx.coroutines.withTimeoutOrNull(9_000L) {
+            app.get(mainUrl).document
+        } ?: return emptyList()
+        return parseFaqWikiNovels(document, filterQuery = trimmed, siteRoot = siteRoot).map { novel ->
             newSearchResponse(name = novel.name, url = novel.url) {
                 posterUrl = fixUrlNull(novel.posterUrl)
             }

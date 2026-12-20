@@ -42,6 +42,18 @@ class AppSettings internal constructor(
     val history = HistoryPagePreferences(preferences)
     val downloads = DownloadPagePreferences(preferences)
     val main = MainPagePreferences(preferences)
+    val sync = SyncPreferences(preferences)
+}
+
+class SyncPreferences(preferences: PreferenceStore) {
+    val syncBookmarks = preferences.getBoolean("sync_include_bookmarks", true)
+    val syncSettings = preferences.getBoolean("sync_include_settings", true)
+    val syncProgress = preferences.getBoolean("sync_include_progress", true)
+    val cloudFolderUri = preferences.getString("cloud_sync_folder_uri", "")
+    val lastCloudSyncMs = preferences.getLong("cloud_sync_last_ms", 0L)
+    val tgDeleteLocalAfterUpload = preferences.getBoolean("tg_delete_local_after_upload", false)
+    val tgCompileBeforeBackup = preferences.getBoolean("tg_compile_before_backup", false)
+    val tgIncludeAppBackupJson = preferences.getBoolean("tg_include_app_backup_json", true)
 }
 
 class MainPagePreferences(preferences: PreferenceStore) {

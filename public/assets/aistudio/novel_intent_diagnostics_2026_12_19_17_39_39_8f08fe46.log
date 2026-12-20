@@ -1,0 +1,117 @@
+================================================================
+NOVEL INTENT — PROVIDER & EXTENSION DIAGNOSTICS REPORT
+================================================================
+Generated : 2026-12-19 17:39:39 GMT+05:30
+App Ver   : 3.9.1-DEBUG
+Android   : 16 (API 36)
+Device    : realme RMX5253
+Supported LNReader modules (14):
+  @/types/constants, @libs/aes, @libs/defaultCover, @libs/fetch, @libs/filterInputs, @libs/isAbsoluteUrl, @libs/novelStatus, @libs/pluginError, @libs/storage, @libs/utils, cheerio, dayjs, htmlparser2, urlencode
+
+----------------------------------------------------------------
+INSTALLED PROVIDER LIVE TESTS (49 tested)
+OK: 33 | Cloudflare: 0 | Empty: 11 | Error: 5
+----------------------------------------------------------------
+[ERROR] [BUILTIN] Chrysanthemum Garden (en) · 210ms
+  -> No content to map due to end-of-input
+ at [Source: (String)""; line: 1, column: 0]
+[ERROR] [BUILTIN] FaqWiki (en) · 20004ms
+  -> Timed out waiting for 20000 ms
+[ERROR] [EXT] Lunox Scans (en) · 1336ms · HTTP 404
+  -> LNReader extension 'Lunox Scans' failed during searchNovels: PluginError: Content not found (404), it may have been removed from this source.
+[ERROR] [BUILTIN] NovelFire (en) · 20020ms
+  -> Timed out waiting for 20000 ms
+[ERROR] [BUILTIN] NovLove (en) · 20002ms
+  -> Timed out waiting for 20000 ms
+[EMPTY] [BUILTIN] AllNovel (en) · 753ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] Annas Archive (en) · 1149ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] Asian Novel (en) · 1882ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] FanMTL (en) · 3027ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] Graycity (en) · 2004ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] Light Novel Translations (en) · 1208ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] Luxon Scan (en) · 795ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] NoBadNovel (en) · 1082ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] NovelFull-Net (en) · 665ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] ReadFrom.Net (en) · 15225ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[EMPTY] [BUILTIN] WuxiaWorld (en) · 403ms · HTTP 200
+  -> 0 search hit(s) (probe returned 0 matches for "shadow")
+[OK] [BUILTIN] Bright Novel (en) · 938ms · HTTP 200
+  -> 10 search hit(s)
+[OK] [BUILTIN] Chikari (en) · 689ms · HTTP 200
+  -> 18 search hit(s)
+[OK] [EXT] Fenrir Realm (en) · 1051ms · HTTP 200
+  -> 4 search hit(s)
+[OK] [BUILTIN] FenrirRealm (en) · 618ms · HTTP 200
+  -> 4 search hit(s)
+[OK] [EXT] Free Web Novel (en) · 4368ms · HTTP 200
+  -> 100 search hit(s)
+[OK] [BUILTIN] FreeWebNovel (en) · 772ms · HTTP 200
+  -> 20 search hit(s)
+[OK] [BUILTIN] HiraethTranslation (en) · 1002ms · HTTP 200
+  -> 10 search hit(s)
+[OK] [BUILTIN] Inori (en) · 1909ms · HTTP 200
+  -> 3 search hit(s)
+[OK] [BUILTIN] LibRead (en) · 1107ms · HTTP 200
+  -> 50 search hit(s)
+[OK] [BUILTIN] LnMTL (en) · 24ms · HTTP 200
+  -> 3 search hit(s)
+[OK] [BUILTIN] MtlNovel (en) · 1205ms · HTTP 200
+  -> 12 search hit(s)
+[OK] [BUILTIN] Novel Buddy (en) · 917ms · HTTP 200
+  -> 12 search hit(s)
+[OK] [BUILTIN] Novel Light (en) · 2227ms · HTTP 200
+  -> 1 search hit(s)
+[OK] [BUILTIN] Novel Phoenix (en) · 940ms · HTTP 200
+  -> 32 search hit(s)
+[OK] [EXT] Novel Ping (en) · 13125ms · HTTP 200
+  -> 100 search hit(s)
+[OK] [BUILTIN] NovelArrow (en) · 15811ms · HTTP 200
+  -> 209 search hit(s)
+[OK] [BUILTIN] NovelBin (en) · 1076ms · HTTP 200
+  -> 5 search hit(s)
+[OK] [BUILTIN] NovelFull (en) · 476ms · HTTP 200
+  -> 5 search hit(s)
+[OK] [BUILTIN] PawRead (en) · 3139ms · HTTP 200
+  -> 2 search hit(s)
+[OK] [BUILTIN] Ranobes (en) · 1430ms · HTTP 200
+  -> 10 search hit(s)
+[OK] [BUILTIN] Ranovel (en) · 906ms · HTTP 200
+  -> 10 search hit(s)
+[OK] [BUILTIN] ReadHive (en) · 1178ms · HTTP 200
+  -> 4 search hit(s)
+[OK] [BUILTIN] ReadNovelFreeBook (en) · 1118ms · HTTP 200
+  -> 16 search hit(s)
+[OK] [BUILTIN] ReadNovelFull (en) · 326ms · HTTP 200
+  -> 10 search hit(s)
+[OK] [BUILTIN] Royal Road (en) · 716ms · HTTP 200
+  -> 50 search hit(s)
+[OK] [BUILTIN] Scribblehub (en) · 4136ms · HTTP 200
+  -> 25 search hit(s)
+[OK] [BUILTIN] ScrollersPub (en) · 1616ms · HTTP 200
+  -> 20 search hit(s)
+[OK] [BUILTIN] SonicMTL (en) · 6353ms · HTTP 200
+  -> 12 search hit(s)
+[OK] [BUILTIN] Wattpad (en) · 989ms · HTTP 200
+  -> 15 search hit(s)
+[OK] [BUILTIN] WTR-LAB (en) · 998ms · HTTP 200
+  -> 10 search hit(s)
+[OK] [EXT] WTR-LAB (LNReader: WTRLAB) (en) · 6028ms · HTTP 200
+  -> 50 search hit(s)
+[OK] [BUILTIN] WuxiaBox (en) · 15382ms · HTTP 200
+  -> 268 search hit(s)
+[OK] [BUILTIN] WuxiaClick (en) · 1710ms · HTTP 200
+  -> 24 search hit(s)
+
+================================================================
+END OF REPORT
+================================================================

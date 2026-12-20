@@ -473,9 +473,26 @@ data class LiveChapterData(
 data class TextReplacementRule(
     val find: String,
     val replace: String,
+    /** null = global (all novels); non-null normalized key = applies only to that novel. */
+    val scopeBookKey: String? = null,
 )
 
 private const val TEXT_REPLACEMENTS_KEY = "reader_text_replacements"
+
+internal fun buildBookReplacementKey(apiName: String?, title: String?): String? {
+    val cleanTitle = title?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+    val cleanApi = apiName?.trim()?.lowercase(Locale.ROOT).orEmpty().ifEmpty { "local" }
+    return "$cleanApi::$cleanTitle"
+}
+
+internal fun filterTextReplacementsForBook(
+    rules: List<TextReplacementRule>,
+    bookKey: String?,
+): List<TextReplacementRule> =
+    rules.filter { rule ->
+        val scope = rule.scopeBookKey?.trim()?.takeIf { it.isNotEmpty() }
+        scope == null || (bookKey != null && scope.equals(bookKey, ignoreCase = true))
+    }
 
 /**
  * Converts both current rule objects and legacy JSON/Jackson map values into
@@ -490,11 +507,15 @@ internal fun normalizeTextReplacementRules(stored: Any?): List<TextReplacementRu
 
     return entries.mapNotNull { entry ->
         when (entry) {
-            is TextReplacementRule -> entry
+            is TextReplacementRule -> entry.copy(
+                scopeBookKey = entry.scopeBookKey?.trim()?.takeIf { it.isNotEmpty() }
+            )
             is Map<*, *> -> {
                 val find = (entry["find"] ?: entry["Find"]) as? String
                 val replace = (entry["replace"] ?: entry["Replace"]) as? String ?: ""
-                find?.takeIf { it.isNotBlank() }?.let { TextReplacementRule(it, replace) }
+                val scopeRaw = (entry["scopeBookKey"] ?: entry["bookKey"]) as? String
+                val scope = scopeRaw?.trim()?.takeIf { it.isNotEmpty() }
+                find?.takeIf { it.isNotBlank() }?.let { TextReplacementRule(it, replace, scope) }
             }
             else -> null
         }
@@ -1178,11 +1199,20 @@ class ReadActivityViewModel : ViewModel() {
         }
     }
 
+    fun getCurrentBookReplacementKey(): String? {
+        if (!::book.isInitialized) return null
+        val apiName = (book as? QuickBook)?.data?.meta?.apiName
+        return buildBookReplacementKey(apiName, runCatching { book.title() }.getOrNull())
+    }
+
+    fun getTextReplacementsForCurrentBook(): List<TextReplacementRule> =
+        filterTextReplacementsForBook(getTextReplacements(), getCurrentBookReplacementKey())
+
     private fun applyTextReplacements(
         rendered: Spanned,
         input: ArrayList<TextSpan>
     ): Pair<Spanned, ArrayList<TextSpan>> =
-        applyTextReplacementRules(rendered, input, getTextReplacements())
+        applyTextReplacementRules(rendered, input, getTextReplacementsForCurrentBook())
 
     @Throws(MLException::class)
     private suspend fun translate(

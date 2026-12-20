@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +56,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -103,6 +106,8 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -163,6 +168,7 @@ import com.lagradost.quicknovel.util.InAppUpdater
 import com.lagradost.quicknovel.util.InAppUpdater.Companion.checkUpdateStatus
 import com.lagradost.quicknovel.util.InAppUpdater.Companion.runAutoUpdate
 import com.lagradost.quicknovel.util.SubtitleHelper
+import com.lagradost.quicknovel.util.TelegramBackupHelper
 import com.lagradost.quicknovel.util.UIHelper.clipboardHelper
 import com.mihon.common.preference.AndroidPreferenceStore
 import com.mihon.common.preference.PreferenceData
@@ -793,24 +799,154 @@ object SettingScreen : SearchableSettings {
         val downloads =
             getFilePreference(FileHelper.epub, store, stringResource(R.string.download_path_pref))
 
+        val syncBookmarksEnabled by settings.sync.syncBookmarks.collectAsState()
+        val syncSettingsEnabled by settings.sync.syncSettings.collectAsState()
+        val syncProgressEnabled by settings.sync.syncProgress.collectAsState()
+        val currentBackupScope = remember(syncBookmarksEnabled, syncSettingsEnabled, syncProgressEnabled) {
+            BackupUtils.BackupScope(
+                includeBookmarks = syncBookmarksEnabled,
+                includeSettings = syncSettingsEnabled,
+                includeProgress = syncProgressEnabled,
+            )
+        }
+        var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+        var pendingRestoreSummary by remember { mutableStateOf<BackupUtils.BackupSummary?>(null) }
+
         val restoreFileSelector =
             rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri == null) return@rememberLauncherForActivityResult
                 scope.launch {
-                    BackupUtils.restoreFromUri(context, uri).onFailure { error ->
+                    BackupUtils.inspectBackup(context, uri).onFailure { error ->
                         logError(error)
                         showToast(
-                            txt(R.string.restore_failed_format, error.toString())
+                            txt(R.string.restore_failed_format, error.message ?: error.toString())
                         )
-                    }.onSuccess {
-                        showToast(
-                            R.string.restore_success,
-                            Toast.LENGTH_LONG
-                        )
-                        activity?.recreate()
+                    }.onSuccess { summary ->
+                        pendingRestoreUri = uri
+                        pendingRestoreSummary = summary
                     }
                 }
             }
+
+        if (pendingRestoreUri != null && pendingRestoreSummary != null) {
+            val summary = pendingRestoreSummary!!
+            val targetUri = pendingRestoreUri!!
+            val glassStyle = LocalGlassStyle.current
+            val formattedDate = remember(summary.createdAt) {
+                if (summary.createdAt > 0L) {
+                    SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()).format(Date(summary.createdAt))
+                } else {
+                    "Unknown date"
+                }
+            }
+            AlertDialog(
+                onDismissRequest = {
+                    pendingRestoreUri = null
+                    pendingRestoreSummary = null
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                    alpha = glassStyle.containerAlpha.coerceIn(0.86f, 0.98f)
+                ),
+                shape = GlassCardShape(),
+                title = {
+                    Text(
+                        text = "Restore Backup Preview",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "${summary.appName} · v${summary.schemaVersion} · $formattedDate",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(shape = RoundedCornerShape(14.dp)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text("Bookmarks: ${summary.bookmarkCount}", style = MaterialTheme.typography.bodyMedium)
+                                Text("Custom categories: ${summary.customCategoryCount}", style = MaterialTheme.typography.bodyMedium)
+                                Text("App settings: ${summary.settingsCount}", style = MaterialTheme.typography.bodyMedium)
+                                Text("Progress & history entries: ${summary.progressCount}", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Text(
+                            text = "Safe Merge keeps existing novel covers, merges custom folders, and respects your Cloud Sync toggles.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = {
+                            pendingRestoreUri = null
+                            pendingRestoreSummary = null
+                            scope.launch {
+                                BackupUtils.restoreFromUri(
+                                    context = context,
+                                    uri = targetUri,
+                                    scope = currentBackupScope,
+                                    mergeExisting = true,
+                                ).onFailure { error ->
+                                    logError(error)
+                                    showToast(txt(R.string.restore_failed_format, error.message ?: error.toString()))
+                                }.onSuccess {
+                                    showToast(R.string.restore_success, Toast.LENGTH_LONG)
+                                    activity?.recreate()
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Safe Merge")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(
+                            onClick = {
+                                pendingRestoreUri = null
+                                pendingRestoreSummary = null
+                                scope.launch {
+                                    BackupUtils.restoreFromUri(
+                                        context = context,
+                                        uri = targetUri,
+                                        scope = currentBackupScope,
+                                        mergeExisting = false,
+                                    ).onFailure { error ->
+                                        logError(error)
+                                        showToast(txt(R.string.restore_failed_format, error.message ?: error.toString()))
+                                    }.onSuccess {
+                                        showToast(R.string.restore_success, Toast.LENGTH_LONG)
+                                        activity?.recreate()
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Replace")
+                        }
+                        TextButton(
+                            onClick = {
+                                pendingRestoreUri = null
+                                pendingRestoreSummary = null
+                            }
+                        ) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    }
+                },
+            )
+        }
 
         val wallpaperPicker =
             rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -1904,7 +2040,7 @@ object SettingScreen : SearchableSettings {
                         subtitle = null,
                         onClick = {
                             scope.launch {
-                                BackupUtils.createBackupFile(context, activity)
+                                BackupUtils.createBackupFile(context, activity, currentBackupScope)
                                     .onFailure { error ->
                                         logError(error)
                                         if (error.message != null) {
@@ -2146,8 +2282,27 @@ object SettingScreen : SearchableSettings {
             )
 
         val storageGroup = Preference.PreferenceGroup(
-                title = "Storage Locations & Cache",
+                title = "Backup & Storage Locations",
                 preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.CustomPreference(
+                        title = "Cloud Sync & Preferences",
+                        content = {
+                            CloudSyncCrystalCard(
+                                settings = settings,
+                                backupScope = currentBackupScope,
+                                onRestored = { activity?.recreate() },
+                            )
+                        },
+                    ),
+                    Preference.PreferenceItem.CustomPreference(
+                        title = "Telegram Cloud Backup",
+                        content = {
+                            TelegramBackupCrystalCard(
+                                settings = settings,
+                                backupScope = currentBackupScope,
+                            )
+                        },
+                    ),
                     downloads,
                     backup,
                     logcat,
@@ -4250,6 +4405,521 @@ private fun ProviderDiagnosticsDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CloudSyncCrystalCard(
+    settings: com.lagradost.cloudstream4.AppSettings,
+    backupScope: BackupUtils.BackupScope,
+    onRestored: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val glassStyle = LocalGlassStyle.current
+
+    val syncBookmarks by settings.sync.syncBookmarks.collectAsState()
+    val syncSettings by settings.sync.syncSettings.collectAsState()
+    val syncProgress by settings.sync.syncProgress.collectAsState()
+    val savedFolderUri by settings.sync.cloudFolderUri.collectAsState()
+    val lastSyncMs by settings.sync.lastCloudSyncMs.collectAsState()
+
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Cloud Folder, 1 = Preferences
+    var busy by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(uri, flags)
+        }
+        settings.sync.cloudFolderUri.set(uri.toString())
+        statusMessage = "Sync folder linked."
+        showToast("Cloud sync folder linked", Toast.LENGTH_SHORT)
+    }
+
+    val lastSyncLabel = remember(lastSyncMs) {
+        if (lastSyncMs > 0L) {
+            "Last synced ${SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(lastSyncMs))}"
+        } else {
+            "Not synced yet"
+        }
+    }
+
+    Surface(
+        shape = GlassCardShape(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+            alpha = glassStyle.containerAlpha.coerceIn(0.68f, 0.94f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(GlassCardShape())
+            .liquidGlass(shape = GlassCardShape(), accentGlow = expanded),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.cs3_cloud),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Cloud Sync & Preferences",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (savedFolderUri.isNotBlank()) "Folder linked · $lastSyncLabel" else "Configure backup scope & cloud folder",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_down_24),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = activeTab == 0,
+                            onClick = { activeTab = 0 },
+                            label = { Text("Cloud Folder") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilterChip(
+                            selected = activeTab == 1,
+                            onClick = { activeTab = 1 },
+                            label = { Text("Sync Scope") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    if (activeTab == 0) {
+                        Text(
+                            text = "Link any folder from Google Drive, Nextcloud, Dropbox, Syncthing, or local storage. Works without Play Services OAuth.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = { runCatching { folderPicker.launch(null) } },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.folder_24px),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(if (savedFolderUri.isBlank()) "Link Cloud / Drive Folder" else "Change Sync Folder")
+                        }
+                        if (savedFolderUri.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    enabled = !busy,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        val uri = runCatching { Uri.parse(savedFolderUri) }.getOrNull() ?: return@Button
+                                        busy = true
+                                        statusMessage = "Syncing to folder…"
+                                        scope.launch {
+                                            BackupUtils.syncToFolder(context, uri, backupScope)
+                                                .onSuccess { name ->
+                                                    settings.sync.lastCloudSyncMs.set(System.currentTimeMillis())
+                                                    statusMessage = "Synced $name"
+                                                    showToast("Synced $name", Toast.LENGTH_SHORT)
+                                                }
+                                                .onFailure { err ->
+                                                    statusMessage = "Sync failed: ${err.message}"
+                                                    showToast("Sync failed: ${err.message}", Toast.LENGTH_LONG)
+                                                }
+                                            busy = false
+                                        }
+                                    },
+                                ) {
+                                    Text("Sync Now")
+                                }
+                                OutlinedButton(
+                                    enabled = !busy,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        val uri = runCatching { Uri.parse(savedFolderUri) }.getOrNull() ?: return@OutlinedButton
+                                        busy = true
+                                        statusMessage = "Restoring latest…"
+                                        scope.launch {
+                                            BackupUtils.restoreLatestFromFolder(
+                                                context = context,
+                                                folderUri = uri,
+                                                scope = backupScope,
+                                                mergeExisting = true,
+                                            ).onSuccess { summary ->
+                                                statusMessage = "Merged ${summary.bookmarkCount} bookmarks & ${summary.customCategoryCount} folders"
+                                                showToast(R.string.restore_success, Toast.LENGTH_LONG)
+                                                onRestored()
+                                            }.onFailure { err ->
+                                                statusMessage = "Restore failed: ${err.message}"
+                                                showToast("Restore failed: ${err.message}", Toast.LENGTH_LONG)
+                                            }
+                                            busy = false
+                                        }
+                                    },
+                                ) {
+                                    Text("Restore Latest")
+                                }
+                            }
+                        }
+                        if (statusMessage != null) {
+                            Text(
+                                text = statusMessage!!,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SyncToggleRow(
+                                title = "Sync Bookmarks & Library",
+                                subtitle = "Default statuses, custom folders, covers & assignments",
+                                checked = syncBookmarks,
+                                onCheckedChange = { settings.sync.syncBookmarks.set(it) },
+                            )
+                            SyncToggleRow(
+                                title = "Sync App Settings",
+                                subtitle = "Appearance presets, reader preferences & layout (never includes bot tokens)",
+                                checked = syncSettings,
+                                onCheckedChange = { settings.sync.syncSettings.set(it) },
+                            )
+                            SyncToggleRow(
+                                title = "Sync Progress & History",
+                                subtitle = "Last read chapter, scroll position & reading time",
+                                checked = syncProgress,
+                                onCheckedChange = { settings.sync.syncProgress.set(it) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+@Composable
+private fun TelegramBackupCrystalCard(
+    settings: com.lagradost.cloudstream4.AppSettings,
+    backupScope: BackupUtils.BackupScope,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val glassStyle = LocalGlassStyle.current
+
+    // Always empty by default unless the user explicitly enters their own credentials.
+    var botToken by remember { mutableStateOf(TelegramBackupHelper.getBotToken(context)) }
+    var chatId by remember { mutableStateOf(TelegramBackupHelper.getChatId(context)) }
+    var tokenVisible by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var progressText by remember { mutableStateOf<String?>(null) }
+
+    val deleteAfterUpload by settings.sync.tgDeleteLocalAfterUpload.collectAsState()
+    val includeAppJson by settings.sync.tgIncludeAppBackupJson.collectAsState()
+    val lastTgBackupMs = remember(busy) { TelegramBackupHelper.getLastBackupMs(context) }
+
+    Surface(
+        shape = GlassCardShape(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+            alpha = glassStyle.containerAlpha.coerceIn(0.68f, 0.94f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(GlassCardShape())
+            .liquidGlass(shape = GlassCardShape(), accentGlow = expanded),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_outline_share_24),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Telegram Cloud Backup",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (lastTgBackupMs > 0L) {
+                            "Last backup ${SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(lastTgBackupMs))}"
+                        } else {
+                            "Back up EPUBs & library JSON to your private Telegram bot"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(onClick = { showGuide = true }) {
+                    Text("Guide")
+                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_down_24),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = botToken,
+                        onValueChange = { botToken = it },
+                        label = { Text("Telegram Bot Token") },
+                        placeholder = { Text("Paste token from @BotFather") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { tokenVisible = !tokenVisible }) {
+                                Text(if (tokenVisible) "Hide" else "Show")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = chatId,
+                        onValueChange = { chatId = it },
+                        label = { Text("Telegram Chat ID") },
+                        placeholder = { Text("Your numeric ID or @channel") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SyncToggleRow(
+                        title = "Include library & settings JSON",
+                        subtitle = "Uploads a scoped backup alongside local EPUB files (excludes bot token)",
+                        checked = includeAppJson,
+                        onCheckedChange = { settings.sync.tgIncludeAppBackupJson.set(it) },
+                    )
+                    SyncToggleRow(
+                        title = "Delete local EPUB after upload",
+                        subtitle = "Frees device storage once each EPUB finishes uploading to Telegram",
+                        checked = deleteAfterUpload,
+                        onCheckedChange = { settings.sync.tgDeleteLocalAfterUpload.set(it) },
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                TelegramBackupHelper.saveCredentials(context, botToken, chatId)
+                                busy = true
+                                progressText = "Testing Telegram connection…"
+                                scope.launch {
+                                    TelegramBackupHelper.testConnection(botToken, chatId)
+                                        .onSuccess { msg ->
+                                            progressText = msg
+                                            showToast(msg, Toast.LENGTH_SHORT)
+                                        }
+                                        .onFailure { err ->
+                                            progressText = err.message
+                                            showToast(err.message ?: "Connection failed", Toast.LENGTH_LONG)
+                                        }
+                                    busy = false
+                                }
+                            },
+                        ) {
+                            Text("Test")
+                        }
+                        Button(
+                            enabled = !busy,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1.6f),
+                            onClick = {
+                                TelegramBackupHelper.saveCredentials(context, botToken, chatId)
+                                busy = true
+                                progressText = "Starting Telegram backup…"
+                                scope.launch {
+                                    TelegramBackupHelper.backupAppDataAndEpubs(
+                                        context = context,
+                                        scope = backupScope,
+                                        includeAppBackupJson = includeAppJson,
+                                        deleteLocalEpubAfterUpload = deleteAfterUpload,
+                                        onProgress = { msg -> progressText = msg },
+                                    ).onSuccess { summary ->
+                                        val detail = buildString {
+                                            append("Uploaded ${summary.uploadedCount} file(s)")
+                                            if (summary.skippedCount > 0) append(" · skipped ${summary.skippedCount} (>49 MB)")
+                                            if (summary.deletedLocalCount > 0) append(" · freed ${summary.deletedLocalCount} local")
+                                            if (summary.failedNames.isNotEmpty()) append(" · failed ${summary.failedNames.size}")
+                                        }
+                                        progressText = detail
+                                        showToast(detail, Toast.LENGTH_LONG)
+                                    }.onFailure { err ->
+                                        progressText = err.message
+                                        showToast(err.message ?: "Backup failed", Toast.LENGTH_LONG)
+                                    }
+                                    busy = false
+                                }
+                            },
+                        ) {
+                            Text(if (busy) "Backing up…" else "Backup Now")
+                        }
+                    }
+
+                    if (busy) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (!progressText.isNullOrBlank()) {
+                        Text(
+                            text = progressText!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showGuide) {
+        AlertDialog(
+            onDismissRequest = { showGuide = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                alpha = glassStyle.containerAlpha.coerceIn(0.86f, 0.98f)
+            ),
+            shape = GlassCardShape(),
+            title = { Text("Telegram Setup Guide", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("1. Open Telegram and message @BotFather → /newbot to create your personal bot and copy the Bot Token.", style = MaterialTheme.typography.bodySmall)
+                    Text("2. Send a message to your new bot (or add it as an admin to a private channel).", style = MaterialTheme.typography.bodySmall)
+                    Text("3. Get your numeric Chat ID using @userinfobot (or use your @channel username).", style = MaterialTheme.typography.bodySmall)
+                    Text("4. Paste both values here and tap Test. Credentials are stored privately on this device only and are never saved into exported backups.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showGuide = false },
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("Got it") }
+            },
+        )
     }
 }
 

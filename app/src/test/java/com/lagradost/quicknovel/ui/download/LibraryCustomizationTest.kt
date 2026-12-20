@@ -152,4 +152,75 @@ class LibraryCustomizationTest {
             LibraryCategoryStoreHelper.applyQuickAndSourceFilters(all, LibraryQuickFilter.All, "FenrirRealm"),
         )
     }
+
+    @Test
+    fun mergeResultCachedPreservesCoverAndMetadataWhenIncomingIsBlank() {
+        val existing = com.lagradost.quicknovel.util.ResultCached(
+            source = "https://example.com/novel",
+            name = "Saved Title",
+            apiName = "FreeWebNovel",
+            id = 42,
+            author = "Original Author",
+            poster = "https://cdn.example.com/cover.jpg",
+            tags = listOf("Fantasy", "Action"),
+            rating = 880,
+            totalChapters = 120,
+            cachedTime = 1000L,
+            synopsis = "Original synopsis",
+            posterHeaders = mapOf("Referer" to "https://example.com"),
+            contentWarnings = listOf("Violence"),
+            genre = listOf("Xianxia"),
+            slopStatus = null,
+        )
+        val blankIncoming = existing.copy(
+            author = "",
+            poster = "   ",
+            tags = emptyList(),
+            rating = 0,
+            totalChapters = 80,
+            cachedTime = 2000L,
+            synopsis = "",
+            posterHeaders = emptyMap(),
+            contentWarnings = emptyList(),
+            genre = emptyList(),
+        )
+
+        val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, blankIncoming)
+        assertEquals("https://cdn.example.com/cover.jpg", merged.poster)
+        assertEquals("Original Author", merged.author)
+        assertEquals("Original synopsis", merged.synopsis)
+        assertEquals(listOf("Fantasy", "Action"), merged.tags)
+        assertEquals(880, merged.rating)
+        assertEquals(120, merged.totalChapters)
+        assertEquals(2000L, merged.cachedTime)
+        assertEquals(mapOf("Referer" to "https://example.com"), merged.posterHeaders)
+        assertEquals(listOf("Violence"), merged.contentWarnings)
+        assertEquals(listOf("Xianxia"), merged.genre)
+    }
+
+    @Test
+    fun categoryPackEncodeAndDecodeRoundTripPreservesNovelsAndCovers() {
+        val pack = CategoryPack(
+            categoryName = "Tomorrow",
+            novels = listOf(
+                CategoryPackNovel(
+                    id = 101,
+                    source = "https://example.com/101",
+                    name = "Test Novel",
+                    apiName = "RoyalRoad",
+                    author = "Jane Doe",
+                    poster = "https://cdn.example.com/101.jpg",
+                    totalChapters = 55,
+                    cachedTime = 5000L,
+                )
+            ),
+        )
+        val json = CategoryPackHelper.encodePack(pack)
+        val decoded = CategoryPackHelper.decodePack(json)
+        assertEquals("Tomorrow", decoded.categoryName)
+        assertEquals(1, decoded.novels.size)
+        assertEquals("https://cdn.example.com/101.jpg", decoded.novels.first().poster)
+        assertEquals(55, decoded.novels.first().totalChapters)
+    }
 }
+

@@ -188,11 +188,16 @@ open class AllNovelAPI : MainAPI() {
                 app.get("$mainUrl/search?keyword=$encoded")
         checkChallenge(response.code, response.text, response.url)
         val document = response.document
-        return document.select("#list-page>.archive>.list>.row").mapNotNull { h ->
-            val title = h.selectFirst(">div>div>.truyen-title>a")
-                ?: h.selectFirst(">div>div>.novel-title>a") ?: return@mapNotNull null
-            newSearchResponse(title.text(), title.attr("href") ?: return@mapNotNull null) {
-                posterUrl = fixUrlNull(h.selectFirst(">div>div>img")?.attr("src")?.fullPosterFix())
+        val rows = document.select("#list-page>.archive>.list>.row, #list-page .list>.row, .list-novel>.row, div.list>div.row")
+        return rows.mapNotNull { h ->
+            val title = h.selectFirst("h3.truyen-title>a, h3.novel-title>a, .truyen-title>a, .novel-title>a")
+                ?: return@mapNotNull null
+            val href = title.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val img = h.selectFirst("img")
+            val rawCover = img?.attr("data-src")?.takeIf { it.isNotBlank() }
+                ?: img?.attr("src")?.takeIf { it.isNotBlank() }
+            newSearchResponse(title.text().trim(), fixUrlNull(href) ?: href) {
+                posterUrl = fixUrlNull(rawCover?.fullPosterFix())
             }
         }
     }

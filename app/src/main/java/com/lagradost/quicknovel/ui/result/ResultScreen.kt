@@ -52,12 +52,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -66,6 +70,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -118,6 +123,8 @@ import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.BlackTextField
 import com.lagradost.cloudstream4.compose.Colors
+import com.lagradost.cloudstream4.compose.GlassCardShape
+import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
@@ -162,9 +169,11 @@ import com.lagradost.quicknovel.ui.common.chapterSortingMethods
 import com.lagradost.quicknovel.ui.common.html
 import com.lagradost.quicknovel.ui.common.loading
 import com.lagradost.quicknovel.ui.download.DownloadPageAction
+import com.lagradost.quicknovel.ui.download.LibraryCategoryDefaults
 import com.lagradost.quicknovel.ui.mainpage.MainPageAction
 import com.lagradost.quicknovel.ui.mainpage.MainPageFragment
 import com.lagradost.quicknovel.ui.result.ResultPageAction.ChapterAction
+import com.lagradost.quicknovel.ui.result.ResultPageAction.CreateAndAssignCategory
 import com.lagradost.quicknovel.ui.result.ResultPageAction.DismissDialog
 import com.lagradost.quicknovel.ui.result.ResultPageAction.DownloadSelection
 import com.lagradost.quicknovel.ui.result.ResultPageAction.ExpandReviews
@@ -176,6 +185,7 @@ import com.lagradost.quicknovel.ui.result.ResultPageAction.SetBookmark
 import com.lagradost.quicknovel.ui.result.ResultPageAction.SetChapterFilterMethod
 import com.lagradost.quicknovel.ui.result.ResultPageAction.SetChapterFilterQuery
 import com.lagradost.quicknovel.ui.result.ResultPageAction.SetChapterSort
+import com.lagradost.quicknovel.ui.result.ResultPageAction.ToggleCategory
 import com.lagradost.quicknovel.util.AppUtils.openInBrowser
 import com.lagradost.quicknovel.util.SettingsHelper.getRating
 import com.lagradost.quicknovel.util.SettingsHelper.getRatingReview
@@ -455,17 +465,178 @@ object ResultScreen {
     ) {
         when (dialog) {
             is ResultDialog.Bookmark -> {
-                SingleSelectDialog(
-                    entries = ReadType.entries.associateWith { item -> stringResource(item.stringRes) },
-                    dismiss = {
-                        onAction(DismissDialog)
+                var selectedStatus by remember(dialog.selected) { mutableStateOf(dialog.selected) }
+                var newFolderName by remember { mutableStateOf("") }
+                val glassStyle = LocalGlassStyle.current
+                AlertDialog(
+                    onDismissRequest = { onAction(DismissDialog) },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                        alpha = glassStyle.containerAlpha.coerceIn(0.84f, 0.98f)
+                    ),
+                    shape = GlassCardShape(),
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Bookmark & Collections",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Set reading status and add this novel to custom folders",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     },
-                    title = stringResource(R.string.bookmark),
-                    selectedKey = dialog.selected,
-                    confirm = { selected ->
-                        onAction(SetBookmark(selected))
-                        onAction(DismissDialog)
-                    })
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "READING STATUS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                ReadType.entries.forEach { item ->
+                                    val isSelected = selectedStatus == item
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            selectedStatus = item
+                                            onAction(SetBookmark(item))
+                                        },
+                                        label = {
+                                            Text(
+                                                text = stringResource(item.stringRes),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        ),
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "CUSTOM CATEGORIES (${dialog.customCategories.size}/${LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = newFolderName,
+                                    onValueChange = { newFolderName = it },
+                                    label = { Text("New category") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    enabled = newFolderName.isNotBlank() &&
+                                        dialog.customCategories.size < LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES,
+                                    onClick = {
+                                        onAction(CreateAndAssignCategory(newFolderName))
+                                        newFolderName = ""
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Text("Add")
+                                }
+                            }
+
+                            if (dialog.customCategories.isEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .liquidGlass(
+                                            shape = RoundedCornerShape(14.dp),
+                                            borderAlpha = (glassStyle.borderAlpha * 0.9f).coerceAtLeast(0.08f),
+                                        ),
+                                ) {
+                                    Text(
+                                        text = "No custom categories yet. Create one like 'Tomorrow' or 'Good Ones' above.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(12.dp),
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    dialog.customCategories.forEach { category ->
+                                        val isAssigned = category.id in dialog.assignedCategoryIds
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isAssigned) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerLow
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .liquidGlass(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    accentGlow = isAssigned,
+                                                )
+                                                .clickable {
+                                                    onAction(ToggleCategory(category.id, !isAssigned))
+                                                },
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Checkbox(
+                                                    checked = isAssigned,
+                                                    onCheckedChange = { checked ->
+                                                        onAction(ToggleCategory(category.id, checked))
+                                                    },
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = category.name,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = if (isAssigned) FontWeight.SemiBold else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = { onAction(DismissDialog) },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text("Done")
+                        }
+                    },
+                )
             }
 
             is ResultDialog.DeleteItem -> {
@@ -1235,9 +1406,12 @@ object ResultScreen {
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (chapter.dateOfRelease != null) {
+                    val displayDate = chapter.dateOfRelease?.trim()?.takeIf {
+                        it.isNotEmpty() && !it.equals("null", ignoreCase = true) && !it.equals("undefined", ignoreCase = true)
+                    }
+                    if (displayDate != null) {
                         Text(
-                            text = chapter.dateOfRelease,
+                            text = displayDate,
                             style = MaterialTheme.typography.bodySmall,
                             color = LocalContentColor.current.copy(alpha = if (isRead) 0.50f else 0.70f)
                         )
@@ -1844,9 +2018,12 @@ object ResultScreen {
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (chapter.dateOfRelease != null) {
+                            val previewDate = chapter.dateOfRelease?.trim()?.takeIf {
+                                it.isNotEmpty() && !it.equals("null", ignoreCase = true) && !it.equals("undefined", ignoreCase = true)
+                            }
+                            if (previewDate != null) {
                                 Text(
-                                    text = chapter.dateOfRelease,
+                                    text = previewDate,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = LocalContentColor.current.copy(alpha = 0.7f)
                                 )
