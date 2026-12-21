@@ -223,6 +223,7 @@ object ExtensionHttpClient {
         var webViewRecoveryAttempted = false
         var collapsedDoubleSlash = false
         var rateLimitRetries = 0
+        var transientGatewayRetries = 0
         repeat(MAX_REDIRECTS + 6) { redirectIndex ->
             val parsedUrl = URL(currentUrl)
             val requestHost = parsedUrl.host.lowercase(Locale.ROOT)
@@ -387,6 +388,15 @@ object ExtensionHttpClient {
                     val delayMs = (retryAfterSec?.times(1000L) ?: (1500L * rateLimitRetries))
                         .coerceIn(500L, 5000L)
                     Thread.sleep(delayMs)
+                    return@repeat
+                }
+                if ((status == 502 || status == 504) &&
+                    !isCloudflareChallenge &&
+                    (currentMethod == "GET" || currentMethod == "HEAD") &&
+                    transientGatewayRetries < 1
+                ) {
+                    transientGatewayRetries += 1
+                    Thread.sleep(600L)
                     return@repeat
                 }
 

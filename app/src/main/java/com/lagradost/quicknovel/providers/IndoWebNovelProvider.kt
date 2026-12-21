@@ -64,26 +64,39 @@ open class IndoWebNovelAPI : MainAPI() {
         "Xuanhuan" to "xuanhuan",
     )
 
+    private fun extractPoster(img: org.jsoup.nodes.Element?): String? {
+        img ?: return null
+        val raw = img.attr("data-src").trim().takeIf { it.isNotBlank() }
+            ?: img.attr("data-lazy-src").trim().takeIf { it.isNotBlank() }
+            ?: img.attr("src").trim().takeIf { it.isNotBlank() }
+        return fixUrlNull(raw)
+    }
+
     override suspend fun loadMainPage(
         page: Int,
         mainCategory: String?,
         orderBy: String?,
         tag: String?,
     ): HeadMainPageResponse {
+        val hasTag = !tag.isNullOrBlank()
         val url = mainUrl
             .toUrlBuilderSafe()
-            .ifCase(tag != "") { addPath("genre", "$tag") }
+            .ifCase(hasTag) { addPath("genre", tag!!.trim()) }
             .ifCase(page > 1) { addPath("page", page.toString()) }
             .toString()
 
         val res = app.get(url).document
-            .select(if (tag == "") ".flexbox3-content > a" else ".flexbox2-content > a")
+            .select(if (!hasTag) ".flexbox3-content > a" else ".flexbox2-content > a")
             .mapNotNull { element ->
+                val href = fixUrlNull(element.attr("href")) ?: return@mapNotNull null
+                val title = element.attr("title").trim().takeIf { it.isNotBlank() }
+                    ?: element.text().trim().takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
                 newSearchResponse(
-                    name = element.attr("title"),
-                    url = element.attr("href")
+                    name = title,
+                    url = href
                 ) {
-                    posterUrl = fixUrlNull(element.selectFirst("img")?.attr("src"))
+                    posterUrl = extractPoster(element.selectFirst("img"))
                 }
             }
 
@@ -103,15 +116,21 @@ open class IndoWebNovelAPI : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val url = "$mainUrl/?s=${Uri.encode(query)}"
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val url = "$mainUrl/?s=${Uri.encode(trimmed)}"
         return app.get(url).document
-            .select("div.flexbox2 > div.flexbox2-item > div.flexbox2-content > a")
+            .select("div.flexbox2 > div.flexbox2-item > div.flexbox2-content > a, .flexbox2-content > a")
             .mapNotNull { element ->
+                val href = fixUrlNull(element.attr("href")) ?: return@mapNotNull null
+                val title = element.attr("title").trim().takeIf { it.isNotBlank() }
+                    ?: element.text().trim().takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
                 newSearchResponse(
-                    name = element.attr("title"),
-                    url = element.attr("href")
+                    name = title,
+                    url = href
                 ) {
-                    posterUrl = fixUrlNull(element.selectFirst("img")?.attr("src"))
+                    posterUrl = extractPoster(element.selectFirst("img"))
                 }
             }
     }
@@ -120,7 +139,10 @@ open class IndoWebNovelAPI : MainAPI() {
         val doc = app.get(url).document
         val data = doc.select("div.flexch-infoz > a")
             .mapNotNull { dat ->
-                newChapterData(name = dat.attr("title").clean(), url = dat.attr("href").clean()) {
+                val href = fixUrlNull(dat.attr("href").clean()) ?: return@mapNotNull null
+                val title = dat.attr("title").clean().ifBlank { dat.text().clean() }
+                if (title.isBlank()) return@mapNotNull null
+                newChapterData(name = title, url = href) {
                     dateOfRelease = dat.selectFirst("span.date")?.text()?.clean() ?: ""
                 }
             }.reversed()
@@ -133,8 +155,7 @@ open class IndoWebNovelAPI : MainAPI() {
         ) {
             author = doc.selectFirst("li:contains(Author)")
                 ?.selectFirst("span")?.text()?.clean()
-            posterUrl = doc.selectFirst("div.series-thumb img")
-                ?.attr("src")
+            posterUrl = extractPoster(doc.selectFirst("div.series-thumb img"))
             score = Score.from10(doc.selectFirst("span[itemprop=ratingValue]")?.text())
 
             synopsis = doc.selectFirst(".series-synops")?.text()?.synopsis() ?: ""

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -21,8 +23,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -32,16 +36,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,9 +67,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -88,8 +95,9 @@ import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.MainActivity
 import com.lagradost.quicknovel.R
-import com.lagradost.quicknovel.compose.BaseSearchBar
+import com.lagradost.quicknovel.compose.CustomFlexibleTopAppBar
 import com.lagradost.quicknovel.compose.IsScrolling
+import com.lagradost.quicknovel.compose.RootBaseSearchBar
 import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.HorizontalTextTab
 import com.lagradost.quicknovel.ui.common.ImmutableSearchList
@@ -120,6 +128,7 @@ object DownloadScreen : Screen {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadScreen(
     state: DownloadPageState,
@@ -139,6 +148,7 @@ fun DownloadScreen(
     val displayMode = remember(displayModeInt) { LibraryDisplayMode.from(displayModeInt) }
     val isRow = displayMode == LibraryDisplayMode.List
     val compactGrid = displayMode == LibraryDisplayMode.CompactGrid
+    val haptic = LocalHapticFeedback.current
 
     val tabLabels = remember(state.categories, state.pages) {
         state.categories.mapIndexed { idx, cat ->
@@ -151,16 +161,30 @@ fun DownloadScreen(
         state.pages.flatMap { it.data.keys }.distinct().size
     }
 
-    var fabExpanded by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null)
-    val hasWallpaper = LocalGlassStyle.current.hasWallpaper
+    val glassStyle = LocalGlassStyle.current
+    val hasWallpaper = glassStyle.hasWallpaper
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
+    val headerWashAlpha = if (hasWallpaper) {
+        (glassStyle.containerAlpha * 0.22f + blurBoost).coerceIn(0.10f, 0.34f)
+    } else {
+        (glassStyle.containerAlpha * 0.72f + blurBoost * 0.5f).coerceIn(0.48f, 0.84f)
+    }
+    val searchState = rememberTextFieldState()
 
     Scaffold(
         containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
-            BaseSearchBar(
-                content = {
+            CustomFlexibleTopAppBar(scrollBehavior = scrollBehavior) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = headerWashAlpha))
+                        .statusBarsPadding()
+                        .padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (state.selectionMode) {
                         LibrarySelectionActionBar(
                             selectedCount = state.selectedIds.size,
@@ -178,35 +202,61 @@ fun DownloadScreen(
                             onAction = onAction,
                         )
                     }
-                },
-                onQueryChange = { query ->
-                    onAction(DownloadPageAction.Search(query))
-                },
-                onSearch = { query ->
-                    onAction(DownloadPageAction.Search(query))
-                },
-                scrollBehavior = scrollBehavior,
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.search_icon),
-                        contentDescription = stringResource(R.string.search),
-                        modifier = Modifier.size(24.dp)
+
+                    RootBaseSearchBar(
+                        textFieldState = searchState,
+                        onQueryChange = { query ->
+                            onAction(DownloadPageAction.Search(query))
+                        },
+                        onSearch = { query ->
+                            onAction(DownloadPageAction.Search(query))
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.search_icon),
+                                contentDescription = stringResource(R.string.search),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        },
+                        placeholder = stringResource(R.string.search_downloads),
+                        windowInsets = WindowInsets(0),
                     )
-                },
-                trailingIcon = {
-                    IconButton(onClick = {
-                        onAction(DownloadPageAction.ShowSorting)
-                    }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_sort_24dp),
-                            contentDescription = stringResource(R.string.filter_dialog_sort_by),
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                        )
+
+                    if (state.quickFilter != LibraryQuickFilter.All || state.sourceFilter != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (state.quickFilter != LibraryQuickFilter.All) {
+                                ActiveLibraryFilterPill(
+                                    label = state.quickFilter.label,
+                                    onClear = { onAction(DownloadPageAction.SetQuickFilter(LibraryQuickFilter.All)) },
+                                )
+                            }
+                            state.sourceFilter?.let { src ->
+                                ActiveLibraryFilterPill(
+                                    label = src,
+                                    onClear = { onAction(DownloadPageAction.SetSourceFilter(null)) },
+                                )
+                            }
+                        }
                     }
-                },
-                placeholder = stringResource(R.string.search_downloads)
-            )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onBackground.copy(
+                                    alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.85f, 0.12f) else 0.12f
+                                )
+                            )
+                    )
+                }
+            }
         },
         modifier = Modifier
             .fillMaxSize()
@@ -252,9 +302,55 @@ fun DownloadScreen(
                     selectionMode = state.selectionMode,
                     selectedIds = state.selectedIds,
                     onAction = onAction,
-                    scrollingChange = { isScrollingUp ->
-                        fabExpanded = isScrollingUp
-                    }
+                    scrollingChange = { }
+                )
+            }
+
+            // Single NeoQN-style floating Sort By button right above the sliding category tab bar
+            val sortShape = RoundedCornerShape(17.dp)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 148.dp)
+                    .size(52.dp)
+                    .clip(sortShape)
+                    .liquidGlass(
+                        shape = sortShape,
+                        containerAlpha = if (hasWallpaper) {
+                            (glassStyle.containerAlpha * 0.62f).coerceIn(0.32f, 0.72f)
+                        } else {
+                            (glassStyle.containerAlpha * 0.90f).coerceIn(0.72f, 0.94f)
+                        },
+                        borderAlpha = maxOf(glassStyle.borderAlpha * 1.4f, 0.34f),
+                        accentGlow = true,
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
+                        shape = sortShape,
+                    )
+                    .clickable {
+                        if (glassStyle.tactileResponse) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onAction(DownloadPageAction.ShowSorting)
+                    },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sort_24dp),
+                    contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                    modifier = Modifier.size(23.dp),
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
 
@@ -277,6 +373,93 @@ fun DownloadScreen(
 }
 
 @Composable
+private fun LibraryHeaderActionPill(
+    iconRes: Int,
+    contentDescription: String,
+    active: Boolean = false,
+    showBadgeDot: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    val pillShape = RoundedCornerShape(12.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(36.dp)
+            .clip(pillShape)
+            .background(
+                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                    alpha = if (glassStyle.hasWallpaper) 0.46f else 0.72f
+                )
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.onBackground.copy(alpha = maxOf(glassStyle.borderAlpha, 0.12f)),
+                shape = pillShape,
+            )
+            .clickable(onClick = onClick),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-5).dp, y = 5.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveLibraryFilterPill(
+    label: String,
+    onClear: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+        modifier = Modifier
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
+                shape = RoundedCornerShape(10.dp),
+            )
+            .clickable(onClick = onClear),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                painter = painterResource(R.drawable.close_24px),
+                contentDescription = "Clear filter",
+                modifier = Modifier.size(12.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
 private fun LibraryHeaderControls(
     totalUniqueBooks: Int,
     displayMode: LibraryDisplayMode,
@@ -286,204 +469,195 @@ private fun LibraryHeaderControls(
     selectionMode: Boolean,
     onAction: (DownloadPageAction) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    val hasActiveFilter = quickFilter != LibraryQuickFilter.All || sourceFilter != null
+    val bookWord = if (totalUniqueBooks == 1) "book" else "books"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .weight(1f)
+                .padding(end = 8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f, fill = false),
-            ) {
-                Text(
-                    text = stringResource(R.string.library_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    val bookWord = if (totalUniqueBooks == 1) "book" else "books"
-                    Text(
-                        text = "$totalUniqueBooks $bookWord · ${displayMode.label}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (availableSources.isNotEmpty()) {
-                    var sourceMenuOpen by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(
-                            onClick = { sourceMenuOpen = true },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = sourceFilter ?: "All",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = sourceMenuOpen,
-                            onDismissRequest = { sourceMenuOpen = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All sources") },
-                                onClick = {
-                                    sourceMenuOpen = false
-                                    onAction(DownloadPageAction.SetSourceFilter(null))
-                                }
-                            )
-                            availableSources.forEach { api ->
-                                DropdownMenuItem(
-                                    text = { Text(api) },
-                                    onClick = {
-                                        sourceMenuOpen = false
-                                        onAction(DownloadPageAction.SetSourceFilter(api))
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = {
-                        if (selectionMode) {
-                            onAction(DownloadPageAction.ExitSelectionMode)
-                        } else {
-                            onAction(DownloadPageAction.EnterSelectionMode())
-                        }
-                    },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (selectionMode) R.drawable.close_24px
-                            else R.drawable.ic_baseline_check_24
-                        ),
-                        contentDescription = if (selectionMode) "Exit selection" else "Multi-select",
-                        modifier = Modifier.size(18.dp),
-                        tint = if (selectionMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(
-                    onClick = { onAction(DownloadPageAction.CycleDisplayMode) },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            when (displayMode) {
-                                LibraryDisplayMode.List -> R.drawable.ic_baseline_list_24
-                                LibraryDisplayMode.Grid,
-                                LibraryDisplayMode.CompactGrid -> R.drawable.ic_baseline_grid_view_24
-                            }
-                        ),
-                        contentDescription = "Display mode: ${displayMode.label}",
-                        modifier = Modifier.size(18.dp),
-                        tint = if (displayMode == LibraryDisplayMode.CompactGrid) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                IconButton(
-                    onClick = { onAction(DownloadPageAction.ShowManageCategories) },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.folder_24px),
-                        contentDescription = "Manage categories",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                var addMenuExpanded by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(
-                        onClick = { addMenuExpanded = true },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_baseline_add_24),
-                            contentDescription = stringResource(R.string.import_epub),
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = addMenuExpanded,
-                        onDismissRequest = { addMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.import_epub)) },
-                            onClick = {
-                                addMenuExpanded = false
-                                MainActivity.importEpub()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.import_epubs)) },
-                            onClick = {
-                                addMenuExpanded = false
-                                MainActivity.importEpubs()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.refresh)) },
-                            onClick = {
-                                addMenuExpanded = false
-                                onAction(DownloadPageAction.Refresh)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Manage categories") },
-                            onClick = {
-                                addMenuExpanded = false
-                                onAction(DownloadPageAction.ShowManageCategories)
-                            }
-                        )
-                    }
-                }
-            }
+            Text(
+                text = stringResource(R.string.library_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$totalUniqueBooks $bookWord · ${displayMode.label}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+        // Exact requested icon order: Tick, Four-square grid, Folder, Plus, Filter (rightmost)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(LibraryQuickFilter.entries, key = { it.id }) { filter ->
-                val selected = quickFilter == filter
-                FilterChip(
-                    selected = selected,
-                    onClick = { onAction(DownloadPageAction.SetQuickFilter(filter)) },
-                    label = { Text(filter.label, style = MaterialTheme.typography.labelSmall) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
+            LibraryHeaderActionPill(
+                iconRes = if (selectionMode) R.drawable.close_24px else R.drawable.ic_baseline_check_24,
+                contentDescription = if (selectionMode) "Exit selection" else "Multi-select",
+                active = selectionMode,
+                onClick = {
+                    if (selectionMode) {
+                        onAction(DownloadPageAction.ExitSelectionMode)
+                    } else {
+                        onAction(DownloadPageAction.EnterSelectionMode())
+                    }
+                },
+            )
+            LibraryHeaderActionPill(
+                iconRes = R.drawable.ic_baseline_grid_view_24,
+                contentDescription = "Display mode: ${displayMode.label}",
+                active = displayMode != LibraryDisplayMode.List,
+                onClick = { onAction(DownloadPageAction.CycleDisplayMode) },
+            )
+            LibraryHeaderActionPill(
+                iconRes = R.drawable.folder_24px,
+                contentDescription = "Manage categories",
+                onClick = { onAction(DownloadPageAction.ShowManageCategories) },
+            )
+
+            var addMenuExpanded by remember { mutableStateOf(false) }
+            Box {
+                LibraryHeaderActionPill(
+                    iconRes = R.drawable.ic_baseline_add_24,
+                    contentDescription = stringResource(R.string.import_epub),
+                    onClick = { addMenuExpanded = true },
                 )
+                DropdownMenu(
+                    expanded = addMenuExpanded,
+                    onDismissRequest = { addMenuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.import_epub)) },
+                        onClick = {
+                            addMenuExpanded = false
+                            MainActivity.importEpub()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.import_epubs)) },
+                        onClick = {
+                            addMenuExpanded = false
+                            MainActivity.importEpubs()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.refresh)) },
+                        onClick = {
+                            addMenuExpanded = false
+                            onAction(DownloadPageAction.Refresh)
+                        }
+                    )
+                }
+            }
+
+            var filterMenuExpanded by remember { mutableStateOf(false) }
+            Box {
+                LibraryHeaderActionPill(
+                    iconRes = R.drawable.ic_baseline_tune_24,
+                    contentDescription = "Filter library",
+                    active = hasActiveFilter,
+                    showBadgeDot = hasActiveFilter,
+                    onClick = { filterMenuExpanded = true },
+                )
+                DropdownMenu(
+                    expanded = filterMenuExpanded,
+                    onDismissRequest = { filterMenuExpanded = false },
+                ) {
+                    LibraryQuickFilter.entries.forEach { filter ->
+                        val selected = quickFilter == filter
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = filter.label,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            trailingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_baseline_check_24),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                filterMenuExpanded = false
+                                onAction(DownloadPageAction.SetQuickFilter(filter))
+                            },
+                        )
+                    }
+                    if (availableSources.isNotEmpty()) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "All sources",
+                                    fontWeight = if (sourceFilter == null) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (sourceFilter == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            trailingIcon = if (sourceFilter == null) {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_baseline_check_24),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                filterMenuExpanded = false
+                                onAction(DownloadPageAction.SetSourceFilter(null))
+                            },
+                        )
+                        availableSources.forEach { api ->
+                            val selected = sourceFilter == api
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = api,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_baseline_check_24),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    filterMenuExpanded = false
+                                    onAction(DownloadPageAction.SetSourceFilter(api))
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }

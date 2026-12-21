@@ -95,7 +95,7 @@ class Apis {
             //AzynovelProvider, // dont exist anymore
             //BestLightNovelProvider, //dont exist anymore
             BrightNovelProvider,
-            ChrysanthemumGardenProvider,
+            //ChrysanthemumGardenProvider, // Permanently shut down Sept/Oct 2026 (kept in legacyFallbackApis)
             ChikariProvider,
             //ComrademaoProvider, // domain sold/down?
             DevilNovelsProvider,
@@ -119,7 +119,7 @@ class Apis {
             LuxonScansProvider,
             MeioNovelProvider,
             //MNovelFreeProvider, // same as NovelFullVipProvider
-            MtlNovelProvider,
+            //MtlNovelProvider, // mtlnovel.com/.me defunct/unreliable (kept in legacyFallbackApis)
             NoBadNovelProvider,
             NovelasLigerasProvider,
             //NovelBinProvider, // Old novelarrow.com superseded by NovelArrowProvider on novelping.com (kept in legacyFallbackApis)
@@ -174,6 +174,8 @@ class Apis {
             AnnasArchive,
             GraycityProvider,
             NovelBinProvider,
+            ChrysanthemumGardenProvider,
+            MtlNovelProvider,
         )
 
         @Volatile

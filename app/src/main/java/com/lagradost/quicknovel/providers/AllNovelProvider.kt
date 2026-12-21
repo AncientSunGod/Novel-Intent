@@ -135,8 +135,11 @@ open class AllNovelAPI : MainAPI() {
         orderBy: String?,
         tag: String?
     ): HeadMainPageResponse {
-        val url =
-            if (orderBy == "" && tag != "All") "$mainUrl/genre/$tag?page=$page" else "$mainUrl/${if (orderBy.isNullOrBlank()) "hot-novel" else orderBy}?page=$page"
+        val url = if (orderBy.isNullOrBlank() && !tag.isNullOrBlank() && tag != "All") {
+            "$mainUrl/genre/${tag.trim()}?page=$page"
+        } else {
+            "$mainUrl/${if (orderBy.isNullOrBlank()) "hot-novel" else orderBy.trim()}?page=$page"
+        }
         val response = app.get(url, headers = if(requireMobilUserAgent) movilUserAgent else pcUserAgent)
         checkChallenge(response.code, response.text, response.url)
         val document = response.document
@@ -146,11 +149,15 @@ open class AllNovelAPI : MainAPI() {
             list = document.select("div.list>div.row").mapNotNull { element ->
                 val a =
                     element.selectFirst("div > div > h3.truyen-title > a") ?: return@mapNotNull null
+                val img = element.selectFirst("div > div > img")
+                val rawPoster = img?.attr("data-src")?.takeIf { it.isNotBlank() }
+                    ?: img?.attr("data-lazy-src")?.takeIf { it.isNotBlank() }
+                    ?: img?.attr("src")?.takeIf { it.isNotBlank() }
                 newSearchResponse(
                     name = a.text(),
                     url = fixUrlNull(a.attr("href")) ?: return@mapNotNull null,
                 ){
-                    posterUrl = fixUrlNull(element.selectFirst("div > div > img")?.attr("src")?.fullPosterFix())
+                    posterUrl = fixUrlNull(rawPoster?.fullPosterFix())
                 }
             })
     }

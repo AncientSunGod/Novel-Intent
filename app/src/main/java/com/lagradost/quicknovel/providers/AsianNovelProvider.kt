@@ -25,9 +25,9 @@ object AsianNovelProvider : MainAPI() {
     override val lang = "en"
     override val hasMainPage = true
     override val hasReviews = true
+    override val usesCloudFlareKiller = true
 
-    //idk, this solves out of memory
-    override val rateLimitTime = 3000L
+    override val rateLimitTime = 1000L
 
     override val orderBys = listOf(
         "Updated" to "modified",
@@ -86,82 +86,100 @@ object AsianNovelProvider : MainAPI() {
             .replace(Regex("<noscript.*?>[\\s\\S]*?</noscript>", RegexOption.IGNORE_CASE), "")
     }
 
+    private fun extractPoster(element: org.jsoup.nodes.Element?): String? {
+        element ?: return null
+        val raw = element.attr("data-src").trim().takeIf { it.isNotBlank() }
+            ?: element.attr("data-lazy-src").trim().takeIf { it.isNotBlank() }
+            ?: element.attr("src").trim().takeIf { it.isNotBlank() }
+        return fixUrlNull(raw)
+    }
+
     override suspend fun loadMainPage(
         page: Int,
         mainCategory: String?,
         orderBy: String?,
         tag: String?
     ): HeadMainPageResponse {
-        val range = if (page == 1) {
-            1..2
+        val safeOrder = orderBy?.takeIf { it.isNotBlank() } ?: "modified"
+        val url = if (tag.isNullOrBlank()) {
+            "$mainUrl/stories/page/$page/?order=desc&orderby=$safeOrder"
         } else {
-            val actualPage = page + 1
-            actualPage..actualPage
+            "$mainUrl/genre/${tag.trim()}/page/$page/?order=desc&orderby=$safeOrder"
         }
-        var url = ""
-        val novels = mutableListOf<SearchResponse>()
-        range.forEach { r ->
-            url = if (tag.isNullOrEmpty())
-                "$mainUrl/stories/page/$r/?order=desc&orderby=$orderBy"
-            else "$mainUrl/genre/xuanhuan/page/$r/"
-            val res = app.get(url).text.cleanRawHtml()
-            val document = Jsoup.parseBodyFragment(res)
+        val res = app.get(url).text.cleanRawHtml()
+        val document = Jsoup.parseBodyFragment(res)
 
-            novels.addAll(document.select("section > ul > li").mapNotNull { card ->
-                val href = card.selectFirst("a")?.attr("href") ?: return@mapNotNull null
-                val title = card.selectFirst("h3")?.text() ?: return@mapNotNull null
+        val novels = document.select("section > ul > li.card, section > ul > li, ul.card-list > li")
+            .mapNotNull { card ->
+                val link = card.selectFirst("h3 a, a.card__title, a") ?: return@mapNotNull null
+                val href = fixUrlNull(link.attr("href")) ?: return@mapNotNull null
+                val title = card.selectFirst("h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: link.attr("title").trim().takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
 
                 newSearchResponse(title, href) {
-                    posterUrl = card.selectFirst("img")?.attr("src")
+                    posterUrl = extractPoster(card.selectFirst("img"))
                 }
-            })
-        }
+            }
 
         return HeadMainPageResponse(url, novels)
     }
 
     private fun getRelated(document: Document): List<SearchResponse> {
         return document.select("div.yarpp-related > div > a").mapNotNull { element ->
+            val href = fixUrlNull(element.attr("href")) ?: return@mapNotNull null
+            val title = element.attr("title").trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
             newSearchResponse(
-                name = element.attr("title"),
-                url = element.attr("href")
+                name = title,
+                url = href
             ) {
-                posterUrl = fixUrlNull(
-                    element.selectFirst("img")?.attr("src")
-                )
+                posterUrl = extractPoster(element.selectFirst("img"))
             }
         }
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val res = app.get(url).text.cleanRawHtml()
-        val document = Jsoup.parseBodyFragment(res)
+        val cleanUrl = fixUrlNull(url) ?: url
+        val rawPage = app.get(cleanUrl).text
+        val commentNonce = Regex("""["']?nonce["']?\s*[:=]\s*["']([a-f0-9]{8,16})["']""", RegexOption.IGNORE_CASE)
+            .find(rawPage)?.groupValues?.getOrNull(1).orEmpty()
+        val document = Jsoup.parseBodyFragment(rawPage.cleanRawHtml())
 
-        val postId = document.selectFirst("link[rel=shortlink]")?.attr("href")?.substringAfter("p=")
+        val postId = document.selectFirst("link[rel=shortlink]")?.attr("href")?.substringAfter("p=")?.substringBefore("&")
             ?: document.selectFirst("div#fictioneer-story-data")?.attr("data-post-id")
             ?: ""
 
-        val title = document.selectFirst("h1.story__identity-title")?.text()
+        val title = document.selectFirst("h1.story__identity-title, h1.entry-title, h1")?.text()?.trim()
+            ?.takeIf { it.isNotBlank() }
             ?: throw ErrorLoadingException("Title not found")
 
-        val chapters = document.select("div.chapter-group > ol > li").mapNotNull { li ->
-            val a = li.selectFirst("a.chapter-group__list-item-link") ?: return@mapNotNull null
-            newChapterData(a.text(), a.attr("href")) {
-                dateOfRelease = li.selectFirst("div.pseudo-separator")?.text()
+        val chapters = document.select(
+            "div.chapter-group > ol > li, ul.chapter-group__list > li, li.chapter-group__list-item"
+        ).mapNotNull { li ->
+            val a = li.selectFirst("a.chapter-group__list-item-link, a") ?: return@mapNotNull null
+            val chUrl = fixUrlNull(a.attr("href")) ?: return@mapNotNull null
+            val chName = a.text().trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            newChapterData(chName, chUrl) {
+                dateOfRelease = li.selectFirst("div.pseudo-separator, time")?.text()?.trim()
             }
         }
-        return newStreamResponse(title, url, chapters) {
-            this.posterUrl = document.selectFirst("img.wp-post-image")?.attr("src")
-            this.synopsis = document.selectFirst("section.story__summary")?.html()
-            this.author = document.selectFirst("div.story__identity-meta > a.author")?.text()
-            this.tags = document.select("div#edit-genre > a").map { it.text() }
+        return newStreamResponse(title, cleanUrl, chapters) {
+            this.posterUrl = extractPoster(
+                document.selectFirst("img.wp-post-image, figure.story__thumbnail img, img.story__thumbnail-image")
+            )
+            this.synopsis = document.selectFirst("section.story__summary, div.story__summary")?.html()
+            this.author = document.selectFirst("div.story__identity-meta > a.author, a.author")?.text()?.trim()
+            this.tags = document.select("div#edit-genre > a, div.story__taxonomies a")
+                .mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } }
+                .distinct()
             this.related = getRelated(document)
-            this.reviewData = postId
+            this.reviewData = if (postId.isNotBlank()) "$postId|$commentNonce" else ""
         }
     }
 
     override suspend fun loadHtml(url: String): String? {
-        val res = app.get(url).text
+        val cleanUrl = fixUrlNull(url) ?: url
+        val res = app.get(cleanUrl).text
         // Extract content div before parsing to save memory
         val contentRegex = Regex(
             "<section id=\"chapter-content\"[^>]*>([\\s\\S]*?)</section>",
@@ -173,38 +191,48 @@ object AsianNovelProvider : MainAPI() {
         val document = Jsoup.parseBodyFragment(htmlToParse)
         val html = document.selectFirst("section#chapter-content > div")?.html()
             ?: document.selectFirst("section#chapter-content")?.html()
+            ?: document.selectFirst("div.chapter-content, article .entry-content")?.html()
 
-        return html
+        return html?.trim()?.takeIf { it.isNotBlank() }
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
         val url = "$mainUrl/?s=${
-            Uri.encode(query.trim()).replace("%20", "+")
+            Uri.encode(trimmed).replace("%20", "+")
         }&post_type=any&sentence=0&orderby=modified&order=desc&age_rating=Any&story_status=Any&miw=0&maw=0&genres=&tags=&author_name=&ex_genres=&ex_tags="
         val res = app.get(url).text.cleanRawHtml()
         val document = Jsoup.parseBodyFragment(res)
 
-        val result =
-            document.select("section.search-results__content > ul > li.card").mapNotNull { card ->
-                val href = card.selectFirst("a")?.attr("href") ?: return@mapNotNull null
-                val title = card.selectFirst("h3")?.text() ?: return@mapNotNull null
+        val result = document.select(
+            "section.search-results__content > ul > li.card, section > ul > li.card, ul.card-list > li.card, li.card"
+        ).mapNotNull { card ->
+            val link = card.selectFirst("h3 a, a.card__title, a") ?: return@mapNotNull null
+            val href = fixUrlNull(link.attr("href")) ?: return@mapNotNull null
+            val title = card.selectFirst("h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+                ?: link.attr("title").trim().takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
 
-                newSearchResponse(title, href) {
-                    posterUrl = card.selectFirst("img")?.attr("src")
-                }
+            newSearchResponse(title, href) {
+                posterUrl = extractPoster(card.selectFirst("img"))
             }
+        }.distinctBy { it.url }
         return result
     }
 
     override suspend fun loadReviews(url: String, page: Int, data: String?): List<UserReview> {
-        val postId = data ?: return emptyList()
+        val rawData = data?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val postId = rawData.substringBefore("|").trim().takeIf { it.isNotBlank() } ?: return emptyList()
+        val nonce = rawData.substringAfter("|", "").trim().ifBlank { "50aeb0e8c2" }
         val apiUrl =
-            "$mainUrl/wp-json/fictioneer/v1/get_story_comments?nonce=50aeb0e8c2&post_id=$postId&page=$page"
+            "$mainUrl/wp-json/fictioneer/v1/get_story_comments?nonce=$nonce&post_id=$postId&page=$page"
         val res = app.get(apiUrl).text.cleanRawHtml()
+        if (!res.trimStart().startsWith("{")) return emptyList()
         val cleanHtml = parseJson<CommentResponse>(res).data.html ?: return emptyList()
         val document = Jsoup.parseBodyFragment(cleanHtml)
 
-        val reviews = document.select("li.fictioneer-comment").mapNotNull { element ->
+        return document.select("li.fictioneer-comment").mapNotNull { element ->
             val body =
                 element.selectFirst(".fictioneer-comment__body")?.html() ?: return@mapNotNull null
 
@@ -213,7 +241,6 @@ object AsianNovelProvider : MainAPI() {
                 date = element.selectFirst(".fictioneer-comment__date")?.text()
             }
         }
-        return reviews
     }
 
     data class CommentResponse(

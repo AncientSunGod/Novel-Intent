@@ -59,12 +59,14 @@ object ReadNovelFullProvider : MainAPI() {
 
         return headers.mapNotNull { h ->
             val divs = h.select("> div > div")
-            val poster = divs.getOrNull(0)?.selectFirst("> img")?.attr("src")
+            val img = divs.getOrNull(0)?.selectFirst("> img")
+            val poster = (img?.attr("data-src")?.takeIf { it.isNotBlank() }
+                ?: img?.attr("data-lazy-src")?.takeIf { it.isNotBlank() }
+                ?: img?.attr("src"))
                 ?.replace("t-200x89", "t-300x439")
             val titleHeader = divs.getOrNull(1)?.selectFirst("> h3.novel-title > a")
-            val href = titleHeader?.attr("href")?.takeIf { it.isNotBlank() }
+            val href = fixUrlNull(titleHeader?.attr("href")?.takeIf { it.isNotBlank() })
             val title = titleHeader?.text()?.takeIf { it.isNotBlank() }
-            //val latestChapter = divs.getOrNull(2)?.selectFirst("> a > span")?.text()
             newSearchResponse(
                 name = title ?: return@mapNotNull null,
                 url = href ?: return@mapNotNull null
@@ -127,7 +129,7 @@ object ReadNovelFullProvider : MainAPI() {
                         ?: return@mapNotNull null
                     newChapterData(
                         name = chTitle,
-                        url = it.attr("href"),
+                        url = fixUrlNull(it.attr("href")) ?: return@mapNotNull null,
                     )
                 }
         return newStreamResponse(
@@ -143,7 +145,12 @@ object ReadNovelFullProvider : MainAPI() {
             score = Score.from10(rate?.selectFirst("> input")?.attr("value"))
             peopleVoted =
                 rateInfo?.select("> div.small > em > strong > span")?.lastOrNull()?.text()?.toIntOrNull()
-            posterUrl = bookInfo?.selectFirst("> div.book > img")?.attr("src")
+            val detailImg = bookInfo?.selectFirst("> div.book > img")
+            posterUrl = fixUrlNull(
+                detailImg?.attr("data-src")?.takeIf { it.isNotBlank() }
+                    ?: detailImg?.attr("data-lazy-src")?.takeIf { it.isNotBlank() }
+                    ?: detailImg?.attr("src")
+            )
         }
     }
 }
