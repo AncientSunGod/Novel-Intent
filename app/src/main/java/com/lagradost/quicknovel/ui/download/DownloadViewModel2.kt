@@ -795,7 +795,10 @@ class DownloadViewModel2(
                                         source = src,
                                         targetApiFilter = targetFilter,
                                     )
-                                }.getOrDefault(emptyList())
+                                }.getOrElse { err ->
+                                    if (err is CancellationException) throw err
+                                    emptyList()
+                                }
 
                                 val best = candidates.firstOrNull()
                                 val updatedEntry = if (best != null) {

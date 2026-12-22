@@ -640,6 +640,7 @@ class ResultViewModel2(
                                 )
                             }
                         }.onFailure { err ->
+                            if (err is kotlinx.coroutines.CancellationException) throw err
                             updateState {
                                 copy(
                                     dialog = (dialog as? ResultDialog.Migrate)?.copy(
@@ -690,6 +691,7 @@ class ResultViewModel2(
                             )
                         }
                     }.onFailure { err ->
+                        if (err is kotlinx.coroutines.CancellationException) throw err
                         updateState {
                             copy(
                                 dialog = (dialog as? ResultDialog.Migrate)?.copy(
@@ -759,6 +761,7 @@ class ResultViewModel2(
                             )
                         }
                     }.onFailure { err ->
+                        if (err is kotlinx.coroutines.CancellationException) throw err
                         updateState {
                             copy(
                                 dialog = (dialog as? ResultDialog.Migrate)?.copy(

@@ -76,9 +76,25 @@ object NovLoveProvider : MeioNovelAPI() {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
         val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
-        val response = kotlinx.coroutines.withTimeoutOrNull(14_000L) {
+        val response = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
             app.get("$mainUrl/?s=$encoded&post_type=wp-manga", headers = mapOf("Referer" to "$mainUrl/"))
         } ?: throw java.util.concurrent.TimeoutException("NovLove search timed out")
+        val resolvedHost = runCatching { java.net.URI(response.url).host }.getOrNull() ?: "novelnice.com"
+        if (com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
+                statusCode = response.code,
+                cfRay = response.headers["cf-ray"],
+                server = response.headers["server"],
+                cfMitigated = response.headers["cf-mitigated"],
+                location = response.headers["location"],
+                bodySample = response.text.take(8192),
+            )
+        ) {
+            throw com.lagradost.quicknovel.network.CloudflareChallengeException(
+                url = response.url,
+                host = resolvedHost,
+                message = "Cloudflare verification required for $resolvedHost. Tap 'Open verification' to continue.",
+            )
+        }
         val document = response.document
         return document.select("div.c-tabs-item__content, div.page-item-detail").mapNotNull { h ->
             val title = h.selectFirst("div.tab-summary div.post-title h3 a, h3 a, h5 a") ?: return@mapNotNull null

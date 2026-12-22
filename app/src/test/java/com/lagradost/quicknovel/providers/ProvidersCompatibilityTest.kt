@@ -141,6 +141,46 @@ class ProvidersCompatibilityTest {
         assertTrue(parsedHtml!!.contains("Real paragraph."))
         assertFalse(parsedHtml.contains("Watermark trap"))
         assertFalse(parsedHtml.contains("disable-blocker.jpg"))
+
+        assertEquals(
+            "https://novelphoenix.com/novel/shadow-slave",
+            normalizeNovelFireNovelUrl("https://novelphoenix.com/novel/shadow-slave/chapters?page=2#list"),
+        )
+        assertEquals(
+            "https://novelphoenix.com",
+            deriveNovelFireOrigin("https://novelphoenix.com/novel/shadow-slave"),
+        )
+
+        val ajaxRoot = NovelFireAPI.AjaxChapterRoot(
+            data = listOf(
+                NovelFireAPI.AjaxChapterItem(nSort = "2", title = "Chapter &amp; Two\u200B", createdAt = "2026-01-02"),
+                NovelFireAPI.AjaxChapterItem(nSort = "1", title = null, slug = "Chapter One &mdash; Start", createdAt = "2026-01-01"),
+            )
+        )
+        val ajaxChapters = parseNovelFireAjaxChapters(ajaxRoot, "https://novelphoenix.com/novel/shadow-slave")
+        assertEquals(2, ajaxChapters.size)
+        assertEquals("Chapter One — Start", ajaxChapters[0].name)
+        assertEquals("https://novelphoenix.com/novel/shadow-slave/chapter-1", ajaxChapters[0].url)
+        assertEquals("Chapter & Two", ajaxChapters[1].name)
+        assertEquals("https://novelphoenix.com/novel/shadow-slave/chapter-2", ajaxChapters[1].url)
+
+        var rateLimitErr: com.lagradost.quicknovel.ErrorLoadingException? = null
+        try {
+            checkNovelFireHttpResponse(429, "You are being rate limited", "https://novelfire.net/ajax/listChapterDataAjax")
+        } catch (e: com.lagradost.quicknovel.ErrorLoadingException) {
+            rateLimitErr = e
+        }
+        assertNotNull(rateLimitErr)
+        assertTrue(rateLimitErr!!.message.orEmpty().contains("429"))
+
+        var cfErr: com.lagradost.quicknovel.network.CloudflareChallengeException? = null
+        try {
+            checkNovelFireHttpResponse(403, "<title>Just a moment...</title>", "https://novelphoenix.com/search")
+        } catch (e: com.lagradost.quicknovel.network.CloudflareChallengeException) {
+            cfErr = e
+        }
+        assertNotNull(cfErr)
+        assertEquals("novelphoenix.com", cfErr!!.host)
     }
 
     @Test

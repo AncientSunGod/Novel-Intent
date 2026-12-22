@@ -7,6 +7,7 @@ import com.lagradost.quicknovel.BaseApplication.Companion.getKeys
 import com.lagradost.quicknovel.BaseApplication.Companion.removeKey
 import com.lagradost.quicknovel.BaseApplication.Companion.setKey
 import com.lagradost.quicknovel.BookDownloader2
+import com.lagradost.quicknovel.BookDownloader2Helper
 import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.EPUB_BITSET_POSITION
@@ -316,7 +317,7 @@ object ProviderMigrationHelper {
         }
 
         val resolvedSourceId = resolveSourceId(sourceUrl, sourceApiName, sourceId)
-        val newId = BookDownloader2.generateId(stream, targetApiName)
+        val newId = BookDownloader2Helper.generateId(stream, targetApiName)
         val (matchedIndex, oldCategories, removedOld) = migrationWriteMutex.withLock {
             val oldBookmarkCached = resolvedSourceId?.let { getKey<ResultCached>(RESULT_BOOKMARK, it.toString()) }
             val oldBookmarkState = resolvedSourceId?.let { getKey<Int>(RESULT_BOOKMARK_STATE, it.toString()) }
