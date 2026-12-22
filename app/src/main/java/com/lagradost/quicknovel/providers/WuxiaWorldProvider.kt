@@ -77,7 +77,7 @@ object WuxiaWorldProvider : MainAPI() {
         orderBy: String?,
         tag: String?
     ): HeadMainPageResponse {
-        if (page > 1) return HeadMainPageResponse("", emptyList())
+        if (page > 1) return HeadMainPageResponse("$mainUrl/novels", emptyList())
         val request = buildARequestBody(
             status = mainCategory?.toLongOrNull(),
             sortType = orderBy?.toIntOrNull(),
@@ -102,7 +102,7 @@ object WuxiaWorldProvider : MainAPI() {
             e.printStackTrace()
         }
 
-        return HeadMainPageResponse("$searchNovelsUrl?page=$page", novels)
+        return HeadMainPageResponse("$mainUrl/novels", novels)
     }
 
     override suspend fun load(url: String): LoadResponse {
@@ -141,11 +141,19 @@ object WuxiaWorldProvider : MainAPI() {
             }
         }
 
-        val chapters = getChapters(item, url)
+        val (chapters, totalChapterCount) = getChaptersWithStats(item, url)
+        val baseSynopsis = (item.synopsis?.value ?: item.description?.value)?.cleanSynopsis().orEmpty()
+        val lockedChapterCount = (totalChapterCount - chapters.size).coerceAtLeast(0)
+        val fullSynopsis = if (lockedChapterCount > 0) {
+            val note = "<p><em>Note: Showing ${chapters.size} free chapter${if (chapters.size == 1) "" else "s"} out of $totalChapterCount total on WuxiaWorld. The remaining $lockedChapterCount chapter${if (lockedChapterCount == 1) " is" else "s are"} paywalled/locked (Karma/VIP) and return only short previews without an unlocked account. Use Migrate to switch to another source for full chapters.</em></p>"
+            if (baseSynopsis.isBlank()) note else "$baseSynopsis<br>$note"
+        } else {
+            baseSynopsis.ifBlank { null }
+        }
 
         return newStreamResponse(item.name, url, chapters) {
             this.posterUrl = this@WuxiaWorldProvider.fixUrlNull(item.coverUrl?.value)
-            this.synopsis = (item.synopsis?.value ?: item.description?.value)?.cleanSynopsis()
+            this.synopsis = fullSynopsis
             this.author = item.authorName?.value
             this.tags = item.genres
             this.related = related
@@ -155,7 +163,12 @@ object WuxiaWorldProvider : MainAPI() {
     }
 
     suspend fun getChapters(item: NovelDetail, url: String): List<ChapterData> {
+        return getChaptersWithStats(item, url).first
+    }
+
+    private suspend fun getChaptersWithStats(item: NovelDetail, url: String): Pair<List<ChapterData>, Int> {
         val chapters = mutableListOf<ChapterData>()
+        var totalChapters = 0
         grpcPost(getChaptersList, mapOf(1 to item.id), url).use { source ->
             source.processGrpcStream {
                 while (!exhausted()) {
@@ -186,13 +199,16 @@ object WuxiaWorldProvider : MainAPI() {
                                                 else -> skipField(chTagNum and 0x7)
                                             }
                                         }
-                                        if (name.isNotEmpty() && isFree) {
-                                            chapters.add(
-                                                newChapterData(
-                                                    name,
-                                                    "$mainUrl/novel/${item.slug}/$chSlug"
+                                        if (name.isNotEmpty()) {
+                                            totalChapters++
+                                            if (isFree && chSlug.isNotEmpty()) {
+                                                chapters.add(
+                                                    newChapterData(
+                                                        name,
+                                                        "$mainUrl/novel/${item.slug}/$chSlug"
+                                                    )
                                                 )
-                                            )
+                                            }
                                         }
                                     }
                                 } else skipField(groupTagNum and 0x7)
@@ -202,7 +218,7 @@ object WuxiaWorldProvider : MainAPI() {
                 }
             }
         }
-        return chapters
+        return chapters to totalChapters
     }
 
     override suspend fun loadReviews(url: String, page: Int, data: String?): List<UserReview> {
@@ -230,8 +246,9 @@ object WuxiaWorldProvider : MainAPI() {
     }
 
     override suspend fun loadHtml(url: String): String? {
-        val document = app.get(url).document
-            .selectFirst("div.chapter-content")
+        val doc = app.get(url).document
+        val document = doc.selectFirst("div.chapter-content")
+            ?: doc.selectFirst("div.chapter-body")
             ?: return null
         document.select("img").forEach { img ->
             val src = img.attr("src")
@@ -608,7 +625,8 @@ object WuxiaWorldProvider : MainAPI() {
             "Content-Type" to "application/grpc-web+proto",
             "Accept" to "application/grpc-web+proto",
             "X-User-Agent" to "grpc-web-javascript/0.1",
-            "x-grpc-web" to "1"
+            "x-grpc-web" to "1",
+            "Origin" to mainUrl,
         )
         referer?.let { headers["Referer"] = it }
 

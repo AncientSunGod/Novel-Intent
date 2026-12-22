@@ -1,7 +1,6 @@
 package com.lagradost.quicknovel.providers
 
 import com.fasterxml.jackson.annotation.JsonProperty
-import java.net.URLEncoder
 import com.lagradost.quicknovel.ChapterData
 import com.lagradost.quicknovel.ErrorLoadingException
 import com.lagradost.quicknovel.HeadMainPageResponse
@@ -16,14 +15,19 @@ import com.lagradost.quicknovel.newReview
 import com.lagradost.quicknovel.newSearchResponse
 import com.lagradost.quicknovel.newStreamResponse
 import com.lagradost.quicknovel.setStatus
-import org.jsoup.nodes.Document
-
+import org.jsoup.Jsoup
+import java.net.URLEncoder
 
 object NovelBinProvider : NovelBinAPI()
 
+/**
+ * Restored NovelBin provider backed by the live novelping.com /api-web REST API
+ * (novelarrow.com 302-redirects directly to novelping.com) with graceful HTML
+ * fallback for saved /book/{slug}, /novel/{slug}, and novelbin.com/b/{slug} URLs.
+ */
 open class NovelBinAPI : MainAPI() {
     override val name = "NovelBin"
-    override val mainUrl = "https://novelarrow.com"
+    override val mainUrl = "https://novelping.com"
     override val hasMainPage = true
     override val usesCloudFlareKiller = true
     override val iconId = R.drawable.icon_novelbin
@@ -31,17 +35,18 @@ open class NovelBinAPI : MainAPI() {
 
     override val mainCategories = listOf(
         "Popular this week" to "POPULAR",
-        "Last updated" to "",
+        "Last updated" to "UPDATED",
         "Recently added" to "NEW",
         "Top (most viewed)" to "ALL_TIME",
         "Top rated" to "RATING",
-        "Most chapters" to "CHAPTERS"
+        "Most chapters" to "CHAPTERS",
     )
+
     override val tags = listOf(
+        "All" to "ALL",
         "Action" to "action",
         "Adult" to "adult",
         "Adventure" to "adventure",
-        "Adventurei" to "adventurei",
         "Anime & Comics" to "anime & comics",
         "Comedy" to "comedy",
         "Drama" to "drama",
@@ -71,7 +76,6 @@ open class NovelBinAPI : MainAPI() {
         "Realistic" to "realistic",
         "Reincarnation" to "reincarnation",
         "Romance" to "romance",
-        "Romancel" to "romancel",
         "School Life" to "school life",
         "Sci-Fi" to "sci-fi",
         "Seinen" to "seinen",
@@ -96,37 +100,64 @@ open class NovelBinAPI : MainAPI() {
         "Yuri" to "yuri",
     )
 
+    private fun resolvePoster(novelId: String, explicitCover: String? = null): String {
+        val cover = explicitCover?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+        if (cover != null) return fixUrlNull(cover) ?: cover
+        return "https://images.novelping.com/novel/$novelId.jpg"
+    }
+
+    private fun extractSlug(url: String): String {
+        val clean = url.substringBefore("?").substringBefore("#").trimEnd('/')
+        return when {
+            clean.contains("/novel/") -> clean.substringAfter("/novel/").substringBefore("/")
+            clean.contains("/book/") -> clean.substringAfter("/book/").substringBefore("/")
+            clean.contains("/b/") -> clean.substringAfter("/b/").substringBefore("/")
+            else -> clean.substringAfterLast("/")
+        }.trim()
+    }
 
     override suspend fun loadMainPage(
         page: Int,
         mainCategory: String?,
         orderBy: String?,
-        tag: String?
-    ): HeadMainPageResponse
-    {
-        val url = "$mainUrl/genre/$tag?sort=$mainCategory&page=$page"
-        val document = app.get(url).document
+        tag: String?,
+    ): HeadMainPageResponse {
+        val sort = mainCategory?.takeIf { it.isNotBlank() } ?: "POPULAR"
+        val genre = tag?.takeIf { it.isNotBlank() } ?: "ALL"
+        val apiUrl = "$mainUrl/api-web/novels?limit=20&page=$page&status=all&sort=${URLEncoder.encode(sort, "UTF-8")}&genre=${URLEncoder.encode(genre, "UTF-8")}"
+        val apiResponse = runCatching {
+            app.get(apiUrl).parsed<MainPageResponse>().items
+        }.getOrDefault(emptyList())
 
-        val returnValue = document.select("article.site-panel.group.flex").mapNotNull { card ->
-            val href = card.selectFirst("a")?.attr("href") ?: return@mapNotNull null
-            val title = card.selectFirst("h2")?.text() ?: return@mapNotNull null
-
-            newSearchResponse(
-                name = title,
-                url = href
-            ) {
-                posterUrl = fixUrlNull(
-                    card.selectFirst("img")?.attr("src")
-                )
+        if (apiResponse.isNotEmpty()) {
+            val mapped = apiResponse.map { card ->
+                newSearchResponse(
+                    name = card.novelName,
+                    url = "$mainUrl/novel/${card.novelId}",
+                ) {
+                    posterUrl = resolvePoster(card.novelId, card.novelCover)
+                }
             }
-
+            return HeadMainPageResponse(apiUrl, mapped)
         }
-        return HeadMainPageResponse(url, returnValue)
+
+        val fallbackUrl = if (genre != "ALL") {
+            "$mainUrl/novelping-genres/${URLEncoder.encode(genre.lowercase().replace(" ", "-"), "UTF-8")}?page=$page"
+        } else {
+            "$mainUrl/sort/latest?page=$page"
+        }
+        val doc = app.get(fallbackUrl).document
+        val fallbackList = parseNovelPingSearchHtml(doc, mainUrl).map { item ->
+            newSearchResponse(item.name, item.url) {
+                posterUrl = fixUrlNull(item.posterUrl)
+                latestChapter = item.latestChapter
+            }
+        }
+        return HeadMainPageResponse(fallbackUrl, fallbackList)
     }
 
     suspend fun getChapters(slug: String): List<ChapterData> {
         val response = app.get("$mainUrl/api-web/novels/$slug/chapters?sort=asc")
-
         val chapters = try {
             response.parsed<ChaptersResponse>().items
         } catch (_: Exception) {
@@ -135,55 +166,88 @@ open class NovelBinAPI : MainAPI() {
 
         return chapters.mapNotNull { ch ->
             if (ch.premium || ch.platinum) return@mapNotNull null
-
+            val chId = ch.chapterId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             newChapterData(
                 name = ch.chapterName,
-                url = "$mainUrl/api-web/novels/$slug/chapters/${ch.chapterId}"
+                url = "$mainUrl/api-web/novels/$slug/chapters/$chId",
             )
         }
     }
 
-
     override suspend fun load(url: String): LoadResponse {
-        val cleanUrl = url.substringBefore("?").substringBefore("#").trimEnd('/')
-        val realUrl = cleanUrl.replace("https://novelbin.com/b/", "$mainUrl/novel/")
-        val document = app.get(realUrl).document
-        val title = document.selectFirst("title")?.text() ?: throw ErrorLoadingException("No title")
+        val slug = extractSlug(url)
+        if (slug.isBlank()) throw ErrorLoadingException("Invalid NovelBin URL")
+        val realUrl = "$mainUrl/novel/$slug"
 
-        val slug = realUrl.substringAfter("/novel/").trim('/')
-        val chapters = getChapters(slug)
-        return newStreamResponse(title, realUrl, chapters) {
-            this.posterUrl = document.selectFirst("meta[property=og:image]")?.attr("content")
-            this.synopsis = document.selectFirst("meta[name=description]")?.attr("content")
-            this.author = document.selectFirst("meta[name=author]")?.attr("content")
-            this.tags =
-                document.selectFirst("meta[name=category]")?.attr("content")?.let { listOf(it.trim().lowercase().replaceFirstChar { char -> char.uppercase() }) }
-            setStatus(document.selectFirst("meta[name=og:novel:status]")?.attr("content"))
-            related = getRelated(document)
-        }
-    }
+        val detail = runCatching {
+            app.get("$mainUrl/api-web/novels/$slug").parsed<NovelDetailResponse>().item?.novelInfo
+        }.getOrNull()
 
-    private fun getRelated(dc: Document): List<SearchResponse>{
-        return dc.select("aside.classic-detail-aside > section.mt-5 > div.site-panel > div > a.group").mapNotNull { element ->
-            val href = element.attr("href") ?: return@mapNotNull null
-            val title = element.selectFirst("> div.font-extrabold")?.text() ?: return@mapNotNull null
-            newSearchResponse(
-                name = title,
-                url = href
-            ) {
-                posterUrl = fixUrlNull(element.selectFirst("img")?.attr("src"))
+        if (detail != null && !detail.novelName.isNullOrBlank()) {
+            val chapters = runCatching { getChapters(slug) }.getOrDefault(emptyList()).ifEmpty {
+                val archiveDoc = runCatching {
+                    app.get(
+                        "$mainUrl/ajax/chapter-archive?novelId=${URLEncoder.encode(slug, "UTF-8")}",
+                        headers = mapOf("Referer" to "$mainUrl/book/$slug"),
+                    ).document
+                }.getOrNull()
+                if (archiveDoc != null) parseNovelPingArchiveHtml(archiveDoc, mainUrl) else emptyList()
             }
+            return newStreamResponse(detail.novelName, realUrl, chapters) {
+                this.posterUrl = resolvePoster(slug, detail.novelCover)
+                this.synopsis = detail.novelDesc?.let { html ->
+                    val body = Jsoup.parse(html).body()
+                    body.select("p").joinToString("\n\n") { it.text() }.ifBlank { body.text() }
+                }?.takeIf { it.isNotBlank() }
+                this.author = detail.novelAuthor?.takeIf { it.isNotBlank() }
+                this.tags = detail.novelGenres?.filter { it.isNotBlank() }?.ifEmpty { null }
+                when (detail.novelStatus) {
+                    0 -> setStatus("Ongoing")
+                    1 -> setStatus("Completed")
+                }
+            }
+        }
+
+        // HTML fallback via novelping.com/book/{slug}
+        val bookUrl = "$mainUrl/book/$slug"
+        val doc = app.get(bookUrl).document
+        val title = doc.selectFirst("h3.title, h1.title, h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst("meta[property=og:novel:novel_name]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst("title")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: throw ErrorLoadingException("No title")
+
+        val dataNovelId = doc.selectFirst("[data-novel-id]")?.attr("data-novel-id")?.trim()?.ifBlank { slug } ?: slug
+        val chapters = runCatching { getChapters(slug) }.getOrDefault(emptyList()).ifEmpty {
+            val archiveDoc = runCatching {
+                app.get(
+                    "$mainUrl/ajax/chapter-archive?novelId=${URLEncoder.encode(dataNovelId, "UTF-8")}",
+                    headers = mapOf("Referer" to bookUrl),
+                ).document
+            }.getOrNull()
+            if (archiveDoc != null) parseNovelPingArchiveHtml(archiveDoc, mainUrl) else emptyList()
+        }
+
+        return newStreamResponse(title, bookUrl, chapters) {
+            this.posterUrl = fixUrlNull(
+                doc.selectFirst("meta[property=og:image]")?.attr("content")
+                    ?: doc.selectFirst(".book img")?.attr("src"),
+            ) ?: resolvePoster(slug)
+            this.synopsis = doc.selectFirst(".desc-text")?.text()?.takeIf { it.isNotBlank() }
+                ?: doc.selectFirst("meta[name=description]")?.attr("content")
+            this.author = doc.selectFirst("meta[property=og:novel:author], meta[name=author]")?.attr("content")
+            this.tags = doc.select("a[href*='/genre/']").mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } }
+                .ifEmpty { null }
+            setStatus(doc.selectFirst("meta[property=og:novel:status], meta[name=og:novel:status]")?.attr("content"))
         }
     }
 
     override suspend fun loadReviews(url: String, page: Int, data: String?): List<UserReview> {
-        val slug = url.substringBefore("?").substringBefore("#").trimEnd('/').substringAfter("/novel/")
+        val slug = extractSlug(url)
+        if (slug.isBlank()) return emptyList()
         val realUrl = "$mainUrl/api-web/novels/$slug/comments?page=$page&limit=10&sort=most-liked&scope=novel"
-
         val response = app.get(realUrl).parsedSafe<ReviewResponse>()
-
         return response?.items?.mapNotNull { item ->
-            newReview(org.jsoup.Jsoup.parse(item.content ?: return@mapNotNull null).text()) {
+            newReview(Jsoup.parse(item.content ?: return@mapNotNull null).text()) {
                 username = item.disqusUser?.name
                 date = item.createdDate
                 avatarUrl = item.disqusUser?.avatarUrl
@@ -193,84 +257,113 @@ open class NovelBinAPI : MainAPI() {
     }
 
     override suspend fun loadHtml(url: String): String {
-        val response = app.get(url).parsed<ChapterResponse>()
-        val content = response.item?.chapterInfo?.chapterContent ?:throw ErrorLoadingException("No content")
-        return content
+        val normalizedUrl = url
+            .replace("https://novelarrow.com", mainUrl)
+            .replace("http://novelarrow.com", mainUrl)
+        if (normalizedUrl.contains("/api-web/")) {
+            val response = app.get(normalizedUrl).parsed<ChapterResponse>()
+            return response.item?.chapterInfo?.chapterContent
+                ?.takeIf { it.isNotBlank() }
+                ?: throw ErrorLoadingException("No content")
+        }
+        val doc = app.get(normalizedUrl).document
+        val content = doc.selectFirst("#chr-content, #chapter-content, .chr-c")
+            ?: throw ErrorLoadingException("No content")
+        content.select("script, style, iframe, noscript, .js-ad-slot").remove()
+        return content.html().trim().takeIf { it.isNotBlank() }
+            ?: throw ErrorLoadingException("No content")
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
-        val url = "$mainUrl/api-web/novels?limit=5&page=1&status=all&sort=SEARCH_KEYWORD&genre=ALL&keyword=${URLEncoder.encode(trimmed, "UTF-8")}"
-        val document = app.get(url).parsed<MainPageResponse>()
+        val encoded = URLEncoder.encode(trimmed, "UTF-8")
+        val apiUrl = "$mainUrl/api-web/novels?limit=20&page=1&status=all&sort=SEARCH_KEYWORD&genre=ALL&keyword=$encoded"
+        val apiItems = runCatching {
+            app.get(apiUrl).parsed<MainPageResponse>().items
+        }.getOrDefault(emptyList())
 
-        return document.items.map { card ->
-            val href = "$mainUrl/novel/" + card.novelId
-            val title = card.novelName
-            newSearchResponse(
-                name = title,
-                url = href
-            ) {
-                posterUrl = "https://images.novelarrow.com/novel_164_245/" + card.novelId + ".jpg"
+        if (apiItems.isNotEmpty()) {
+            return apiItems.map { card ->
+                newSearchResponse(
+                    name = card.novelName,
+                    url = "$mainUrl/novel/${card.novelId}",
+                ) {
+                    posterUrl = resolvePoster(card.novelId, card.novelCover)
+                }
+            }
+        }
+
+        val htmlDoc = app.get("$mainUrl/search?keyword=$encoded").document
+        return parseNovelPingSearchHtml(htmlDoc, mainUrl).map { item ->
+            newSearchResponse(item.name, item.url) {
+                posterUrl = fixUrlNull(item.posterUrl)
+                latestChapter = item.latestChapter
             }
         }
     }
 
     data class MainPageResponse(
-        @JsonProperty("items") val items: List<NovelInfo>
+        @JsonProperty("items") val items: List<NovelInfo> = emptyList(),
+    )
+
+    data class NovelDetailResponse(
+        @JsonProperty("item") val item: NovelDetailWrapper? = null,
+    )
+
+    data class NovelDetailWrapper(
+        @JsonProperty("novelInfo") val novelInfo: NovelDetailInfo? = null,
+    )
+
+    data class NovelDetailInfo(
+        @JsonProperty("novel_id") val novelId: String? = null,
+        @JsonProperty("novel_name") val novelName: String? = null,
+        @JsonProperty("novel_author") val novelAuthor: String? = null,
+        @JsonProperty("novel_desc") val novelDesc: String? = null,
+        @JsonProperty("novel_cover") val novelCover: String? = null,
+        @JsonProperty("novel_status") val novelStatus: Int? = null,
+        @JsonProperty("novel_genres") val novelGenres: List<String>? = null,
     )
 
     data class NovelInfo(
         @JsonProperty("novel_name") val novelName: String,
-        @JsonProperty("novel_id") val novelId: String
+        @JsonProperty("novel_id") val novelId: String,
+        @JsonProperty("novel_cover") val novelCover: String? = null,
     )
 
     data class ChaptersResponse(
         @JsonProperty("items") val items: List<ChapterInfo>,
-        @JsonProperty("pagination") val pagination: Pagination
+        @JsonProperty("pagination") val pagination: Pagination,
     )
 
     data class ChaptersResponseNested(
         @JsonProperty("items") val items: List<List<ChapterInfo>>,
-        @JsonProperty("pagination") val pagination: Pagination
+        @JsonProperty("pagination") val pagination: Pagination,
     )
 
     data class ChapterResponse(
-        @JsonProperty("item") val item: ChapterItemWrapper?
+        @JsonProperty("item") val item: ChapterItemWrapper?,
     )
 
     data class ChapterItemWrapper(
-        @JsonProperty("chapterInfo") val chapterInfo: ChapterInfo?
+        @JsonProperty("chapterInfo") val chapterInfo: ChapterInfo?,
     )
 
     data class ChapterInfo(
-        @JsonProperty("chapter_id")
-        val chapterId: String?,
-
-        @JsonProperty("chapter_name")
-        val chapterName: String,
-
-        @JsonProperty("platinum_content")
-        val platinum: Boolean = false,
-
-        @JsonProperty("premium_content")
-        val premium: Boolean = false,
-
-        @JsonProperty("coin_price")
-        val coinPrice: Int? = 0,
-
-        @JsonProperty("comments_count")
-        val commentsCount: Int? = 0,
-
-        @JsonProperty("chapter_content")
-        val chapterContent: String?
+        @JsonProperty("chapter_id") val chapterId: String?,
+        @JsonProperty("chapter_name") val chapterName: String,
+        @JsonProperty("platinum_content") val platinum: Boolean = false,
+        @JsonProperty("premium_content") val premium: Boolean = false,
+        @JsonProperty("coin_price") val coinPrice: Int? = 0,
+        @JsonProperty("comments_count") val commentsCount: Int? = 0,
+        @JsonProperty("chapter_content") val chapterContent: String?,
     )
 
     data class Pagination(
         @JsonProperty("page") val page: Int,
         @JsonProperty("limit") val limit: Int,
         @JsonProperty("total") val total: Int,
-        @JsonProperty("totalPages") val totalPages: Int
+        @JsonProperty("totalPages") val totalPages: Int,
     )
 
     data class ReviewResponse(@JsonProperty("items") val items: List<ReviewItem>?)
@@ -279,11 +372,11 @@ open class NovelBinAPI : MainAPI() {
         @JsonProperty("content") val content: String?,
         @JsonProperty("isSpoiler") val isSpoiler: Boolean?,
         @JsonProperty("disqusUser") val disqusUser: DisqusUser?,
-        @JsonProperty("created_date") val createdDate: String?
+        @JsonProperty("created_date") val createdDate: String?,
     )
 
     data class DisqusUser(
         @JsonProperty("name") val name: String?,
-        @JsonProperty("avatarUrl") val avatarUrl: String?
+        @JsonProperty("avatarUrl") val avatarUrl: String?,
     )
 }

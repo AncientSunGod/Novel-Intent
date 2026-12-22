@@ -119,10 +119,10 @@ class Apis {
             LuxonScansProvider,
             MeioNovelProvider,
             //MNovelFreeProvider, // same as NovelFullVipProvider
-            //MtlNovelProvider, // mtlnovel.com/.me defunct/unreliable (kept in legacyFallbackApis)
+            MtlNovelProvider,
             NoBadNovelProvider,
             NovelasLigerasProvider,
-            //NovelBinProvider, // Old novelarrow.com superseded by NovelArrowProvider on novelping.com (kept in legacyFallbackApis)
+            NovelBinProvider,
             NovelBuddyProvider,
             NovelFireProvider,
             NovelArrowProvider,
@@ -166,17 +166,48 @@ class Apis {
         ).sortedBy { it.name }
 
         /**
-         * Kept out of the main Search/Provider list, but still resolvable so existing
-         * saved library entries, downloads, and history never break.
+         * Kept out of the main Search/Provider list by default (never deleted),
+         * still resolvable for saved library entries/downloads/history, and
+         * optionally re-enabled anytime via Settings -> Providers.
          */
         private val legacyFallbackApis: List<MainAPI> = listOf(
             RedditProvider,
             AnnasArchive,
             GraycityProvider,
-            NovelBinProvider,
             ChrysanthemumGardenProvider,
-            MtlNovelProvider,
         )
+
+        const val KEY_SHOW_HIDDEN_LEGACY_PROVIDERS = "show_hidden_legacy_providers"
+
+        private val toggleableLegacyApis: List<MainAPI>
+            get() = legacyFallbackApis.filter { it !== RedditProvider }
+
+        fun hiddenLegacyProviderNames(): List<String> =
+            toggleableLegacyApis.map { it.name }.sorted()
+
+        fun isShowHiddenLegacyProvidersEnabled(context: Context): Boolean {
+            return runCatching {
+                PreferenceManager.getDefaultSharedPreferences(context)
+                    .getBoolean(KEY_SHOW_HIDDEN_LEGACY_PROVIDERS, false)
+            }.getOrDefault(false)
+        }
+
+        fun setShowHiddenLegacyProvidersEnabled(context: Context, enabled: Boolean) {
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val providerKey = context.getString(R.string.search_providers_list_key)
+            val currentSet = prefs.getStringSetSafely(providerKey, emptySet()).orEmpty().toHashSet()
+            val legacyNames = toggleableLegacyApis.map { it.name }.toSet()
+            if (enabled) {
+                currentSet.addAll(legacyNames)
+            } else {
+                currentSet.removeAll(legacyNames)
+            }
+            prefs.edit()
+                .putBoolean(KEY_SHOW_HIDDEN_LEGACY_PROVIDERS, enabled)
+                .putStringSet(providerKey, currentSet)
+                .apply()
+            com.lagradost.quicknovel.extensions.ExtensionProviderRegistry.notifyChanged()
+        }
 
         @Volatile
         private var cachedExtensionRevision: Int = Int.MIN_VALUE
@@ -200,7 +231,12 @@ class Apis {
                 val context = activity?.applicationContext
                     ?: com.lagradost.quicknovel.BaseApplication.context?.applicationContext
                     ?: return builtInApis
-                return (builtInApis + getExtensionApis(context))
+                val extraLegacy = if (isShowHiddenLegacyProvidersEnabled(context)) {
+                    toggleableLegacyApis
+                } else {
+                    emptyList()
+                }
+                return (builtInApis + extraLegacy + getExtensionApis(context))
                     .distinctBy { it.name }
                     .sortedBy { it.name }
             }

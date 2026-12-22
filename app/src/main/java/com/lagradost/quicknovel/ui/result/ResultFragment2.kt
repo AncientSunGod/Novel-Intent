@@ -48,6 +48,14 @@ class ResultFragment2 : Fragment() {
                 ObserveEffect(viewModel.effect) { effect ->
                     when (effect) {
                         is ResultPageEffect.Toast -> showToast(effect.text)
+                        is ResultPageEffect.ToastText -> showToast(effect.text)
+                        is ResultPageEffect.OpenNovel -> {
+                            (activity as? androidx.fragment.app.FragmentActivity)?.let { host ->
+                                com.lagradost.quicknovel.MainActivity.run {
+                                    host.loadResult(effect.url, effect.apiName)
+                                }
+                            }
+                        }
                         is ResultPageEffect.Error -> showToast(throwableToMessage(effect.t))
                     }
                 }

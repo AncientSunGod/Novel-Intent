@@ -1039,6 +1039,63 @@ object SettingScreen : SearchableSettings {
                         }
                     },
                 ),
+                Preference.PreferenceItem.CustomPreference(
+                    title = "Show hidden / legacy providers",
+                    content = {
+                        var showLegacy by remember {
+                            mutableStateOf(
+                                com.lagradost.quicknovel.util.Apis
+                                    .isShowHiddenLegacyProvidersEnabled(context)
+                            )
+                        }
+                        val hiddenNames = remember {
+                            com.lagradost.quicknovel.util.Apis.hiddenLegacyProviderNames()
+                        }
+                        fun applyToggle(newValue: Boolean) {
+                            showLegacy = newValue
+                            val legacySet = hiddenNames.toSet()
+                            val current = settings.provider.searchProvidersList.get()
+                            settings.provider.searchProvidersList.set(
+                                if (newValue) current + legacySet else current - legacySet
+                            )
+                            com.lagradost.quicknovel.util.Apis
+                                .setShowHiddenLegacyProvidersEnabled(context, newValue)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { applyToggle(!showLegacy) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "Show hidden / legacy providers",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = if (hiddenNames.isNotEmpty()) {
+                                        "Hidden by default (${hiddenNames.joinToString(", ")}). Toggle on to show them in Search & Providers anytime."
+                                    } else {
+                                        "Show archived or currently offline built-in providers in Search & Providers."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = showLegacy,
+                                onCheckedChange = { applyToggle(it) },
+                            )
+                        }
+                    },
+                ),
             )
         )
 

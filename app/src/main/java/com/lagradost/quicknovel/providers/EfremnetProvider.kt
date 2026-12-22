@@ -1371,7 +1371,9 @@ class EfremnetProvider : MainAPI() {
     ).sortedBy { it.first }.let { listOf("All" to "allbooks") + it }
 
     private val baseHeaders = mapOf(
-        "User-Agent" to "Mozilla/5.0"
+        "User-Agent" to com.lagradost.quicknovel.USER_AGENT,
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language" to "en-US,en;q=0.9",
     )
 
     override suspend fun loadMainPage(

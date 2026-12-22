@@ -43,7 +43,7 @@ open class LibReadAPI : FreewebnovelAPI() {
         val url =
             if (tag.isNullOrBlank()) "$mainUrl/sort/${orderBy ?: "latest-release"}/$page" else "$mainUrl/genre/$tag/$page"
         val response = app.get(url)
-        checkFreeWebNovelChallenge(response.code, response.text, response.url)
+        checkFreeWebNovelChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
         val headers = document.select("div.ul-list1.ul-list1-2.ss-custom > div.li-row")
         val returnValue = headers.mapNotNull { h ->
@@ -87,7 +87,7 @@ open class LibReadAPI : FreewebnovelAPI() {
             ),
             data = mapOf("searchkey" to trimmedQuery)
         )
-        checkFreeWebNovelChallenge(response.code, response.text, response.url)
+        checkFreeWebNovelChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
 
         return document.select("div.li-row").mapNotNull { h ->

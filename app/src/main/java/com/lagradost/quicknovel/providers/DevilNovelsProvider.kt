@@ -23,13 +23,18 @@ object DevilNovelsProvider : MainAPI() {
     override val hasMainPage = true
     override val usesCloudFlareKiller = true
 
-    private fun checkDevilChallenge(statusCode: Int, body: String, url: String) {
-        if (statusCode == 403 || com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
+    private fun checkDevilChallenge(
+        statusCode: Int,
+        body: String,
+        url: String,
+        headers: okhttp3.Headers? = null,
+    ) {
+        if (com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
                 statusCode = statusCode,
-                cfRay = null,
-                server = null,
-                cfMitigated = null,
-                location = null,
+                cfRay = headers?.get("cf-ray"),
+                server = headers?.get("server"),
+                cfMitigated = headers?.get("cf-mitigated"),
+                location = headers?.get("location"),
                 bodySample = body.take(8192),
             )
         ) {
@@ -161,7 +166,7 @@ object DevilNovelsProvider : MainAPI() {
                 "s" to trimmed
             )
         )
-        checkDevilChallenge(res.code, res.text, url)
+        checkDevilChallenge(res.code, res.text, url, res.headers)
         val document = res.parsed<DevilNovelSearchResponse>()
 
         return document.data.map { card ->

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -42,16 +43,20 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -71,6 +76,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -109,6 +115,9 @@ import com.lagradost.quicknovel.ui.common.SortingMethodPair
 import com.lagradost.quicknovel.ui.common.SortingMethodType
 import com.lagradost.quicknovel.ui.common.normalSortingMethods
 import com.lagradost.quicknovel.ui.common.sortingMethods
+import com.lagradost.quicknovel.util.BulkMigrationEntry
+import com.lagradost.quicknovel.util.BulkMigrationStatus
+import coil3.compose.AsyncImage
 import com.mihon.material.padding
 import com.mihon.presentation.settings.collectAsState
 import kotlinx.collections.immutable.PersistentList
@@ -657,6 +666,28 @@ private fun LibraryHeaderControls(
                             )
                         }
                     }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = "Bulk migrate sources...",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        onClick = {
+                            filterMenuExpanded = false
+                            onAction(DownloadPageAction.OpenBulkMigrate())
+                        },
+                    )
                 }
             }
         }
@@ -673,7 +704,7 @@ private fun LibrarySelectionActionBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -685,48 +716,80 @@ private fun LibrarySelectionActionBar(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onAction(DownloadPageAction.SelectAllOnCurrentPage) }) {
                     Text("Select All", style = MaterialTheme.typography.labelMedium)
                 }
                 IconButton(
-                    onClick = { onAction(DownloadPageAction.ShowAssignCategories(selectedIds)) },
-                    enabled = selectedIds.isNotEmpty(),
+                    onClick = { onAction(DownloadPageAction.ExitSelectionMode) },
+                    modifier = Modifier.size(38.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.folder_24px),
-                        contentDescription = "Assign categories",
+                        painter = painterResource(R.drawable.close_24px),
+                        contentDescription = "Exit selection",
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                IconButton(
-                    onClick = { onAction(DownloadPageAction.ShowBatchSetStatus(selectedIds)) },
-                    enabled = selectedIds.isNotEmpty(),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_baseline_bookmark_24),
-                        contentDescription = "Set reading status",
-                    )
-                }
-                IconButton(
-                    onClick = { onAction(DownloadPageAction.BatchRefreshDownloads(selectedIds)) },
-                    enabled = selectedIds.isNotEmpty(),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.refresh),
-                        contentDescription = "Refresh selected downloads",
-                    )
-                }
-                IconButton(
-                    onClick = { onAction(DownloadPageAction.AskBatchDelete(selectedIds)) },
-                    enabled = selectedIds.isNotEmpty(),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.delete_24px),
-                        contentDescription = "Delete selected",
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            IconButton(
+                onClick = { onAction(DownloadPageAction.ShowAssignCategories(selectedIds)) },
+                enabled = selectedIds.isNotEmpty(),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.folder_24px),
+                    contentDescription = "Assign categories",
+                )
+            }
+            IconButton(
+                onClick = { onAction(DownloadPageAction.ShowBatchSetStatus(selectedIds)) },
+                enabled = selectedIds.isNotEmpty(),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_bookmark_24),
+                    contentDescription = "Set reading status",
+                )
+            }
+            IconButton(
+                onClick = { onAction(DownloadPageAction.OpenBulkMigrate(selectedIds)) },
+                enabled = selectedIds.isNotEmpty(),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                    contentDescription = "Migrate selected novels",
+                    tint = if (selectedIds.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                )
+            }
+            IconButton(
+                onClick = { onAction(DownloadPageAction.BatchRefreshDownloads(selectedIds)) },
+                enabled = selectedIds.isNotEmpty(),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.refresh),
+                    contentDescription = "Refresh selected downloads",
+                )
+            }
+            IconButton(
+                onClick = { onAction(DownloadPageAction.AskBatchDelete(selectedIds)) },
+                enabled = selectedIds.isNotEmpty(),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.delete_24px),
+                    contentDescription = "Delete selected",
+                    tint = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }
@@ -880,6 +943,13 @@ fun LibraryDialogs(
                 dismissText = stringResource(R.string.cancel),
                 dismiss = { onAction(DownloadPageAction.DismissDialog) },
                 confirm = { onAction(DownloadPageAction.ConfirmBatchDelete(dialog.novelIds)) },
+            )
+        }
+
+        is DownloadDialog.BulkMigrate -> {
+            BulkMigrateDialog(
+                dialog = dialog,
+                onAction = onAction,
             )
         }
 
@@ -1289,6 +1359,558 @@ private fun BatchSetStatusDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+@Composable
+private fun BulkMigrateDialog(
+    dialog: DownloadDialog.BulkMigrate,
+    onAction: (DownloadPageAction) -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    val isBusy = dialog.phase == BulkMigratePhase.Searching || dialog.phase == BulkMigratePhase.Migrating
+    val visiblePool = remember(dialog.allSourcesPool, dialog.selectedSourceFilter) {
+        dialog.allSourcesPool.filter {
+            dialog.selectedSourceFilter == null || it.sourceApiName == dialog.selectedSourceFilter
+        }
+    }
+    val checkedReviewCount = remember(dialog.entries) {
+        dialog.entries.count { it.includeInMigration && it.selectedCandidate != null }
+    }
+    val thresholdOptions = remember { listOf(60, 70, 80, 90) }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!isBusy) onAction(DownloadPageAction.DismissDialog)
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = glassStyle.containerAlpha.coerceIn(0.88f, 0.98f)
+        ),
+        shape = GlassCardShape(),
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when (dialog.phase) {
+                            BulkMigratePhase.Configure -> "Bulk Migrate"
+                            BulkMigratePhase.Searching -> "Finding Matches..."
+                            BulkMigratePhase.Review -> "Review Matches"
+                            BulkMigratePhase.Migrating -> "Migrating Novels..."
+                            BulkMigratePhase.Done -> "Migration Complete"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = when (dialog.phase) {
+                            BulkMigratePhase.Configure ->
+                                if (dialog.fromSelection) "${dialog.selectedSourceIds.size} selected novel(s)"
+                                else "Move multiple novels between providers at once"
+                            BulkMigratePhase.Searching ->
+                                "Checked ${dialog.progressCurrent} of ${dialog.progressTotal}"
+                            BulkMigratePhase.Review ->
+                                "$checkedReviewCount of ${dialog.entries.size} ready to migrate"
+                            BulkMigratePhase.Migrating ->
+                                "${dialog.progressCurrent} of ${dialog.progressTotal} · ${dialog.migratedCount} migrated"
+                            BulkMigratePhase.Done ->
+                                "${dialog.migratedCount} migrated · ${dialog.skippedCount} skipped · ${dialog.failedCount} failed"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (dialog.phase) {
+                    BulkMigratePhase.Configure -> {
+                        if (dialog.sourceCounts.size > 1 || dialog.selectedSourceFilter != null) {
+                            Text(
+                                text = "From source",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item(key = "src_all") {
+                                    FilterChip(
+                                        selected = dialog.selectedSourceFilter == null,
+                                        onClick = { onAction(DownloadPageAction.BulkMigrateSelectSource(null)) },
+                                        label = { Text("All (${dialog.allSourcesPool.size})", maxLines = 1) },
+                                    )
+                                }
+                                items(dialog.sourceCounts, key = { it.first }) { (apiName, count) ->
+                                    FilterChip(
+                                        selected = dialog.selectedSourceFilter == apiName,
+                                        onClick = { onAction(DownloadPageAction.BulkMigrateSelectSource(apiName)) },
+                                        label = { Text("$apiName ($count)", maxLines = 1) },
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "To destination",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item(key = "dst_auto") {
+                                FilterChip(
+                                    selected = dialog.targetProvider == null,
+                                    onClick = { onAction(DownloadPageAction.BulkMigrateSelectTarget(null)) },
+                                    label = { Text("Auto (all)", maxLines = 1) },
+                                )
+                            }
+                            items(dialog.availableDestinations, key = { it }) { provider ->
+                                FilterChip(
+                                    selected = dialog.targetProvider == provider,
+                                    onClick = { onAction(DownloadPageAction.BulkMigrateSelectTarget(provider)) },
+                                    label = { Text(provider, maxLines = 1) },
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Min match:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            thresholdOptions.forEach { score ->
+                                FilterChip(
+                                    selected = dialog.minMatchScore == score,
+                                    onClick = { onAction(DownloadPageAction.BulkMigrateSetMinMatch(score)) },
+                                    label = { Text("$score%", maxLines = 1) },
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onAction(DownloadPageAction.BulkMigrateToggleRemoveOld(!dialog.removeOldSource))
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Remove old sources",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = "Keeps progress, folders, covers & history",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = dialog.removeOldSource,
+                                onCheckedChange = {
+                                    onAction(DownloadPageAction.BulkMigrateToggleRemoveOld(it))
+                                },
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Novels (${dialog.selectedSourceIds.size}/${visiblePool.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val allChecked = visiblePool.isNotEmpty() && visiblePool.all { it.sourceId in dialog.selectedSourceIds }
+                            TextButton(
+                                onClick = { onAction(DownloadPageAction.BulkMigrateToggleSelectAll) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) {
+                                Text(if (allChecked) "Clear" else "Select All")
+                            }
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(visiblePool, key = { it.sourceId }) { src ->
+                                val checked = src.sourceId in dialog.selectedSourceIds
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
+                                            else MaterialTheme.colorScheme.surfaceContainerLow
+                                        )
+                                        .clickable { onAction(DownloadPageAction.BulkMigrateToggleNovel(src.sourceId)) }
+                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { onAction(DownloadPageAction.BulkMigrateToggleNovel(src.sourceId)) },
+                                    )
+                                    AsyncImage(
+                                        model = src.sourcePosterUrl,
+                                        contentDescription = src.sourceName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 32.dp, height = 44.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = src.sourceName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = src.sourceApiName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    BulkMigratePhase.Searching,
+                    BulkMigratePhase.Review,
+                    BulkMigratePhase.Migrating,
+                    BulkMigratePhase.Done -> {
+                        if (isBusy && dialog.progressTotal > 0) {
+                            LinearProgressIndicator(
+                                progress = {
+                                    (dialog.progressCurrent.toFloat() / dialog.progressTotal.toFloat()).coerceIn(0f, 1f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp)),
+                            )
+                        }
+
+                        if (dialog.phase == BulkMigratePhase.Review) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        onAction(DownloadPageAction.BulkMigrateToggleRemoveOld(!dialog.removeOldSource))
+                                    }
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Remove old sources",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Switch(
+                                    checked = dialog.removeOldSource,
+                                    onCheckedChange = {
+                                        onAction(DownloadPageAction.BulkMigrateToggleRemoveOld(it))
+                                    },
+                                )
+                            }
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(dialog.entries, key = { it.source.sourceId }) { entry ->
+                                BulkMigrationEntryRow(
+                                    entry = entry,
+                                    showReviewControls = dialog.phase == BulkMigratePhase.Review,
+                                    onToggleInclude = {
+                                        onAction(DownloadPageAction.BulkMigrateToggleInclude(entry.source.sourceId))
+                                    },
+                                    onCycleCandidate = {
+                                        onAction(DownloadPageAction.BulkMigrateCycleCandidate(entry.source.sourceId))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            when (dialog.phase) {
+                BulkMigratePhase.Configure -> {
+                    TextButton(onClick = { onAction(DownloadPageAction.DismissDialog) }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+                BulkMigratePhase.Searching, BulkMigratePhase.Migrating -> {
+                    TextButton(onClick = { onAction(DownloadPageAction.BulkMigrateStopJob) }) {
+                        Text("Stop", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                BulkMigratePhase.Review -> {
+                    TextButton(onClick = { onAction(DownloadPageAction.BulkMigrateBackToConfigure) }) {
+                        Text("Back")
+                    }
+                }
+                BulkMigratePhase.Done -> Unit
+            }
+        },
+        confirmButton = {
+            when (dialog.phase) {
+                BulkMigratePhase.Configure -> {
+                    Button(
+                        enabled = dialog.selectedSourceIds.isNotEmpty(),
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = { onAction(DownloadPageAction.BulkMigrateStartSearch) },
+                    ) {
+                        Text("Find Matches (${dialog.selectedSourceIds.size})")
+                    }
+                }
+                BulkMigratePhase.Review -> {
+                    Button(
+                        enabled = checkedReviewCount > 0,
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = { onAction(DownloadPageAction.BulkMigrateExecute) },
+                    ) {
+                        Text("Migrate ($checkedReviewCount)")
+                    }
+                }
+                BulkMigratePhase.Done -> {
+                    Button(
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = { onAction(DownloadPageAction.DismissDialog) },
+                    ) {
+                        Text("Done")
+                    }
+                }
+                BulkMigratePhase.Searching, BulkMigratePhase.Migrating -> Unit
+            }
+        },
+    )
+}
+
+@Composable
+private fun BulkMigrationEntryRow(
+    entry: BulkMigrationEntry,
+    showReviewControls: Boolean,
+    onToggleInclude: () -> Unit,
+    onCycleCandidate: () -> Unit,
+) {
+    val candidate = entry.selectedCandidate
+    val cardColor = when (entry.status) {
+        BulkMigrationStatus.Migrated -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        BulkMigrationStatus.Failed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
+        BulkMigrationStatus.Matched -> if (entry.includeInMigration) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        }
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cardColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(14.dp),
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (showReviewControls) {
+                Checkbox(
+                    checked = entry.includeInMigration && candidate != null,
+                    enabled = candidate != null,
+                    onCheckedChange = { onToggleInclude() },
+                )
+            } else {
+                when (entry.status) {
+                    BulkMigrationStatus.Searching, BulkMigrationStatus.Migrating -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    BulkMigrationStatus.Migrated -> {
+                        Icon(
+                            painter = painterResource(R.drawable.check_circle),
+                            contentDescription = "Migrated",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    BulkMigrationStatus.Failed -> {
+                        Icon(
+                            painter = painterResource(R.drawable.error_24px),
+                            contentDescription = "Failed",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    else -> {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+
+            AsyncImage(
+                model = candidate?.posterUrl ?: entry.source.sourcePosterUrl,
+                contentDescription = entry.source.sourceName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(width = 34.dp, height = 48.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = entry.source.sourceName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                when (entry.status) {
+                    BulkMigrationStatus.Searching -> {
+                        Text(
+                            text = "Searching from ${entry.source.sourceApiName}...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BulkMigrationStatus.Matched -> {
+                        if (candidate != null) {
+                            Text(
+                                text = "${candidate.apiName} · ${candidate.matchScore}% · ${candidate.title}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    BulkMigrationStatus.NoMatch -> {
+                        Text(
+                            text = "No match found",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    BulkMigrationStatus.Migrating -> {
+                        Text(
+                            text = "Migrating to ${candidate?.apiName ?: "target"}...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    BulkMigrationStatus.Migrated -> {
+                        Text(
+                            text = entry.resultSummary ?: "Migrated",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BulkMigrationStatus.Failed -> {
+                        Text(
+                            text = entry.error ?: "Failed",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BulkMigrationStatus.Skipped -> {
+                        Text(
+                            text = "Skipped",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BulkMigrationStatus.Pending -> {
+                        Text(
+                            text = "Waiting...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (showReviewControls && entry.candidates.size > 1) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onCycleCandidate() },
+                ) {
+                    Text(
+                        text = "${entry.selectedCandidateIndex + 1}/${entry.candidates.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

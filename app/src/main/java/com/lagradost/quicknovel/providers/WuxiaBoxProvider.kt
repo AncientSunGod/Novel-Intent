@@ -108,7 +108,10 @@ open class WuxiaBoxAPI : MainAPI() {
         tag: String?
     ): HeadMainPageResponse
     {
-        val url = "$mainUrl/list/${tag}/${mainCategory}-${orderBy}-${page}.html"
+        val safeTag = tag?.trim()?.takeIf { it.isNotBlank() } ?: "all"
+        val safeCat = mainCategory?.trim()?.takeIf { it.isNotBlank() } ?: "all"
+        val safeOrder = orderBy?.trim()?.takeIf { it.isNotBlank() } ?: "newstime"
+        val url = "$mainUrl/list/$safeTag/$safeCat-$safeOrder-$page.html"
         val document = app.get(url, timeout = 60).document
 
         val returnValue = document.select("li.novel-item").mapNotNull { select ->

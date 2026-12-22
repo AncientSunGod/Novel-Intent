@@ -14,7 +14,10 @@ import com.lagradost.quicknovel.newStreamResponse
 import com.lagradost.quicknovel.setStatus
 import kotlin.math.roundToInt
 
-object AllNovelProvider : AllNovelAPI()
+object AllNovelProvider : AllNovelAPI() {
+    override val mainUrl = "https://novelfull.com"
+    override val requireMobilUserAgent = true
+}
 
 open class AllNovelAPI : MainAPI() {
     override val name = "AllNovel"
@@ -26,14 +29,19 @@ open class AllNovelAPI : MainAPI() {
 
     override val iconBackgroundId = R.color.wuxiaWorldOnlineColor
 
-    private fun checkChallenge(statusCode: Int, body: String, url: String) {
-        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: "allnovel.org"
-        if (statusCode == 403 || com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
+    private fun checkChallenge(
+        statusCode: Int,
+        body: String,
+        url: String,
+        headers: okhttp3.Headers? = null,
+    ) {
+        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: "novelfull.com"
+        if (com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
                 statusCode = statusCode,
-                cfRay = null,
-                server = null,
-                cfMitigated = null,
-                location = null,
+                cfRay = headers?.get("cf-ray"),
+                server = headers?.get("server"),
+                cfMitigated = headers?.get("cf-mitigated"),
+                location = headers?.get("location"),
                 bodySample = body.take(8192),
             )
         ) {
@@ -48,10 +56,14 @@ open class AllNovelAPI : MainAPI() {
     open val ajaxUrl = "ajax-chapter-option"
 
     private val movilUserAgent = mapOf(
-        "user-agent" to "Mozilla/5.0 (Linux; Android 13; SM-A205U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Mobile Safari/537.36"
+        "user-agent" to "Mozilla/5.0 (Linux; Android 13; SM-A205U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+        "accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "accept-language" to "en-US,en;q=0.9",
     )
     private val pcUserAgent = mapOf(
-        "user-agent" to "Mozilla/5.0"
+        "user-agent" to com.lagradost.quicknovel.USER_AGENT,
+        "accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "accept-language" to "en-US,en;q=0.9",
     )
 
     open val requireMobilUserAgent = false
@@ -141,7 +153,7 @@ open class AllNovelAPI : MainAPI() {
             "$mainUrl/${if (orderBy.isNullOrBlank()) "hot-novel" else orderBy.trim()}?page=$page"
         }
         val response = app.get(url, headers = if(requireMobilUserAgent) movilUserAgent else pcUserAgent)
-        checkChallenge(response.code, response.text, response.url)
+        checkChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
 
         return HeadMainPageResponse(
@@ -164,7 +176,7 @@ open class AllNovelAPI : MainAPI() {
 
     override suspend fun loadHtml(url: String): String? {
         val response = app.get(url, headers = if (requireMobilUserAgent) movilUserAgent else pcUserAgent)
-        checkChallenge(response.code, response.text, response.url)
+        checkChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
         val content = (document.selectFirst("#chapter-content")
             ?: document.selectFirst("#chr-content"))
@@ -193,7 +205,7 @@ open class AllNovelAPI : MainAPI() {
                 app.get("$mainUrl/search?keyword=$encoded", headers = movilUserAgent)
             else
                 app.get("$mainUrl/search?keyword=$encoded")
-        checkChallenge(response.code, response.text, response.url)
+        checkChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
         val rows = document.select("#list-page>.archive>.list>.row, #list-page .list>.row, .list-novel>.row, div.list>div.row")
         return rows.mapNotNull { h ->
@@ -210,9 +222,11 @@ open class AllNovelAPI : MainAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse {
+        val cleanUrl = url.replace("https://allnovel.org", mainUrl)
+            .replace("http://allnovel.org", mainUrl)
         val reqHeaders = if (requireMobilUserAgent) movilUserAgent else pcUserAgent
-        val pageResponse = app.get(url, headers = reqHeaders)
-        checkChallenge(pageResponse.code, pageResponse.text, pageResponse.url)
+        val pageResponse = app.get(cleanUrl, headers = reqHeaders)
+        checkChallenge(pageResponse.code, pageResponse.text, pageResponse.url, pageResponse.headers)
         val document = pageResponse.document
         val name =
             document.selectFirst("h3.title")?.text() ?: throw ErrorLoadingException("invalid name")
@@ -221,7 +235,7 @@ open class AllNovelAPI : MainAPI() {
         val chapterData = if (dataNovelId.isNotBlank()) {
             val ajaxUrl = "$mainUrl/$ajaxUrl?novelId=$dataNovelId"
             val chapterResponse = app.get(ajaxUrl, headers = reqHeaders)
-            checkChallenge(chapterResponse.code, chapterResponse.text, chapterResponse.url)
+            checkChallenge(chapterResponse.code, chapterResponse.text, chapterResponse.url, chapterResponse.headers)
             chapterResponse.document
         } else {
             document

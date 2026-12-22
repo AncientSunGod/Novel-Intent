@@ -210,14 +210,19 @@ open class FreewebnovelAPI : MainAPI() {
         "Latest Novels" to "latest-novel",
         "Most Popular" to "most-popular"
     )
-    protected fun checkFreeWebNovelChallenge(statusCode: Int, body: String, url: String) {
+    protected fun checkFreeWebNovelChallenge(
+        statusCode: Int,
+        body: String,
+        url: String,
+        headers: okhttp3.Headers? = null,
+    ) {
         val resolvedHost = runCatching { java.net.URI(url).host }.getOrNull() ?: "freewebnovel.com"
-        if (statusCode == 403 || com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
+        if (com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
                 statusCode = statusCode,
-                cfRay = null,
-                server = null,
-                cfMitigated = null,
-                location = null,
+                cfRay = headers?.get("cf-ray"),
+                server = headers?.get("server"),
+                cfMitigated = headers?.get("cf-mitigated"),
+                location = headers?.get("location"),
                 bodySample = body.take(8192),
             )
         ) {
@@ -239,7 +244,7 @@ open class FreewebnovelAPI : MainAPI() {
         val url =
             if (tag.isNullOrBlank()) "$mainUrl/sort/$safeOrder/${if (mainCategory.isNullOrBlank()) "" else "$mainCategory/"}$page" else "$mainUrl/genre/$tag/${if (mainCategory.isNullOrBlank()) "" else "$mainCategory/"}$page"
         val response = app.get(url)
-        checkFreeWebNovelChallenge(response.code, response.text, response.url)
+        checkFreeWebNovelChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
         val headers = document.select("div.ul-list1.ul-list1-2.ss-custom > div.li-row")
         val returnValue = headers.mapNotNull { h ->
@@ -285,7 +290,7 @@ open class FreewebnovelAPI : MainAPI() {
                 requestUrl,
                 headers = mapOf("X-Requested-With" to "XMLHttpRequest"),
             )
-            checkFreeWebNovelChallenge(ajaxRes.code, ajaxRes.text, ajaxRes.url)
+            checkFreeWebNovelChallenge(ajaxRes.code, ajaxRes.text, ajaxRes.url, ajaxRes.headers)
             val responseText = ajaxRes.text
             val response = parseFreeWebNovelTocAjaxResponse(responseText)
             if (page == 1) totalPages = response.totalPages.coerceAtMost(MAX_TOC_PAGES)
@@ -363,7 +368,7 @@ open class FreewebnovelAPI : MainAPI() {
                     val encodedId = java.net.URLEncoder.encode(novelId, "UTF-8")
                     app.get("$endpoint?aid=$encodedId")
                 }
-                checkFreeWebNovelChallenge(apiResponse.code, apiResponse.text, apiResponse.url)
+                checkFreeWebNovelChallenge(apiResponse.code, apiResponse.text, apiResponse.url, apiResponse.headers)
                 val responseText = apiResponse.text
 
                 val fragment = parseFreeWebNovelTocAjaxResponse(responseText).html
@@ -420,7 +425,7 @@ open class FreewebnovelAPI : MainAPI() {
         val response = app.get(url)
         val rawBody = response.text
         val resolvedHost = runCatching { java.net.URI(response.url).host }.getOrNull() ?: "freewebnovel.com"
-        checkFreeWebNovelChallenge(response.code, rawBody, response.url)
+        checkFreeWebNovelChallenge(response.code, rawBody, response.url, response.headers)
         val document = response.document
         val name = document.selectFirst("h1.tit, h1.title, h1")?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw com.lagradost.quicknovel.ErrorLoadingException("Novel title could not be parsed on $resolvedHost")
@@ -517,7 +522,7 @@ open class FreewebnovelAPI : MainAPI() {
 
     override suspend fun loadHtml(url: String): String? {
         val response = app.get(url)
-        checkFreeWebNovelChallenge(response.code, response.text, response.url)
+        checkFreeWebNovelChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
         document.selectFirst("div.txt>.notice-text")?.remove()
         document.select(".slot-frame").remove()
@@ -544,7 +549,7 @@ open class FreewebnovelAPI : MainAPI() {
                 "user-agent" to USER_AGENT
             ),
         )
-        checkFreeWebNovelChallenge(response.code, response.text, response.url)
+        checkFreeWebNovelChallenge(response.code, response.text, response.url, response.headers)
         val document = response.document
 
         return document.select("div.li-row").mapNotNull { h ->

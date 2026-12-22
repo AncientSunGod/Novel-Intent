@@ -26,13 +26,18 @@ object ReadNovelFullProvider : MainAPI() {
     override val name = "ReadNovelFull"
     override val iconId = com.lagradost.quicknovel.R.drawable.icon_novelfull
 
-    private fun checkChallenge(code: Int, body: String, url: String) {
+    private fun checkChallenge(
+        code: Int,
+        body: String,
+        url: String,
+        headers: okhttp3.Headers? = null,
+    ) {
         if (com.lagradost.quicknovel.network.isCloudflareChallengeResponse(
                 statusCode = code,
-                cfRay = null,
-                server = null,
-                cfMitigated = null,
-                location = null,
+                cfRay = headers?.get("cf-ray"),
+                server = headers?.get("server"),
+                cfMitigated = headers?.get("cf-mitigated"),
+                location = headers?.get("location"),
                 bodySample = body.take(8192),
             )
         ) {
@@ -52,7 +57,7 @@ object ReadNovelFullProvider : MainAPI() {
             "$mainUrl/novel-list/search?keyword=$encoded",
             headers = mapOf("User-Agent" to USER_AGENT)
         )
-        checkChallenge(res.code, res.text, res.url)
+        checkChallenge(res.code, res.text, res.url, res.headers)
         val document = res.document
 
         val headers = document.select("div.col-novel-main > div.list-novel > div.row")
@@ -78,7 +83,7 @@ object ReadNovelFullProvider : MainAPI() {
 
     override suspend fun loadHtml(url: String): String? {
         val res = app.get(url)
-        checkChallenge(res.code, res.text, res.url)
+        checkChallenge(res.code, res.text, res.url, res.headers)
         val document = res.document
         return document.selectFirst("div#chr-content")
             ?.html().textClean?.replace("[Updated from F r e e w e b n o v e l. c o m]", "")
@@ -86,7 +91,7 @@ object ReadNovelFullProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val res = app.get(url)
-        checkChallenge(res.code, res.text, res.url)
+        checkChallenge(res.code, res.text, res.url, res.headers)
         val document = res.document
 
         val header = document.selectFirst("div.col-info-desc")
@@ -116,7 +121,7 @@ object ReadNovelFullProvider : MainAPI() {
         val dataDocument = if (novelId != null) {
             val dataUrl = "$mainUrl/ajax/chapter-archive?novelId=$novelId"
             val archiveRes = app.get(dataUrl)
-            checkChallenge(archiveRes.code, archiveRes.text, archiveRes.url)
+            checkChallenge(archiveRes.code, archiveRes.text, archiveRes.url, archiveRes.headers)
             archiveRes.document
         } else {
             document

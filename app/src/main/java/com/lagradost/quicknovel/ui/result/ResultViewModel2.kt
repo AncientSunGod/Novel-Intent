@@ -57,6 +57,8 @@ import com.lagradost.quicknovel.ui.result.ResultDialog.Bookmark
 import com.lagradost.quicknovel.ui.result.ResultPageEffect.Error
 import com.lagradost.quicknovel.ui.result.ResultPageEffect.Toast
 import com.lagradost.quicknovel.util.Apis.Companion.getApiFromName
+import com.lagradost.quicknovel.util.MigrationCandidate
+import com.lagradost.quicknovel.util.ProviderMigrationHelper
 import com.lagradost.quicknovel.util.ResultCached
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentSet
@@ -99,6 +101,21 @@ sealed class ResultDialog {
         val assignedCategoryIds: PersistentSet<Int> = persistentSetOf(),
     ) : ResultDialog()
     data class DeleteItem(val item: ImmutableSearchResponse) : ResultDialog()
+    data class Migrate(
+        val sourceTitle: String,
+        val sourceApiName: String,
+        val sourceUrl: String,
+        val sourceId: Int?,
+        val query: String,
+        val selectedProviderFilter: String? = null,
+        val availableProviders: PersistentList<String> = persistentListOf(),
+        val candidates: PersistentList<MigrationCandidate> = persistentListOf(),
+        val isSearching: Boolean = false,
+        val isMigrating: Boolean = false,
+        val migratingUrl: String? = null,
+        val removeOldSource: Boolean = true,
+        val error: String? = null,
+    ) : ResultDialog()
 }
 
 
@@ -121,6 +138,13 @@ sealed class ResultPageAction {
     data class ToggleCategory(val categoryId: Int, val assigned: Boolean) : ResultPageAction()
     data class CreateAndAssignCategory(val name: String) : ResultPageAction()
     object OpenBookmark : ResultPageAction()
+    object OpenMigrate : ResultPageAction()
+    data class SearchMigrationCandidates(
+        val query: String,
+        val providerFilter: String? = null,
+    ) : ResultPageAction()
+    data class ToggleMigrateRemoveOld(val removeOld: Boolean) : ResultPageAction()
+    data class PerformMigration(val candidate: MigrationCandidate) : ResultPageAction()
     object ToggleFollow : ResultPageAction()
     object DismissDialog : ResultPageAction()
     object ExpandReviews : ResultPageAction()
@@ -162,6 +186,8 @@ sealed class ResultPageAction {
 @Immutable
 sealed class ResultPageEffect {
     data class Toast(val text: Int) : ResultPageEffect()
+    data class ToastText(val text: String) : ResultPageEffect()
+    data class OpenNovel(val url: String, val apiName: String) : ResultPageEffect()
     data class Error(val t: Throwable) : ResultPageEffect()
 }
 
@@ -278,6 +304,8 @@ class ResultViewModel2(
     }
 
     private var loadJob: Job? = null
+    private var migrateSearchJob: Job? = null
+    private var migratePerformJob: Job? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -563,7 +591,189 @@ class ResultViewModel2(
                 }
             }
 
+            ResultPageAction.OpenMigrate -> {
+                val ctx = BaseApplication.context?.applicationContext ?: return
+                val current = state.value.response
+                val sourceApiName = current?.apiName ?: api?.name.orEmpty()
+                val sourceUrl = current?.url?.takeIf { it.isNotBlank() } ?: url
+                val sourceId = ProviderMigrationHelper.resolveSourceId(sourceUrl, sourceApiName, current?.id)
+                val sourceTitle = ProviderMigrationHelper.resolveSourceTitle(
+                    url = sourceUrl,
+                    apiName = sourceApiName,
+                    loadedTitle = current?.name,
+                    sourceId = sourceId,
+                )
+                val providers = ProviderMigrationHelper.availableDestinationProviders(
+                    context = ctx,
+                    excludeApiName = sourceApiName,
+                ).toPersistentList()
+                val migrateDialog = ResultDialog.Migrate(
+                    sourceTitle = sourceTitle.ifBlank { "Novel" },
+                    sourceApiName = sourceApiName,
+                    sourceUrl = sourceUrl,
+                    sourceId = sourceId,
+                    query = sourceTitle,
+                    availableProviders = providers,
+                    isSearching = sourceTitle.isNotBlank(),
+                )
+                updateState { copy(dialog = migrateDialog) }
+                if (sourceTitle.isNotBlank()) {
+                    migrateSearchJob?.cancel()
+                    migrateSearchJob = viewModelScope.launch {
+                        val results = runCatching {
+                            ProviderMigrationHelper.searchCandidates(
+                                context = ctx,
+                                query = sourceTitle,
+                                excludeApiName = sourceApiName,
+                                excludeUrl = sourceUrl,
+                                targetApiFilter = null,
+                            )
+                        }
+                        results.onSuccess { list ->
+                            updateState {
+                                copy(
+                                    dialog = (dialog as? ResultDialog.Migrate)?.copy(
+                                        candidates = list.toPersistentList(),
+                                        isSearching = false,
+                                        error = if (list.isEmpty()) "No matching novels found. Try shortening the title or picking another source." else null,
+                                    ) ?: dialog
+                                )
+                            }
+                        }.onFailure { err ->
+                            updateState {
+                                copy(
+                                    dialog = (dialog as? ResultDialog.Migrate)?.copy(
+                                        isSearching = false,
+                                        error = err.message ?: "Search failed.",
+                                    ) ?: dialog
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            is ResultPageAction.SearchMigrationCandidates -> {
+                val ctx = BaseApplication.context?.applicationContext ?: return
+                val currentDialog = state.value.dialog as? ResultDialog.Migrate ?: return
+                val trimmed = action.query.trim()
+                updateState {
+                    copy(
+                        dialog = currentDialog.copy(
+                            query = action.query,
+                            selectedProviderFilter = action.providerFilter,
+                            isSearching = trimmed.isNotBlank(),
+                            error = if (trimmed.isBlank()) "Enter a novel title to search." else null,
+                        )
+                    )
+                }
+                if (trimmed.isBlank()) return
+                migrateSearchJob?.cancel()
+                migrateSearchJob = viewModelScope.launch {
+                    val results = runCatching {
+                        ProviderMigrationHelper.searchCandidates(
+                            context = ctx,
+                            query = trimmed,
+                            excludeApiName = currentDialog.sourceApiName,
+                            excludeUrl = currentDialog.sourceUrl,
+                            targetApiFilter = action.providerFilter,
+                        )
+                    }
+                    results.onSuccess { list ->
+                        updateState {
+                            copy(
+                                dialog = (dialog as? ResultDialog.Migrate)?.copy(
+                                    candidates = list.toPersistentList(),
+                                    isSearching = false,
+                                    error = if (list.isEmpty()) "No matching novels found." else null,
+                                ) ?: dialog
+                            )
+                        }
+                    }.onFailure { err ->
+                        updateState {
+                            copy(
+                                dialog = (dialog as? ResultDialog.Migrate)?.copy(
+                                    isSearching = false,
+                                    error = err.message ?: "Search failed.",
+                                ) ?: dialog
+                            )
+                        }
+                    }
+                }
+            }
+
+            is ResultPageAction.ToggleMigrateRemoveOld -> {
+                updateState {
+                    copy(
+                        dialog = (dialog as? ResultDialog.Migrate)?.copy(
+                            removeOldSource = action.removeOld,
+                        ) ?: dialog
+                    )
+                }
+            }
+
+            is ResultPageAction.PerformMigration -> {
+                val ctx = BaseApplication.context?.applicationContext ?: return
+                val currentDialog = state.value.dialog as? ResultDialog.Migrate ?: return
+                if (currentDialog.isMigrating) return
+                migratePerformJob?.cancel()
+                updateState {
+                    copy(
+                        dialog = currentDialog.copy(
+                            isMigrating = true,
+                            migratingUrl = action.candidate.url,
+                            error = null,
+                        )
+                    )
+                }
+                migratePerformJob = viewModelScope.launch {
+                    val result = runCatching {
+                        ProviderMigrationHelper.executeMigration(
+                            context = ctx,
+                            sourceApiName = currentDialog.sourceApiName.takeIf { it.isNotBlank() },
+                            sourceUrl = currentDialog.sourceUrl,
+                            sourceId = currentDialog.sourceId,
+                            sourceName = currentDialog.sourceTitle.takeIf { it.isNotBlank() },
+                            targetApiName = action.candidate.apiName,
+                            targetUrl = action.candidate.url,
+                            fallbackPosterUrl = action.candidate.posterUrl,
+                            removeOldSource = currentDialog.removeOldSource,
+                        )
+                    }
+                    result.onSuccess { migrated ->
+                        updateState { copy(dialog = null) }
+                        postEffect {
+                            val chNote = if (migrated.matchedChapterIndex != null) {
+                                " · matched Ch. ${migrated.matchedChapterIndex + 1}"
+                            } else {
+                                ""
+                            }
+                            ResultPageEffect.ToastText(
+                                "Migrated to ${migrated.newApiName} (${migrated.totalChapters} chapters$chNote)"
+                            )
+                        }
+                        postEffect {
+                            ResultPageEffect.OpenNovel(
+                                url = migrated.newUrl,
+                                apiName = migrated.newApiName,
+                            )
+                        }
+                    }.onFailure { err ->
+                        updateState {
+                            copy(
+                                dialog = (dialog as? ResultDialog.Migrate)?.copy(
+                                    isMigrating = false,
+                                    migratingUrl = null,
+                                    error = err.message ?: "Migration failed. Try another source.",
+                                ) ?: dialog
+                            )
+                        }
+                    }
+                }
+            }
+
             ResultPageAction.DismissDialog -> {
+                migrateSearchJob?.cancel()
                 updateState {
                     copy(dialog = null)
                 }

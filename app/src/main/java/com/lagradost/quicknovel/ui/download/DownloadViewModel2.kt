@@ -43,6 +43,10 @@ import com.lagradost.quicknovel.ui.common.SearchResponseAction
 import com.lagradost.quicknovel.ui.common.SearchResponseOperation
 import com.lagradost.quicknovel.ui.common.SortingMethodType
 import com.lagradost.quicknovel.ui.result.ResultViewModel2
+import com.lagradost.quicknovel.util.BulkMigrationEntry
+import com.lagradost.quicknovel.util.BulkMigrationSource
+import com.lagradost.quicknovel.util.BulkMigrationStatus
+import com.lagradost.quicknovel.util.ProviderMigrationHelper
 import com.lagradost.quicknovel.util.ResultCached
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.PersistentMap
@@ -53,9 +57,16 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 const val LAST_ACCES_SORT = 7
@@ -81,6 +92,14 @@ data class DownloadPageState(
     val dialog: DownloadDialog? = null,
 )
 
+enum class BulkMigratePhase {
+    Configure,
+    Searching,
+    Review,
+    Migrating,
+    Done,
+}
+
 @Immutable
 sealed class DownloadDialog {
     object SortDownloads : DownloadDialog()
@@ -91,6 +110,25 @@ sealed class DownloadDialog {
     data class AssignCategories(val novelIds: List<Int>) : DownloadDialog()
     data class BatchSetStatus(val novelIds: List<Int>) : DownloadDialog()
     data class BatchDeleteConfirm(val novelIds: List<Int>) : DownloadDialog()
+    data class BulkMigrate(
+        val phase: BulkMigratePhase = BulkMigratePhase.Configure,
+        val fromSelection: Boolean = false,
+        val allSourcesPool: List<BulkMigrationSource> = emptyList(),
+        val sourceCounts: List<Pair<String, Int>> = emptyList(),
+        val selectedSourceFilter: String? = null,
+        val availableDestinations: List<String> = emptyList(),
+        val targetProvider: String? = null,
+        val minMatchScore: Int = 70,
+        val removeOldSource: Boolean = true,
+        val selectedSourceIds: Set<Int> = emptySet(),
+        val entries: List<BulkMigrationEntry> = emptyList(),
+        val progressCurrent: Int = 0,
+        val progressTotal: Int = 0,
+        val migratedCount: Int = 0,
+        val failedCount: Int = 0,
+        val skippedCount: Int = 0,
+        val error: String? = null,
+    ) : DownloadDialog()
 }
 
 @Immutable
@@ -132,6 +170,19 @@ sealed class DownloadPageAction {
     data class ConfirmBatchDelete(val novelIds: List<Int>) : DownloadPageAction()
     data class ExportCategory(val categoryId: Int) : DownloadPageAction()
     data class ImportCategoryPack(val uri: Uri) : DownloadPageAction()
+    data class OpenBulkMigrate(val novelIds: List<Int> = emptyList()) : DownloadPageAction()
+    data class BulkMigrateSelectSource(val apiName: String?) : DownloadPageAction()
+    data class BulkMigrateSelectTarget(val apiName: String?) : DownloadPageAction()
+    data class BulkMigrateSetMinMatch(val score: Int) : DownloadPageAction()
+    data class BulkMigrateToggleRemoveOld(val removeOld: Boolean) : DownloadPageAction()
+    data class BulkMigrateToggleNovel(val sourceId: Int) : DownloadPageAction()
+    object BulkMigrateToggleSelectAll : DownloadPageAction()
+    object BulkMigrateStartSearch : DownloadPageAction()
+    object BulkMigrateStopJob : DownloadPageAction()
+    object BulkMigrateBackToConfigure : DownloadPageAction()
+    data class BulkMigrateToggleInclude(val sourceId: Int) : DownloadPageAction()
+    data class BulkMigrateCycleCandidate(val sourceId: Int) : DownloadPageAction()
+    object BulkMigrateExecute : DownloadPageAction()
 }
 
 class DownloadViewModel2(
@@ -154,6 +205,8 @@ class DownloadViewModel2(
     private var bookmarkMaps: MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>> = hashMapOf()
     private var customFallbackBookmarks: MutableMap<Int, ImmutableSearchResponse> = hashMapOf()
     private var categoryAssignmentsMap: Map<Int, Set<Int>> = emptyMap()
+    private var bulkSearchJob: Job? = null
+    private var bulkMigrateJob: Job? = null
 
     override fun onAction(action: DownloadPageAction) {
         when (action) {
@@ -199,6 +252,12 @@ class DownloadViewModel2(
             }
 
             DownloadPageAction.DismissDialog -> {
+                val active = state.value.dialog as? DownloadDialog.BulkMigrate
+                if (active != null && (active.phase == BulkMigratePhase.Searching || active.phase == BulkMigratePhase.Migrating)) {
+                    return
+                }
+                bulkSearchJob?.cancel()
+                bulkMigrateJob?.cancel()
                 updateState {
                     copy(dialog = null)
                 }
@@ -501,6 +560,444 @@ class DownloadViewModel2(
                         }
                 }
             }
+
+            is DownloadPageAction.OpenBulkMigrate -> openBulkMigrate(action.novelIds)
+            is DownloadPageAction.BulkMigrateSelectSource -> updateBulkMigrateSource(action.apiName)
+            is DownloadPageAction.BulkMigrateSelectTarget -> {
+                updateState {
+                    copy(dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(targetProvider = action.apiName))
+                }
+            }
+            is DownloadPageAction.BulkMigrateSetMinMatch -> {
+                updateState {
+                    copy(dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(minMatchScore = action.score))
+                }
+            }
+            is DownloadPageAction.BulkMigrateToggleRemoveOld -> {
+                updateState {
+                    copy(dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(removeOldSource = action.removeOld))
+                }
+            }
+            is DownloadPageAction.BulkMigrateToggleNovel -> {
+                updateState {
+                    val d = dialog as? DownloadDialog.BulkMigrate ?: return@updateState this
+                    val next = if (action.sourceId in d.selectedSourceIds) {
+                        d.selectedSourceIds - action.sourceId
+                    } else {
+                        d.selectedSourceIds + action.sourceId
+                    }
+                    copy(dialog = d.copy(selectedSourceIds = next))
+                }
+            }
+            DownloadPageAction.BulkMigrateToggleSelectAll -> {
+                updateState {
+                    val d = dialog as? DownloadDialog.BulkMigrate ?: return@updateState this
+                    val visibleIds = d.allSourcesPool
+                        .filter { d.selectedSourceFilter == null || it.sourceApiName == d.selectedSourceFilter }
+                        .map { it.sourceId }
+                        .toSet()
+                    val allChecked = visibleIds.isNotEmpty() && visibleIds.all { it in d.selectedSourceIds }
+                    val next = if (allChecked) emptySet() else visibleIds
+                    copy(dialog = d.copy(selectedSourceIds = next))
+                }
+            }
+            DownloadPageAction.BulkMigrateStartSearch -> startBulkSearch()
+            DownloadPageAction.BulkMigrateStopJob -> stopBulkJob()
+            DownloadPageAction.BulkMigrateBackToConfigure -> {
+                bulkSearchJob?.cancel()
+                updateState {
+                    val d = dialog as? DownloadDialog.BulkMigrate ?: return@updateState this
+                    copy(
+                        dialog = d.copy(
+                            phase = BulkMigratePhase.Configure,
+                            progressCurrent = 0,
+                            progressTotal = 0,
+                            error = null,
+                        )
+                    )
+                }
+            }
+            is DownloadPageAction.BulkMigrateToggleInclude -> {
+                updateState {
+                    val d = dialog as? DownloadDialog.BulkMigrate ?: return@updateState this
+                    val updated = d.entries.map { entry ->
+                        if (entry.source.sourceId == action.sourceId && entry.selectedCandidate != null) {
+                            entry.copy(includeInMigration = !entry.includeInMigration)
+                        } else {
+                            entry
+                        }
+                    }
+                    copy(dialog = d.copy(entries = updated))
+                }
+            }
+            is DownloadPageAction.BulkMigrateCycleCandidate -> {
+                updateState {
+                    val d = dialog as? DownloadDialog.BulkMigrate ?: return@updateState this
+                    val updated = d.entries.map { entry ->
+                        if (entry.source.sourceId == action.sourceId && entry.candidates.size > 1) {
+                            val nextIdx = (entry.selectedCandidateIndex + 1) % entry.candidates.size
+                            entry.copy(
+                                selectedCandidateIndex = nextIdx,
+                                includeInMigration = true,
+                            )
+                        } else {
+                            entry
+                        }
+                    }
+                    copy(dialog = d.copy(entries = updated))
+                }
+            }
+            DownloadPageAction.BulkMigrateExecute -> startBulkExecution()
+        }
+    }
+
+    private fun openBulkMigrate(novelIds: List<Int>) {
+        val ctx = BaseApplication.context ?: return
+        viewModelScope.launch {
+            val pool = stateMutex.withLock {
+                val lookup = buildAllItemsLookup()
+                val candidates = if (novelIds.isNotEmpty()) {
+                    novelIds.mapNotNull { lookup[it] }
+                } else {
+                    lookup.values.toList()
+                }
+                candidates
+                    .filter { item ->
+                        item.id != null &&
+                            !item.isImported &&
+                            item.apiName != IMPORT_SOURCE_PDF &&
+                            item.apiName.isNotBlank() &&
+                            item.url.isNotBlank()
+                    }
+                    .distinctBy { it.id }
+                    .mapNotNull { item ->
+                        val id = item.id ?: return@mapNotNull null
+                        BulkMigrationSource(
+                            sourceId = id,
+                            sourceApiName = item.apiName,
+                            sourceUrl = item.url,
+                            sourceName = item.name,
+                            sourcePosterUrl = item.posterUrl,
+                        )
+                    }
+                    .sortedWith(compareBy<BulkMigrationSource> { it.sourceApiName }.thenBy { it.sourceName.lowercase() })
+            }
+
+            if (pool.isEmpty()) {
+                showToast("No online novels available to migrate.", Toast.LENGTH_SHORT)
+                return@launch
+            }
+
+            val counts = pool.groupingBy { it.sourceApiName }
+                .eachCount()
+                .entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .map { it.key to it.value }
+
+            val initialSourceFilter = if (novelIds.isNotEmpty()) {
+                if (counts.size == 1) counts.first().first else null
+            } else {
+                state.value.sourceFilter?.takeIf { src -> counts.any { it.first == src } }
+            }
+
+            val initialSelected = pool
+                .filter { initialSourceFilter == null || it.sourceApiName == initialSourceFilter }
+                .map { it.sourceId }
+                .toSet()
+
+            val destinations = withContext(Dispatchers.Default) {
+                ProviderMigrationHelper.availableDestinationProviders(ctx, excludeApiName = initialSourceFilter)
+            }
+
+            updateState {
+                copy(
+                    dialog = DownloadDialog.BulkMigrate(
+                        phase = BulkMigratePhase.Configure,
+                        fromSelection = novelIds.isNotEmpty(),
+                        allSourcesPool = pool,
+                        sourceCounts = counts,
+                        selectedSourceFilter = initialSourceFilter,
+                        availableDestinations = destinations,
+                        targetProvider = null,
+                        selectedSourceIds = initialSelected,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun updateBulkMigrateSource(apiName: String?) {
+        val ctx = BaseApplication.context ?: return
+        val current = state.value.dialog as? DownloadDialog.BulkMigrate ?: return
+        val nextSelected = current.allSourcesPool
+            .filter { apiName == null || it.sourceApiName == apiName }
+            .map { it.sourceId }
+            .toSet()
+        val destinations = ProviderMigrationHelper.availableDestinationProviders(ctx, excludeApiName = apiName)
+        val nextTarget = current.targetProvider?.takeIf { it in destinations }
+        updateState {
+            copy(
+                dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(
+                    selectedSourceFilter = apiName,
+                    selectedSourceIds = nextSelected,
+                    availableDestinations = destinations,
+                    targetProvider = nextTarget,
+                )
+            )
+        }
+    }
+
+    private fun startBulkSearch() {
+        val ctx = BaseApplication.context ?: return
+        val current = state.value.dialog as? DownloadDialog.BulkMigrate ?: return
+        val selectedSources = current.allSourcesPool.filter { it.sourceId in current.selectedSourceIds }
+        if (selectedSources.isEmpty()) {
+            showToast("Select at least one novel to migrate.", Toast.LENGTH_SHORT)
+            return
+        }
+
+        val initialEntries = selectedSources.map { src ->
+            BulkMigrationEntry(source = src, status = BulkMigrationStatus.Searching)
+        }
+        val targetFilter = current.targetProvider
+        val minMatch = current.minMatchScore
+
+        updateState {
+            copy(
+                dialog = current.copy(
+                    phase = BulkMigratePhase.Searching,
+                    entries = initialEntries,
+                    progressCurrent = 0,
+                    progressTotal = initialEntries.size,
+                    migratedCount = 0,
+                    failedCount = 0,
+                    skippedCount = 0,
+                    error = null,
+                )
+            )
+        }
+
+        bulkSearchJob?.cancel()
+        bulkSearchJob = viewModelScope.launch {
+            val semaphore = Semaphore(4)
+            val progressMutex = kotlinx.coroutines.sync.Mutex()
+            var completed = 0
+            val mutableEntries = initialEntries.toMutableList()
+
+            try {
+                coroutineScope {
+                    selectedSources.mapIndexed { index, src ->
+                        async {
+                            semaphore.withPermit {
+                                val candidates = runCatching {
+                                    ProviderMigrationHelper.searchCandidatesForBatch(
+                                        context = ctx,
+                                        source = src,
+                                        targetApiFilter = targetFilter,
+                                    )
+                                }.getOrDefault(emptyList())
+
+                                val best = candidates.firstOrNull()
+                                val updatedEntry = if (best != null) {
+                                    BulkMigrationEntry(
+                                        source = src,
+                                        status = BulkMigrationStatus.Matched,
+                                        candidates = candidates,
+                                        selectedCandidateIndex = 0,
+                                        includeInMigration = best.matchScore >= minMatch,
+                                    )
+                                } else {
+                                    BulkMigrationEntry(
+                                        source = src,
+                                        status = BulkMigrationStatus.NoMatch,
+                                        candidates = emptyList(),
+                                        includeInMigration = false,
+                                    )
+                                }
+
+                                progressMutex.withLock {
+                                    mutableEntries[index] = updatedEntry
+                                    completed++
+                                    val snapshot = mutableEntries.toList()
+                                    val doneCount = completed
+                                    updateState {
+                                        copy(
+                                            dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(
+                                                entries = snapshot,
+                                                progressCurrent = doneCount,
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } catch (_: CancellationException) {
+                progressMutex.withLock {
+                    for (i in mutableEntries.indices) {
+                        if (mutableEntries[i].status == BulkMigrationStatus.Searching) {
+                            mutableEntries[i] = mutableEntries[i].copy(
+                                status = BulkMigrationStatus.NoMatch,
+                                includeInMigration = false,
+                            )
+                        }
+                    }
+                }
+            }
+
+            updateState {
+                val d = dialog as? DownloadDialog.BulkMigrate ?: return@updateState this
+                copy(
+                    dialog = d.copy(
+                        phase = BulkMigratePhase.Review,
+                        entries = mutableEntries.toList(),
+                    )
+                )
+            }
+        }
+    }
+
+    private fun startBulkExecution() {
+        val ctx = BaseApplication.context ?: return
+        val current = state.value.dialog as? DownloadDialog.BulkMigrate ?: return
+        val targets = current.entries.filter { it.includeInMigration && it.selectedCandidate != null }
+        if (targets.isEmpty()) {
+            showToast("Check at least one matched novel to migrate.", Toast.LENGTH_SHORT)
+            return
+        }
+
+        val removeOld = current.removeOldSource
+        val mutableEntries = current.entries.map { entry ->
+            if (entry.includeInMigration && entry.selectedCandidate != null) {
+                entry.copy(status = BulkMigrationStatus.Pending, error = null, resultSummary = null)
+            } else {
+                entry.copy(status = BulkMigrationStatus.Skipped)
+            }
+        }.toMutableList()
+
+        val totalToMigrate = targets.size
+        updateState {
+            copy(
+                dialog = current.copy(
+                    phase = BulkMigratePhase.Migrating,
+                    entries = mutableEntries.toList(),
+                    progressCurrent = 0,
+                    progressTotal = totalToMigrate,
+                    migratedCount = 0,
+                    failedCount = 0,
+                    skippedCount = mutableEntries.count { it.status == BulkMigrationStatus.Skipped },
+                    error = null,
+                )
+            )
+        }
+
+        bulkMigrateJob?.cancel()
+        bulkMigrateJob = viewModelScope.launch {
+            var migrated = 0
+            var failed = 0
+            var doneCount = 0
+
+            try {
+                for (i in mutableEntries.indices) {
+                    val entry = mutableEntries[i]
+                    if (!entry.includeInMigration || entry.selectedCandidate == null) continue
+                    val candidate = entry.selectedCandidate ?: continue
+
+                    mutableEntries[i] = entry.copy(status = BulkMigrationStatus.Migrating)
+                    updateState {
+                        copy(
+                            dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(
+                                entries = mutableEntries.toList(),
+                            )
+                        )
+                    }
+
+                    val result = runCatching {
+                        ProviderMigrationHelper.executeMigration(
+                            context = ctx,
+                            sourceApiName = entry.source.sourceApiName,
+                            sourceUrl = entry.source.sourceUrl,
+                            sourceId = entry.source.sourceId,
+                            sourceName = entry.source.sourceName,
+                            targetApiName = candidate.apiName,
+                            targetUrl = candidate.url,
+                            fallbackPosterUrl = candidate.posterUrl ?: entry.source.sourcePosterUrl,
+                            removeOldSource = removeOld,
+                            notifyListeners = false,
+                        )
+                    }
+
+                    doneCount++
+                    result.onSuccess { res ->
+                        migrated++
+                        val chText = res.matchedChapterIndex?.let { " · Ch ${it + 1}" } ?: ""
+                        mutableEntries[i] = entry.copy(
+                            status = BulkMigrationStatus.Migrated,
+                            resultSummary = "→ ${res.newApiName} (${res.totalChapters} ch$chText)",
+                            error = null,
+                        )
+                    }.onFailure { err ->
+                        if (err is CancellationException) throw err
+                        failed++
+                        mutableEntries[i] = entry.copy(
+                            status = BulkMigrationStatus.Failed,
+                            error = err.message?.takeIf { it.isNotBlank() } ?: "Migration failed",
+                        )
+                    }
+
+                    updateState {
+                        copy(
+                            dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(
+                                entries = mutableEntries.toList(),
+                                progressCurrent = doneCount,
+                                migratedCount = migrated,
+                                failedCount = failed,
+                            )
+                        )
+                    }
+                }
+            } catch (_: CancellationException) {
+                for (i in mutableEntries.indices) {
+                    val st = mutableEntries[i].status
+                    if (st == BulkMigrationStatus.Pending || st == BulkMigrationStatus.Migrating) {
+                        mutableEntries[i] = mutableEntries[i].copy(status = BulkMigrationStatus.Skipped)
+                    }
+                }
+            }
+
+            val skipped = mutableEntries.count { it.status == BulkMigrationStatus.Skipped }
+            // Reload once cleanly after batch finishes so all bookmarks, folders & covers update live
+            loadAll()
+
+            updateState {
+                copy(
+                    selectionMode = false,
+                    selectedIds = persistentSetOf(),
+                    dialog = (dialog as? DownloadDialog.BulkMigrate)?.copy(
+                        phase = BulkMigratePhase.Done,
+                        entries = mutableEntries.toList(),
+                        progressCurrent = doneCount,
+                        migratedCount = migrated,
+                        failedCount = failed,
+                        skippedCount = skipped,
+                    ),
+                )
+            }
+            showToast(
+                "Migrated $migrated of $totalToMigrate novel${if (totalToMigrate == 1) "" else "s"}" +
+                    if (failed > 0) " ($failed failed)" else "",
+                Toast.LENGTH_LONG,
+            )
+        }
+    }
+
+    private fun stopBulkJob() {
+        val d = state.value.dialog as? DownloadDialog.BulkMigrate ?: return
+        when (d.phase) {
+            BulkMigratePhase.Searching -> bulkSearchJob?.cancel()
+            BulkMigratePhase.Migrating -> bulkMigrateJob?.cancel()
+            else -> Unit
         }
     }
 
@@ -868,6 +1365,8 @@ class DownloadViewModel2(
     }
 
     override fun onCleared() {
+        bulkSearchJob?.cancel()
+        bulkMigrateJob?.cancel()
         BookState.onRemoved -= this::onDownloadRemoved
         BookState.onStatusChanged -= this::onDownloadAdded
 

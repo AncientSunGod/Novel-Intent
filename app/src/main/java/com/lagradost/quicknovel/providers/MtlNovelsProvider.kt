@@ -10,6 +10,7 @@ import com.lagradost.quicknovel.fixUrlNull
 import com.lagradost.quicknovel.newChapterData
 import com.lagradost.quicknovel.newSearchResponse
 import com.lagradost.quicknovel.newStreamResponse
+import com.lagradost.quicknovel.setStatus
 
 object MtlNovelProvider : MainAPI() {
     override val name = "MtlNovel"
@@ -118,26 +119,43 @@ object MtlNovelProvider : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         val document = app.get(url).document
         val name = document.selectFirst("h5")?.text() ?: return null
-        val chaptersProvider = Regex("(?<=\\?slug=)([^']+)").find(document.toString())?.value
-        val chaptersGroup = app.get("$mainUrl/ajax/chapters/?slug=$chaptersProvider")
-            .document.select("p.update-box-chapter")
-            .mapNotNull { c ->
-                val href = c.selectFirst("a")?.attr("href") ?: return@mapNotNull null
-                val cName = c.text()
-                newChapterData(name = cName, url = href)
-            }
+        val chaptersProvider = Regex("(?<=\\?slug=)([^'\"&]+)").find(document.toString())?.value
+        val chaptersGroup = if (!chaptersProvider.isNullOrBlank()) {
+            app.get("$mainUrl/ajax/chapters/?slug=$chaptersProvider")
+                .document.select("p.update-box-chapter")
+                .mapNotNull { c ->
+                    val href = fixUrlNull(c.selectFirst("a")?.attr("href")) ?: return@mapNotNull null
+                    val cName = c.text().trim()
+                    if (cName.isBlank()) return@mapNotNull null
+                    newChapterData(name = cName, url = href)
+                }
+        } else {
+            emptyList()
+        }
 
         return newStreamResponse(url = url, name = name, data = chaptersGroup) {
             val lis = document.select("div.m-card li")
+            fun findMeta(label: String) = lis.firstOrNull {
+                it.selectFirst("span.text-bold")?.text()?.trim()?.startsWith(label, ignoreCase = true) == true
+                    || it.text().trim().startsWith(label, ignoreCase = true)
+            }
 
-            author = lis.getOrNull(2)?.selectFirst("pull-right")?.text()
-            posterUrl = fixUrlNull(document.selectFirst("div.content-main-image img")?.attr("src"))
-            tags = lis.getOrNull(3)?.select("a")?.map { it.text() }
-            synopsis = document.selectFirst("div.m-card.text-break")?.ownText()
+            setStatus(findMeta("Status")?.selectFirst("a, .pull-right, span.pull-right")?.text()?.trim())
+            author = findMeta("Author")?.selectFirst("a, .pull-right, span.pull-right")?.text()?.trim()
+                ?.takeIf { it.isNotBlank() }
+            val imgEl = document.selectFirst("div.content-main-image img")
+            val rawPoster = imgEl?.attr("data-src")?.trim()?.takeIf { it.isNotBlank() }
+                ?: imgEl?.attr("src")?.trim()?.takeIf { it.isNotBlank() }
+                ?: document.selectFirst("meta[property=og:image]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }
+            posterUrl = fixUrlNull(rawPoster)
+            tags = findMeta("Genre")?.select("a")?.mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } }
+                ?.ifEmpty { null }
+            synopsis = document.selectFirst("div.m-card.text-break")?.ownText()?.trim()
 
             peopleVoted = 0
             score = Score.from5(document.selectFirst("span.rating")?.text())
-            related = getRelated(url.substringAfter("info/").removeSuffix("/"))
+            val slug = url.substringAfter("info/", "").substringBefore("?").trim('/')
+            related = if (slug.isNotBlank()) getRelated(slug) else emptyList()
         }
     }
 
@@ -145,8 +163,8 @@ object MtlNovelProvider : MainAPI() {
         val url = "$mainUrl/ajax/list/?type=related&slug=$slug"
         val document = app.get(url).document
         return document.select("div.novel-box").mapNotNull { element ->
-            val href = element.selectFirst("a")?.attr("href") ?: return@mapNotNull null
-            val title = element.selectFirst("h3")?.text() ?: return@mapNotNull null
+            val href = fixUrlNull(element.selectFirst("a")?.attr("href")) ?: return@mapNotNull null
+            val title = element.selectFirst("h3")?.text()?.trim() ?: return@mapNotNull null
             newSearchResponse(
                 name = title,
                 url = href

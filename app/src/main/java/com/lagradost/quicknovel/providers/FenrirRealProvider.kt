@@ -457,13 +457,18 @@ object FenrirRealProvider : MainAPI() {
         }
     }
 
-    private fun checkVerificationResponse(statusCode: Int, body: String, url: String) {
-        if (statusCode == 403 || isFenrirVerificationHtml(body, statusCode) || isCloudflareChallengeResponse(
+    private fun checkVerificationResponse(
+        statusCode: Int,
+        body: String,
+        url: String,
+        headers: okhttp3.Headers? = null,
+    ) {
+        if (isFenrirVerificationHtml(body, statusCode) || isCloudflareChallengeResponse(
                 statusCode = statusCode,
-                cfRay = null,
-                server = null,
-                cfMitigated = null,
-                location = null,
+                cfRay = headers?.get("cf-ray"),
+                server = headers?.get("server"),
+                cfMitigated = headers?.get("cf-mitigated"),
+                location = headers?.get("location"),
                 bodySample = body.take(8192),
             )
         ) {
@@ -488,7 +493,7 @@ object FenrirRealProvider : MainAPI() {
             if (safeTag != "0") "$mainUrl/api/new/v2/series?page=$page&per_page=12&status=$safeCat&sort=$safeSort&tags%5B%5D=$safeTag"
             else "$mainUrl/api/new/v2/series?page=$page&per_page=24&status=$safeCat&sort=$safeSort"
         val response = app.get(url)
-        checkVerificationResponse(response.code, response.text, "$mainUrl/")
+        checkVerificationResponse(response.code, response.text, "$mainUrl/", response.headers)
         val document = parseJson<FenrirMainPageResponse>(response.text)
         val returnValue = document.data.mapNotNull { novel ->
             val title = novel.title?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
@@ -693,7 +698,7 @@ object FenrirRealProvider : MainAPI() {
                 if (CloudflareChallengeManager.findCloudflareChallenge(error) != null) throw error
                 return null
             }
-            checkVerificationResponse(apiRes.code, apiRes.text, cleanUrl)
+            checkVerificationResponse(apiRes.code, apiRes.text, cleanUrl, apiRes.headers)
             if (apiRes.code !in 200..299) return null
             return runCatching { JSONObject(apiRes.text) }.getOrNull()
         }
@@ -708,7 +713,7 @@ object FenrirRealProvider : MainAPI() {
                 chaptersResponse = app.get("$mainUrl/api/new/v2/series/$seriesSlug/chapters")
             }
         }
-        checkVerificationResponse(chaptersResponse.code, chaptersResponse.text, cleanUrl)
+        checkVerificationResponse(chaptersResponse.code, chaptersResponse.text, cleanUrl, chaptersResponse.headers)
         val chapters = parseFenrirChaptersJson(chaptersResponse.text, cleanUrl)
 
         val pageRes = runCatching { app.get(cleanUrl) }.getOrElse { error ->
@@ -1005,7 +1010,7 @@ object FenrirRealProvider : MainAPI() {
         suspend fun querySearchEndpoint(endpointPath: String, searchTerm: String): List<SearchResponse> {
             val encoded = URLEncoder.encode(searchTerm, "UTF-8")
             val response = app.get("$mainUrl$endpointPath?page=1&per_page=24&search=$encoded")
-            checkVerificationResponse(response.code, response.text, "$mainUrl/")
+            checkVerificationResponse(response.code, response.text, "$mainUrl/", response.headers)
             if (response.code !in 200..299) return emptyList()
             val document = runCatching { parseJson<FenrirMainPageResponse>(response.text) }.getOrNull()
                 ?: return emptyList()

@@ -31,11 +31,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -71,9 +73,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
@@ -233,6 +237,9 @@ object ResultScreen {
                 BottomBar(state, onAction)
             }
         ) { innerPadding ->
+            if (state.dialog != null) {
+                ResultScreenDialog(state.dialog, onAction)
+            }
             if (state.loadingResponse) {
                 LoadingScreen(Modifier.padding(innerPadding))
             } else if (state.responseError != null) {
@@ -437,7 +444,10 @@ object ResultScreen {
                     .verticalScroll(rememberScrollState())
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 WhiteButton(text = stringResource(R.string.reload_error)) {
                     onAction(Reload)
                 }
@@ -455,6 +465,19 @@ object ResultScreen {
                         openInBrowser(url)
                     }
                 }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = { onAction(ResultPageAction.OpenMigrate) },
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                    contentDescription = "Migrate source",
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Migrate to another source")
             }
         }
     }
@@ -693,6 +716,297 @@ object ResultScreen {
                     }
                 )
             }
+            is ResultDialog.Migrate -> {
+                var queryDraft by remember(dialog.sourceUrl) { mutableStateOf(dialog.query) }
+                AlertDialog(
+                    onDismissRequest = {
+                        if (!dialog.isMigrating) onAction(DismissDialog)
+                    },
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                            shape = RoundedCornerShape(24.dp),
+                        ),
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Migrate source",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "From ${dialog.sourceApiName.ifBlank { "current source" }}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 460.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = queryDraft,
+                                    onValueChange = { queryDraft = it },
+                                    placeholder = { Text("Novel title...") },
+                                    singleLine = true,
+                                    trailingIcon = {
+                                        if (queryDraft.isNotEmpty()) {
+                                            IconButton(onClick = { queryDraft = "" }) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.close_24px),
+                                                    contentDescription = "Clear",
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    onClick = {
+                                        onAction(
+                                            ResultPageAction.SearchMigrationCandidates(
+                                                query = queryDraft,
+                                                providerFilter = dialog.selectedProviderFilter,
+                                            )
+                                        )
+                                    },
+                                    enabled = !dialog.isSearching && !dialog.isMigrating && queryDraft.isNotBlank(),
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Text("Search")
+                                }
+                            }
+
+                            if (dialog.availableProviders.isNotEmpty()) {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    item(key = "all") {
+                                        FilterChip(
+                                            selected = dialog.selectedProviderFilter == null,
+                                            onClick = {
+                                                onAction(
+                                                    ResultPageAction.SearchMigrationCandidates(
+                                                        query = queryDraft,
+                                                        providerFilter = null,
+                                                    )
+                                                )
+                                            },
+                                            label = { Text("All sources", maxLines = 1) },
+                                        )
+                                    }
+                                    items(
+                                        items = dialog.availableProviders,
+                                        key = { it },
+                                    ) { providerName ->
+                                        FilterChip(
+                                            selected = dialog.selectedProviderFilter == providerName,
+                                            onClick = {
+                                                onAction(
+                                                    ResultPageAction.SearchMigrationCandidates(
+                                                        query = queryDraft,
+                                                        providerFilter = providerName,
+                                                    )
+                                                )
+                                            },
+                                            label = { Text(providerName, maxLines = 1) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !dialog.isMigrating) {
+                                        onAction(
+                                            ResultPageAction.ToggleMigrateRemoveOld(!dialog.removeOldSource)
+                                        )
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = "Remove old source after migration",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = "Keeps progress, bookmarks, folders & history.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = dialog.removeOldSource,
+                                    enabled = !dialog.isMigrating,
+                                    onCheckedChange = {
+                                        onAction(ResultPageAction.ToggleMigrateRemoveOld(it))
+                                    },
+                                )
+                            }
+
+                            if (!dialog.error.isNullOrBlank()) {
+                                Text(
+                                    text = dialog.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+
+                            when {
+                                dialog.isSearching -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                        Text(
+                                            text = if (dialog.selectedProviderFilter != null) {
+                                                "Searching ${dialog.selectedProviderFilter}..."
+                                            } else {
+                                                "Searching active providers..."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+
+                                dialog.candidates.isEmpty() -> {
+                                    Text(
+                                        text = "Enter a title and tap Search to find matches across other providers.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 16.dp),
+                                    )
+                                }
+
+                                else -> {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f, fill = false),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(
+                                            items = dialog.candidates,
+                                            key = { "${it.apiName}|${it.url}" },
+                                        ) { candidate ->
+                                            val rowMigrating = dialog.isMigrating && dialog.migratingUrl == candidate.url
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                                    )
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                                        shape = RoundedCornerShape(14.dp),
+                                                    )
+                                                    .padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                AsyncImage(
+                                                    model = candidate.posterUrl,
+                                                    contentDescription = candidate.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(width = 40.dp, height = 56.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = candidate.title,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = "${candidate.apiName} · ${candidate.matchScore}% match",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                Button(
+                                                    onClick = {
+                                                        onAction(ResultPageAction.PerformMigration(candidate))
+                                                    },
+                                                    enabled = !dialog.isMigrating,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                ) {
+                                                    if (rowMigrating) {
+                                                        CircularProgressIndicator(
+                                                            modifier = Modifier.size(16.dp),
+                                                            strokeWidth = 2.dp,
+                                                        )
+                                                    } else {
+                                                        Text("Migrate", maxLines = 1)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { onAction(DismissDialog) },
+                            enabled = !dialog.isMigrating,
+                        ) {
+                            Text("Close")
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -700,9 +1014,6 @@ object ResultScreen {
     fun ResultScreenImpl(
         padding: PaddingValues, state: ResultState, onAction: (ResultPageAction) -> Unit
     ) {
-        if (state.dialog != null) {
-            ResultScreenDialog(state.dialog, onAction)
-        }
 
         val response = state.response ?: return
         // val scrollState = rememberScrollState()
@@ -1086,6 +1397,14 @@ object ResultScreen {
                                     tint = if (state.isFollowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                                 ) {
                                     onAction(ResultPageAction.ToggleFollow)
+                                }
+                            }
+                            if (!response.isImported) {
+                                TextIcon(
+                                    text = "Migrate",
+                                    icon = R.drawable.ic_baseline_swap_horiz_24,
+                                ) {
+                                    onAction(ResultPageAction.OpenMigrate)
                                 }
                             }
                             TextIcon(

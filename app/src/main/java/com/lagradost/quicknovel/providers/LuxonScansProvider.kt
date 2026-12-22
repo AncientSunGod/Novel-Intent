@@ -1,6 +1,5 @@
 package com.lagradost.quicknovel.providers
 
-import android.net.Uri
 import com.lagradost.quicknovel.ErrorLoadingException
 import com.lagradost.quicknovel.HeadMainPageResponse
 import com.lagradost.quicknovel.LoadResponse
@@ -12,196 +11,222 @@ import com.lagradost.quicknovel.fixUrlNull
 import com.lagradost.quicknovel.newChapterData
 import com.lagradost.quicknovel.newSearchResponse
 import com.lagradost.quicknovel.newStreamResponse
-import org.jsoup.nodes.Document
+import com.lagradost.quicknovel.setStatus
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.net.URLEncoder
 
+/**
+ * Lunox Novels (lunoxscans.com) migrated from WordPress/Madara to Next.js
+ * backed by the public JSON REST API at https://api.lunoxscans.com.
+ */
 object LuxonScansProvider : MainAPI() {
     override val name = "Luxon Scan"
     override val mainUrl = "https://lunoxscans.com"
+    private const val apiUrl = "https://api.lunoxscans.com"
     override val iconId = R.drawable.icon_luxoscan
     override val iconBackgroundId = R.color.black
     override val hasMainPage = true
-    override val usesCloudFlareKiller = true
-    override val rateLimitTime = 800L
+    override val usesCloudFlareKiller = false
+    override val rateLimitTime = 300L
 
+    private val apiHeaders = mapOf(
+        "Origin" to mainUrl,
+        "Referer" to "$mainUrl/",
+        "Accept" to "application/json",
+    )
 
     override val tags = listOf(
         "All" to "",
-        "Action" to "action",
-        "Adult" to "adult",
-        "Adventure" to "adventure",
-        "Chaebol" to "chaebol",
-        "Comedy" to "comedy",
-        "Drama" to "drama",
-        "Fantasy" to "fantasy",
-        "Growth" to "growth",
-        "Harem" to "harem",
-        "Historical" to "historical",
-        "Horror" to "horror",
-        "Isekai" to "isekai",
-        "Josei" to "josei",
-        "Magic" to "magic",
-        "Martial Arts" to "martial-arts",
-        "Mature" to "mature",
-        "Mecha" to "mecha",
-        "Modern" to "modern",
-        "Mystery" to "mystery",
-        "Possession" to "possession",
-        "Psychological" to "psychological",
-        "Regression" to "regression",
-        "Reincarnation" to "reincarnation",
-        "Revenge" to "revenge",
-        "Reverse" to "reverse",
-        "Romance" to "romance",
-        "Royalty" to "royalty",
-        "School Life" to "school-life",
-        "Sci-fi" to "sci-fi",
-        "Seinen" to "seinen",
-        "Shoujo" to "shoujo",
-        "Shounen" to "shounen",
-        "Slice of Life" to "slice-of-life",
-        "Sports" to "sports",
-        "Supernatural" to "supernatural",
-        "Tragedy" to "tragedy",
-        "Warrior" to "warrior",
-        "Wuxia" to "wuxia",
+        "Action" to "23",
+        "Adult" to "475",
+        "Adventure" to "36",
+        "Chaebol" to "328",
+        "Comedy" to "24",
+        "Drama" to "25",
+        "Fantasy" to "9",
+        "Genius" to "788",
+        "Growth" to "164",
+        "Harem" to "154",
+        "Historical" to "322",
+        "Horror" to "331",
+        "Isekai" to "11",
+        "Josei" to "15",
+        "Magic" to "27",
+        "Martial Arts" to "37",
+        "Mature" to "283",
+        "Mecha" to "444",
+        "Modern" to "335",
+        "Mystery" to "81",
+        "Possession" to "478",
+        "Progression" to "710",
+        "Psychological" to "295",
+        "Regression" to "298",
+        "Reincarnation" to "28",
+        "Revenge" to "163",
+        "Reverse" to "574",
+        "Romance" to "2",
+        "Royalty" to "66",
+        "School Life" to "40",
+        "Sci-fi" to "397",
+        "Seinen" to "357",
+        "Shoujo" to "14",
+        "Shounen" to "16",
+        "Slice of Life" to "87",
+        "Sports" to "455",
+        "Supernatural" to "53",
+        "Tragedy" to "12",
+        "Warrior" to "165",
+        "Wuxia" to "161",
     )
 
     override val orderBys = listOf(
-        "Default" to "",
-        "New" to "new-manga",
-        "Most Views" to "views",
-        "Trending" to "trending",
+        "Latest" to "latest",
+        "Most Views" to "total_views",
         "Rating" to "rating",
-        "A-Z" to "alphabet",
-        "Latest" to "latest"
     )
 
-
-    private fun extractPoster(img: org.jsoup.nodes.Element?): String? {
-        img ?: return null
-        val raw = img.attr("data-src").trim().takeIf { it.isNotBlank() }
-            ?: img.attr("data-lazy-src").trim().takeIf { it.isNotBlank() }
-            ?: img.attr("src").trim().takeIf { it.isNotBlank() }
-        return fixUrlNull(raw)
+    private fun extractSlug(url: String): String {
+        val clean = url.substringBefore("?").substringBefore("#").trimEnd('/')
+        return clean.substringAfterLast("/").trim()
     }
 
-    private fun parseCardResults(document: Document): List<SearchResponse> {
-        val gridItems = document.select("div.page-item-detail").mapNotNull { h ->
-            val link = h.selectFirst("h3 a, a") ?: return@mapNotNull null
-            val name = h.selectFirst("h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
-                ?: link.attr("title").trim().takeIf { it.isNotBlank() }
-                ?: return@mapNotNull null
-            val href = fixUrlNull(link.attr("href")) ?: return@mapNotNull null
-            newSearchResponse(name = name, url = href) {
-                posterUrl = extractPoster(h.selectFirst("img"))
-            }
+    private fun parseSeriesArray(data: JSONArray?): List<SearchResponse> {
+        if (data == null) return emptyList()
+        val out = ArrayList<SearchResponse>(data.length())
+        for (i in 0 until data.length()) {
+            val item = data.optJSONObject(i) ?: continue
+            val slug = item.optString("series_slug").trim().takeIf { it.isNotEmpty() && it != "null" }
+                ?: continue
+            val title = item.optString("title").trim().takeIf { it.isNotEmpty() && it != "null" }
+                ?: continue
+            val thumb = item.optString("thumbnail").trim().takeIf { it.isNotEmpty() && it != "null" }
+            out.add(
+                newSearchResponse(
+                    name = title,
+                    url = "$mainUrl/series/novels/$slug",
+                ) {
+                    posterUrl = fixUrlNull(thumb)
+                },
+            )
         }
-        if (gridItems.isNotEmpty()) return gridItems
-
-        return document.select("div.c-tabs-item__content").mapNotNull { h ->
-            val link = h.selectFirst("div.post-title h3 a, h3 a, a") ?: return@mapNotNull null
-            val name = link.text().trim().takeIf { it.isNotBlank() }
-                ?: link.attr("title").trim().takeIf { it.isNotBlank() }
-                ?: return@mapNotNull null
-            val href = fixUrlNull(link.attr("href")) ?: return@mapNotNull null
-            newSearchResponse(name = name, url = href) {
-                posterUrl = extractPoster(h.selectFirst("div.tab-thumb img, img"))
-            }
-        }
+        return out
     }
 
     override suspend fun loadMainPage(
         page: Int,
         mainCategory: String?,
         orderBy: String?,
-        tag: String?
+        tag: String?,
     ): HeadMainPageResponse {
-        val order = if (tag.isNullOrBlank()) "all-series" else "series-genre/${tag.trim()}"
-        val query = if (orderBy.isNullOrBlank()) "" else "?m_orderby=${orderBy.trim()}"
-        val url = "$mainUrl/$order/page/$page/$query"
-
-        val document = app.get(url).document
-        return HeadMainPageResponse(url, parseCardResults(document))
+        val order = orderBy?.takeIf { it.isNotBlank() } ?: "latest"
+        val tagParam = tag?.takeIf { it.isNotBlank() }?.let {
+            "&tags_ids=${URLEncoder.encode("[$it]", "UTF-8")}"
+        }.orEmpty()
+        val url = "$apiUrl/query?series_type=novels&perPage=24&adult=true&order=desc&orderBy=${URLEncoder.encode(order, "UTF-8")}&page=$page$tagParam"
+        val body = app.get(url, headers = apiHeaders).text
+        val data = JSONObject(body).optJSONArray("data")
+        return HeadMainPageResponse(url, parseSeriesArray(data))
     }
-
 
     override suspend fun load(url: String): LoadResponse {
-        val cleanUrl = fixUrlNull(url) ?: url
-        val document = app.get(cleanUrl).document
-        val title = document.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+        val slug = extractSlug(url)
+        if (slug.isBlank()) throw ErrorLoadingException("Invalid Luxon Scan URL")
+        val canonicalUrl = "$mainUrl/series/novels/$slug"
+
+        val detailJson = JSONObject(
+            app.get("$apiUrl/series/${URLEncoder.encode(slug, "UTF-8")}", headers = apiHeaders).text,
+        )
+        val title = detailJson.optString("title").trim().takeIf { it.isNotEmpty() && it != "null" }
             ?: throw ErrorLoadingException("Invalid Name")
 
-        var chapters = document.select("div.lunox-chapters-container > div > a:not(.premium)")
-            .mapNotNull { li ->
-                val chUrl = fixUrlNull(li.attr("href")) ?: return@mapNotNull null
-                val name = li.attr("data-name").trim().ifBlank { li.text().trim() }
-                if (name.isBlank()) return@mapNotNull null
-                newChapterData(name, chUrl)
-            }.reversed()
+        val chaptersBody = app.get("$apiUrl/chapter/all/${URLEncoder.encode(slug, "UTF-8")}", headers = apiHeaders).text
+        val chaptersArray = JSONArray(chaptersBody)
+        val parsedChapters = ArrayList<Pair<Double, com.lagradost.quicknovel.ChapterData>>()
+        for (i in 0 until chaptersArray.length()) {
+            val ch = chaptersArray.optJSONObject(i) ?: continue
+            val price = ch.optInt("price", 0)
+            if (price > 0) continue // Skip coin-locked paywalled chapters
+            val chSlug = ch.optString("chapter_slug").trim().takeIf { it.isNotEmpty() && it != "null" }
+                ?: continue
+            val chName = ch.optString("chapter_name").trim().ifBlank {
+                ch.optString("chapter_title").trim().ifBlank { chSlug }
+            }
+            val chTitleSuffix = ch.optString("chapter_title").trim()
+                .takeIf { it.isNotEmpty() && it != "null" && !chName.contains(it, ignoreCase = true) }
+            val fullName = if (chTitleSuffix != null) "$chName - $chTitleSuffix" else chName
+            val orderIndex = ch.optString("index").toDoubleOrNull() ?: i.toDouble()
+            val releaseDate = ch.optString("created_at").takeIf { it.length >= 10 }?.substring(0, 10)
+            parsedChapters.add(
+                orderIndex to newChapterData(
+                    name = fullName,
+                    url = "$apiUrl/chapter/$slug/$chSlug",
+                ) {
+                    dateOfRelease = releaseDate
+                },
+            )
+        }
+        val chapters = parsedChapters.sortedBy { it.first }.map { it.second }
 
-        if (chapters.isEmpty()) {
-            val madaraDoc = runCatching {
-                app.post("${cleanUrl.trimEnd('/')}/ajax/chapters/").document
-            }.getOrNull() ?: document
-            chapters = madaraDoc.select("li.wp-manga-chapter > a, ul.version-chap li > a")
-                .mapNotNull { a ->
-                    val chUrl = fixUrlNull(a.attr("href")) ?: return@mapNotNull null
-                    val name = a.text().trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    newChapterData(name, chUrl)
-                }.reversed()
+        val tagsList = mutableListOf<String>()
+        val rawTags = detailJson.optJSONArray("tags")
+        if (rawTags != null) {
+            for (i in 0 until rawTags.length()) {
+                val t = rawTags.optJSONObject(i)?.optString("name")?.trim()
+                if (!t.isNullOrEmpty() && t != "null") tagsList.add(t)
+            }
         }
 
-        return newStreamResponse(title, cleanUrl, chapters) {
-            posterUrl = extractPoster(document.selectFirst("div.summary_image img"))
-            synopsis = document.selectFirst("div.summary__content")?.html()
+        val rawDesc = detailJson.optString("description").takeIf { it.isNotBlank() && it != "null" }
+        val cleanDesc = rawDesc?.let { Jsoup.parse(it).html() }
 
-            author = document.selectFirst("div.summary-content > div.author-content, div.author-content > a")?.text()?.trim()
-
-            tags = document.select("div.genres-content > a").mapNotNull {
-                it.text().trim().takeIf { text -> text.isNotEmpty() }
+        return newStreamResponse(title, canonicalUrl, chapters) {
+            posterUrl = fixUrlNull(detailJson.optString("thumbnail").takeIf { it.isNotBlank() && it != "null" })
+            synopsis = cleanDesc
+            author = detailJson.optString("author").trim().takeIf { it.isNotEmpty() && it != "null" }
+            tags = tagsList.ifEmpty { null }
+            val rawRating = detailJson.optDouble("rating", 0.0)
+            if (rawRating > 0.0) {
+                score = Score.from5(rawRating.toString())
             }
-
-            score = Score.from5(document.selectFirst("span.score, span#averagerate")?.text())
-            peopleVoted = document.selectFirst("div.vote-details")
-                ?.text()
-                ?.substringAfterLast("of ")
-                ?.substringBeforeLast(" total")
-                ?.toIntOrNull()
-
-            val totViews =
-                document.selectFirst("div.summary_content_wrap > div > div > div:nth-child(4) > div.summary-content")
-                    ?.text()
-                    ?.substringAfterLast("has ")
-                    ?.substringBeforeLast(" views")
-            views = totViews
-                ?.replace("K", if (totViews.contains(".")) "00" else "000")
-                ?.replace(".", "")
-                ?.toIntOrNull() ?: 0
-
-            related = getRelated(document)
-        }
-    }
-
-    fun getRelated(dc: Document): List<SearchResponse> {
-        return dc.select("div.related-manga > div.col-md-3").mapNotNull { element ->
-            val href = fixUrlNull(element.selectFirst("a")?.attr("href")) ?: return@mapNotNull null
-            val title = element.selectFirst("h5")?.text()?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            newSearchResponse(
-                name = title,
-                url = href
-            ) {
-                posterUrl = extractPoster(element.selectFirst("img"))
-            }
+            views = detailJson.optInt("total_views", 0)
+            setStatus(detailJson.optString("status").takeIf { it.isNotBlank() && it != "null" })
         }
     }
 
     override suspend fun loadHtml(url: String): String? {
         val cleanUrl = fixUrlNull(url) ?: url
+        // Primary: public JSON chapter endpoint
+        val chapterApiUrl = if (cleanUrl.startsWith("$apiUrl/chapter/")) {
+            cleanUrl
+        } else {
+            val parts = cleanUrl.substringBefore("?").trimEnd('/').split("/")
+            val chSlug = parts.lastOrNull()?.takeIf { it.isNotBlank() }
+            val seriesSlug = parts.dropLast(1).lastOrNull()?.takeIf { it.isNotBlank() }
+            if (chSlug != null && seriesSlug != null) "$apiUrl/chapter/$seriesSlug/$chSlug" else null
+        }
+
+        if (chapterApiUrl != null) {
+            val body = app.get(chapterApiUrl, headers = apiHeaders).text
+            if (body.trimStart().startsWith("{")) {
+                val json = JSONObject(body)
+                if (json.optBoolean("paywall", false)) {
+                    throw ErrorLoadingException("This chapter is locked behind coins on Lunox Novels.")
+                }
+                val content = json.optJSONObject("chapter")?.optString("chapter_content")
+                    ?.takeIf { it.isNotBlank() && it != "null" }
+                if (content != null) {
+                    val doc = Jsoup.parseBodyFragment(content)
+                    doc.select("script, style, iframe, .ads, .advertisement").remove()
+                    return doc.body().html().trim().takeIf { it.isNotBlank() }
+                }
+            }
+        }
+
+        // Legacy HTML fallback
         val document = app.get(cleanUrl).document
-        val res = document.selectFirst("div.text-left")
-            ?: document.selectFirst("div.reading-content .text-left")
-            ?: document.selectFirst("div.reading-content")
-            ?: document.selectFirst("div.entry-content")
+        val res = document.selectFirst("div.text-left, div.reading-content .text-left, div.reading-content, div.entry-content")
             ?: return null
         res.select("script, style, iframe, .ads, .advertisement").remove()
         return res.html().trim().takeIf { it.isNotBlank() }
@@ -210,11 +235,10 @@ object LuxonScansProvider : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
-        val document = app.get(
-            "$mainUrl/?s=${
-                Uri.encode(trimmed).replace("%20", "+")
-            }&post_type=wp-manga"
-        ).document
-        return parseCardResults(document)
+        val encoded = URLEncoder.encode(trimmed, "UTF-8")
+        val url = "$apiUrl/query?series_type=novels&query_string=$encoded&perPage=24&adult=true&page=1"
+        val body = app.get(url, headers = apiHeaders).text
+        val data = JSONObject(body).optJSONArray("data")
+        return parseSeriesArray(data)
     }
 }
