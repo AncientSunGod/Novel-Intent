@@ -1372,7 +1372,7 @@ class EfremnetProvider : MainAPI() {
 
     private val baseHeaders = mapOf(
         "User-Agent" to com.lagradost.quicknovel.USER_AGENT,
-        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9",
         "Accept-Language" to "en-US,en;q=0.9",
     )
 
