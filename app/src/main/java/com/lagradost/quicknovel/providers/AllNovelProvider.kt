@@ -233,8 +233,8 @@ open class AllNovelAPI : MainAPI() {
 
         val dataNovelId = document.select("#rating").attr("data-novel-id")
         val chapterData = if (dataNovelId.isNotBlank()) {
-            val ajaxUrl = "$mainUrl/$ajaxUrl?novelId=$dataNovelId"
-            val chapterResponse = app.get(ajaxUrl, headers = reqHeaders)
+            val chapterListUrl = "$mainUrl/$ajaxUrl?novelId=$dataNovelId"
+            val chapterResponse = app.get(chapterListUrl, headers = reqHeaders)
             checkChallenge(chapterResponse.code, chapterResponse.text, chapterResponse.url, chapterResponse.headers)
             chapterResponse.document
         } else {
@@ -247,11 +247,11 @@ open class AllNovelAPI : MainAPI() {
         }
 
         val data = parsed.mapNotNull { c ->
-            var cUrl = c?.attr("value")
+            var cUrl = c.attr("value")
             if (cUrl.isNullOrBlank()) {
                 cUrl = c.attr("href")
             }
-            if (cUrl.isBlank()) {
+            if (cUrl.isNullOrBlank()) {
                 return@mapNotNull null
             }
             val cName = c.text().ifEmpty {
