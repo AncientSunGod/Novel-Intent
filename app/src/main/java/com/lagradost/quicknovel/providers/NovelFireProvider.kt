@@ -82,7 +82,7 @@ internal fun parseNovelFireChapterHtml(
     },
 ): String? {
     var title = document.selectFirst("span.chapter-title")?.text().orEmpty()
-    val contentElement = document.selectFirst("div#content") ?: return null
+    val contentElement = document.selectFirst("div#content, div.chapter-content, #chapter-content") ?: return null
     contentElement.selectFirst("p")?.let { p ->
         if (title.isNotBlank() && normalize(p.text()) == normalize(title)) {
             title = ""
@@ -186,11 +186,12 @@ open class NovelFireAPI : MainAPI() {
         val safeOrder = orderBy?.takeIf { it.isNotBlank() } ?: "sort-popular"
         val safeCategory = mainCategory?.takeIf { it.isNotBlank() } ?: "status-all"
         val url = "$mainUrl/genre-$safeTag/$safeOrder/$safeCategory/all-novel?page=$page"
-        val document = app.get(url).document
+        val document = app.get(url, headers = mapOf("Referer" to "$mainUrl/")).document
 
         val returnValue = document.select("li.novel-item").mapNotNull { select ->
             val node = select.selectFirst("a[title], a[href]") ?: return@mapNotNull null
-            val href = node.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val rawHref = node.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val href = fixUrlNull(rawHref) ?: return@mapNotNull null
             val title = node.attr("title").trim()
                 .ifBlank { select.selectFirst("h4.novel-title, .novel-title, h4")?.text()?.trim().orEmpty() }
                 .ifBlank { node.text().trim() }
@@ -212,16 +213,17 @@ open class NovelFireAPI : MainAPI() {
 
 
     override suspend fun load(url: String): LoadResponse {
-        val document = app.get(url).document
+        val cleanUrl = fixUrl(url)
+        val document = app.get(cleanUrl, headers = mapOf("Referer" to "$mainUrl/")).document
         val infoDiv = document.select("div.novel-info")
 
         val title = infoDiv.selectFirst("h1.novel-title")?.text()
             ?: document.selectFirst("h1.novel-title, h1")?.text()
             ?: throw ErrorLoadingException("Title not found")
         val id = extractNovelFirePostId(document)
-        val chapters = getChapters(url, id)
+        val chapters = getChapters(cleanUrl, id)
 
-        return newStreamResponse(title, fixUrl(url), chapters) {
+        return newStreamResponse(title, cleanUrl, chapters) {
             this.author = infoDiv.selectFirst("div.author > a, .author .property-item > span")?.text()
             this.posterUrl = fixUrlNull(
                 document.selectFirst("figure.cover img, .cover img")?.let { img ->
@@ -263,12 +265,20 @@ open class NovelFireAPI : MainAPI() {
     }
 
     open suspend fun getChapters(url: String, id: String?): List<ChapterData> {
-        val bookSlug = url.trimEnd('/').substringAfterLast("/")
+        val cleanNovelUrl = url.substringBefore("?").substringBefore("#").trimEnd('/')
+        val bookSlug = cleanNovelUrl.substringAfterLast("/")
+        if (bookSlug.isBlank()) return emptyList()
         if (!id.isNullOrBlank()) {
             val ajaxChapters = runCatching {
                 val ajaxUrl = "$mainUrl/ajax/listChapterDataAjax"
                 val response = app.get(
-                    ajaxUrl, params = mapOf(
+                    ajaxUrl,
+                    headers = mapOf(
+                        "Referer" to cleanNovelUrl,
+                        "Accept" to "application/json, text/javascript, */*; q=0.01",
+                        "X-Requested-With" to "XMLHttpRequest",
+                    ),
+                    params = mapOf(
                         "draw" to "1",
                         "columns[0][data]" to "n_sort",
                         "columns[0][name]" to "cmm_posts_detail.n_sort",
@@ -311,6 +321,7 @@ open class NovelFireAPI : MainAPI() {
                     }
                 } ?: emptyList()
             }.getOrElse { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 if (com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error) != null) {
                     throw error
                 }
@@ -328,9 +339,11 @@ open class NovelFireAPI : MainAPI() {
         var maxPage = 1
         while (page <= maxPage && page <= 50) {
             val archiveUrl = "$mainUrl/$sectionUrl/$bookSlug/chapters?page=$page"
-            val archiveDocument = app.get(archiveUrl).document
+            val archiveDocument = app.get(archiveUrl, headers = mapOf("Referer" to cleanNovelUrl)).document
             if (page == 1) {
-                val discoveredMax = archiveDocument.select("ul.pagination a[href*=page=], .pagination a[href*=page=]")
+                val discoveredMax = archiveDocument.select(
+                    "ul.pagination a[href*=page=], .pagination a[href*=page=], a.page-link[href*=page=]"
+                )
                     .mapNotNull { Regex("""page=(\d+)""").find(it.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull() }
                     .maxOrNull() ?: 1
                 maxPage = discoveredMax.coerceIn(1, 50)
@@ -339,6 +352,9 @@ open class NovelFireAPI : MainAPI() {
             val newItems = parsed.filter { seenUrls.add(it.url) }.map { newChapterData(it.name, it.url) }
             if (newItems.isEmpty()) break
             allChapters.addAll(newItems)
+            if (page == maxPage && archiveDocument.selectFirst("a[rel=next][href]") != null && maxPage < 50) {
+                maxPage++
+            }
             page++
         }
         return allChapters
@@ -409,9 +425,10 @@ open class NovelFireAPI : MainAPI() {
     }
 
     override suspend fun loadHtml(url: String): String? {
-        var document = app.get(url).document
+        val cleanUrl = fixUrl(url)
+        var document = app.get(cleanUrl, headers = mapOf("Referer" to "$mainUrl/")).document
         extractNovelFireRedirectUrl(document)?.let { redirectUrl ->
-            document = app.get(fixUrl(redirectUrl)).document
+            document = app.get(fixUrl(redirectUrl), headers = mapOf("Referer" to cleanUrl)).document
         }
         return parseNovelFireChapterHtml(document, ::normalize)
     }
@@ -433,7 +450,8 @@ open class NovelFireAPI : MainAPI() {
                     .ifBlank { element.selectFirst("h4.novel-title, h4, .novel-title")?.text()?.trim().orEmpty() }
                     .ifBlank { a.text().trim() }
                 if (title.isBlank()) return@mapNotNull null
-                val novelUrl = a.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val rawHref = a.attr("href").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val novelUrl = fixUrlNull(rawHref) ?: return@mapNotNull null
                 val coverUrl = fixUrlNull(
                     element.selectFirst("img")?.let { img ->
                         img.attr("data-src").ifBlank { img.attr("src") }
