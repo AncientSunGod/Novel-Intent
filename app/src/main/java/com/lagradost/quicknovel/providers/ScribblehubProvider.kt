@@ -73,30 +73,38 @@ object ScribblehubProvider : MainAPI() {
         val response = app.get(url)
         val document = Jsoup.parse(response.text)
 
-        val doc = app.post(
-            "$mainUrl/wp-admin/admin-ajax.php",
-            data = mapOf(
-                "action" to "wi_getreleases_pagination",
-                "pagenum" to "1",
-                "mypostid" to "$id"
-            ),
-            cookies = mapOf("toc_show" to "10000", "toc_sorder" to "asc")
-        ).document
-        val items = doc.select("ol.toc_ol > li")
+        val doc = runCatching {
+            app.post(
+                "$mainUrl/wp-admin/admin-ajax.php",
+                headers = mapOf(
+                    "Referer" to url,
+                    "Origin" to mainUrl,
+                    "X-Requested-With" to "XMLHttpRequest",
+                ),
+                data = mapOf(
+                    "action" to "wi_getreleases_pagination",
+                    "pagenum" to "-1",
+                    "mypostid" to "$id"
+                ),
+                cookies = mapOf("toc_show" to "10000", "toc_sorder" to "asc")
+            ).document
+        }.getOrNull()
+        val items = doc?.select("ol.toc_ol > li")?.takeIf { it.isNotEmpty() }
+            ?: document.select("ol.toc_ol > li")
         val data = items.mapIndexedNotNull { index, element ->
-            val aHeader = element.selectFirst("> a")
-            val href = aHeader?.attr("href")
+            val aHeader = element.selectFirst("> a, a")
+            val href = fixUrlNull(aHeader?.attr("href"))
             val date = element.selectFirst("> span")?.text()
-            val chapterName = aHeader?.ownText()
+            val chapterName = aHeader?.ownText()?.takeIf { it.isNotBlank() } ?: aHeader?.text()
             newChapterData(
                 name = if (chapterName.isNullOrBlank()) "Chapter $index" else chapterName,
                 url = href ?: return@mapIndexedNotNull null
             ) {
                 dateOfRelease = date
             }
-        }
+        }.distinctBy { it.url }
 
-        val title = document.selectFirst("div.fic_title")?.text()
+        val title = document.selectFirst("div.fic_title, h1")?.text()?.trim()
 
         return newStreamResponse(
             url = url,

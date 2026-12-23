@@ -54,7 +54,8 @@ object RanobesProvider : MainAPI() {
     )
 
     private val baseHeaders = mapOf(
-        "User-Agent" to "Mozilla/5.0 (X11; Linux x86_64; rv:101.0) Gecko/20100101 Firefox/101.0",
+        "User-Agent" to com.lagradost.quicknovel.USER_AGENT,
+        "Referer" to "$mainUrl/",
     )
 
 
@@ -155,8 +156,11 @@ object RanobesProvider : MainAPI() {
             views =
                 document.selectFirst("#fs-info > div.r-fullstory-spec > ul:nth-child(2) > li:nth-child(1) > span")
                     ?.text()?.filter { it.isDigit() }?.toIntOrNull()
-            posterUrl =
-                fixUrl(document.select("div.poster > a > img").attr("src").substringAfter("/"))
+            posterUrl = fixUrlNull(
+                document.selectFirst("div.poster > a > img, div.poster img")?.let { img ->
+                    img.attr("data-src").ifBlank { img.attr("src") }
+                }
+            )
             val statusHeader =
                 document.selectFirst("li[title=Original status in: Chinese, Japanese, English, etc.] > span")
             setStatus(statusHeader?.text())

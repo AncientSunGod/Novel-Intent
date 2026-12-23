@@ -110,7 +110,7 @@ open class MeioNovelAPI : MainAPI() {
         val document = app.get(url).document
         val name = document.selectFirst("div.post-title > h1")?.text()?.clean() ?: return null
 
-        return newStreamResponse(name, url, getChapters(url)) {
+        return newStreamResponse(name, url, getChapters(url, document)) {
             tags = document.select("div.genres-content > a").map { it.text() }
             author = document.selectFirst("div.author-content > a")?.text()
 
@@ -138,14 +138,32 @@ open class MeioNovelAPI : MainAPI() {
         }
     }
 
-    suspend fun getChapters(url: String): List<ChapterData> {
-        val document = app.post("${url.removeSuffix("/")}/ajax/chapters/").document
-        return document.select("ul.version-chap li.wp-manga-chapter").mapNotNull { c ->
-            val header = c.selectFirst("> a") ?: return@mapNotNull null
+    suspend fun getChapters(url: String): List<ChapterData> = getChapters(url, null)
+
+    internal suspend fun getChapters(url: String, fallbackDocument: Document?): List<ChapterData> {
+        val ajaxDoc = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            runCatching {
+                app.post(
+                    "${url.removeSuffix("/")}/ajax/chapters/",
+                    headers = mapOf(
+                        "Referer" to url,
+                        "X-Requested-With" to "XMLHttpRequest",
+                    ),
+                ).document
+            }.getOrNull()
+        }
+        val elements = ajaxDoc?.select("ul.version-chap li.wp-manga-chapter, li.wp-manga-chapter")
+            ?.takeIf { it.isNotEmpty() }
+            ?: fallbackDocument?.select("ul.version-chap li.wp-manga-chapter, li.wp-manga-chapter")
+            ?: return emptyList()
+
+        return elements.mapNotNull { c ->
+            val header = c.selectFirst("> a, a") ?: return@mapNotNull null
+            val href = fixUrlNull(header.attr("href")) ?: return@mapNotNull null
             ChapterData(
                 name = header.text().clean(),
-                url = header.attr("href"),
-                dateOfRelease = c.selectFirst("> span.chapter-release-date > i")?.text(),
+                url = href,
+                dateOfRelease = c.selectFirst("> span.chapter-release-date > i, span.chapter-release-date")?.text(),
                 views = 0
             )
         }.reversed()

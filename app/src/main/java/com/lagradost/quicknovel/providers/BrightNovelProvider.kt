@@ -84,7 +84,13 @@ object BrightNovelProvider : MainAPI() {
         orderBy: String?,
         tag: String?
     ): HeadMainPageResponse {
-        val url = "$mainUrl/series?page=$page&order=$orderBy&status=$mainCategory&genres=$tag"
+        val queryParams = buildList {
+            add("page=$page")
+            orderBy?.trim()?.takeIf { it.isNotBlank() }?.let { add("order=${Uri.encode(it)}") }
+            mainCategory?.trim()?.takeIf { it.isNotBlank() }?.let { add("status=${Uri.encode(it)}") }
+            tag?.trim()?.takeIf { it.isNotBlank() }?.let { add("genres=${Uri.encode(it)}") }
+        }.joinToString("&")
+        val url = "$mainUrl/series?$queryParams"
         val document = app.get(url).document
         val dataPage = document.selectFirst("div#app")?.attr("data-page")
             ?: throw Exception("Data page not found")
@@ -115,17 +121,41 @@ object BrightNovelProvider : MainAPI() {
         val series = pageResponse.props.series
         val title = series.title
 
-        val chaptersUrl = "$mainUrl/series/${series.slug}/chapters/free?loaded=0&sort_order=desc"
-        val chaptersResponse = app.get(chaptersUrl).parsed<ChaptersApiResponse>()
+        val slugEncoded = Uri.encode(series.slug)
+        val ajaxHeaders = mapOf(
+            "Accept" to "application/json",
+            "X-Requested-With" to "XMLHttpRequest",
+            "Referer" to url
+        )
+        val chaptersResponse = runCatching {
+            app.get("$mainUrl/series/$slugEncoded/chapters", headers = ajaxHeaders).parsedSafe<ChaptersApiResponse>()
+        }.getOrNull()?.takeIf { it.chapters.isNotEmpty() }
+            ?: runCatching {
+                app.get("$mainUrl/series/$slugEncoded/chapters/free?loaded=0&sort_order=desc", headers = ajaxHeaders)
+                    .parsedSafe<ChaptersApiResponse>()
+            }.getOrNull()
 
-        val chapters = chaptersResponse.chapters.map { ch ->
-            newChapterData(ch.name, "$mainUrl/series/${series.slug}/${ch.slug}") {
-                dateOfRelease = ch.updatedAt.split("T").firstOrNull()
+        val unlockedSet = chaptersResponse?.unlockedChapterIds?.toHashSet() ?: emptySet()
+        val rawChapters = chaptersResponse?.chapters.orEmpty()
+        val usableChapters = rawChapters.filter { ch ->
+            val isPaid = ch.isPremium == true || (ch.price ?: 0.0) > 0.0
+            !isPaid || (ch.id != null && ch.id in unlockedSet)
+        }.ifEmpty { rawChapters }
+
+        val chapters = usableChapters
+            .sortedBy { it.number ?: Double.MAX_VALUE }
+            .mapNotNull { ch ->
+                val chSlug = ch.slug?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val chTitle = ch.name?.trim()?.takeIf { it.isNotBlank() }
+                    ?: ch.title?.trim()?.takeIf { it.isNotBlank() }
+                    ?: chSlug
+                newChapterData(chTitle, "$mainUrl/series/$slugEncoded/$chSlug") {
+                    dateOfRelease = (ch.updatedAt ?: ch.indexAt ?: ch.createdAt)?.split("T")?.firstOrNull()
+                }
             }
-        }.reversed()
 
         return newStreamResponse(title, url, chapters) {
-            this.author = series.user?.username
+            this.author = series.user?.username ?: series.user?.name
             this.synopsis = series.description
             this.posterUrl = fixUrlNull(series.cover?.url)
             this.tags = series.genres?.map { it.name }
@@ -225,6 +255,8 @@ object BrightNovelProvider : MainAPI() {
     data class User(
         @JsonProperty("username")
         val username: String? = null,
+        @JsonProperty("name")
+        val name: String? = null,
     )
 
     data class Genre(
@@ -239,18 +271,32 @@ object BrightNovelProvider : MainAPI() {
 
     data class ChaptersApiResponse(
         @JsonProperty("chapters")
-        val chapters: List<ChapterDataApi>,
+        val chapters: List<ChapterDataApi> = emptyList(),
+        @JsonProperty("unlockedChapterIds")
+        val unlockedChapterIds: List<Int>? = null,
     )
 
     data class ChapterDataApi(
+        @JsonProperty("id")
+        val id: Int? = null,
         @JsonProperty("name")
-        val name: String,
+        val name: String? = null,
+        @JsonProperty("title")
+        val title: String? = null,
         @JsonProperty("slug")
-        val slug: String,
+        val slug: String? = null,
+        @JsonProperty("number")
+        val number: Double? = null,
+        @JsonProperty("index_at")
+        val indexAt: String? = null,
+        @JsonProperty("created_at")
+        val createdAt: String? = null,
         @JsonProperty("updated_at")
-        val updatedAt: String,
+        val updatedAt: String? = null,
         @JsonProperty("is_premium")
-        val isPremium: Boolean,
+        val isPremium: Boolean? = null,
+        @JsonProperty("price")
+        val price: Double? = null,
     )
 
     data class CommentsResponse(

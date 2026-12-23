@@ -34,6 +34,28 @@ internal fun normalizeFaqWikiNovelUrl(url: String, defaultUrl: String = "https:/
     return "https://faqwiki.xyz/$novelPath"
 }
 
+private val FAQWIKI_UTILITY_SLUGS = setOf(
+    "sub", "subscribe", "subscription", "about", "about-us", "contact", "contact-us",
+    "privacy-policy", "dmca", "tos", "terms", "terms-of-service", "login", "register",
+    "cart", "checkout", "my-account", "faq", "support", "home", "novel"
+)
+
+internal fun isFaqWikiUtilityUrl(url: String): Boolean {
+    val cleaned = url.trim().substringBefore("?").substringBefore("#").trimEnd('/')
+    if (cleaned.isBlank()) return true
+    val path = cleaned.substringAfter("faqwiki.xyz/", "").ifBlank {
+        cleaned.substringAfter("faqwiki.us/", "").ifBlank {
+            if (cleaned.startsWith("/")) cleaned else ""
+        }
+    }.trimStart('/').lowercase()
+    if (path.isBlank()) return true
+    if (path.contains("wp-admin") || path.contains("wp-content") || path.startsWith("category/") || path.startsWith("tag/")) {
+        return true
+    }
+    val effectiveSlug = path.removePrefix("novel/").trim('/')
+    return effectiveSlug in FAQWIKI_UTILITY_SLUGS
+}
+
 internal fun extractFaqWikiImageUrl(img: Element?, siteRoot: String = "https://faqwiki.xyz"): String? {
     img ?: return null
     val raw = img.attr("data-ezsrc").trim().takeIf { it.isNotBlank() }
@@ -198,6 +220,7 @@ object FaqWikiProvider : MainAPI() {
                     Jsoup.parse(html).select("div.item").mapNotNull { h ->
                         val name = h.selectFirst("h3")?.text()?.trim() ?: return@mapNotNull null
                         val href = h.selectFirst("a")?.attr("href")?.trim() ?: return@mapNotNull null
+                        if (isFaqWikiUtilityUrl(href)) return@mapNotNull null
                         newSearchResponse(
                             name = name,
                             url = normalizeNovelUrl(href)

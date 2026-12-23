@@ -28,8 +28,8 @@ object RoyalRoadProvider : MainAPI() {
     override val iconBackgroundId = R.color.royalRoadColor
     private const val API = "https://api.royalroad.com/v1"
 
-    private val fictionIdRegex = Regex("""royalroad\.com/fiction/(\d+)/""")
-    private val chapterIdRegex = Regex("""/chapter/(\d+)/""")
+    private val fictionIdRegex = Regex("""royalroad\.com/fiction/(\d+)(?:/|$)""")
+    private val chapterIdRegex = Regex("""/chapter/(\d+)(?:/|$)""")
 
     override val orderBys = listOf(
         "Best Rated" to "bestrated",
@@ -442,34 +442,120 @@ object RoyalRoadProvider : MainAPI() {
             else -> SlopStatus.Human
         }
 
+    internal fun parseChaptersFromHtml(
+        doc: org.jsoup.nodes.Document,
+        fictionUrl: String,
+    ): List<com.lagradost.quicknovel.ChapterData> {
+        val cleanFictionUrl = fictionUrl.trimEnd('/')
+        val chaptersScript = doc.select("script")
+            .firstOrNull { it.data().contains("window.chapters") }
+            ?.data()
+        val jsonChapters = chaptersScript?.let { script ->
+            val match = Regex("""window\.chapters\s*=\s*(\[[\s\S]*?\]);""").find(script)
+            val rawArray = match?.groupValues?.getOrNull(1)
+            rawArray?.let { arrText ->
+                runCatching {
+                    val arr = org.json.JSONArray(arrText)
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val chId = obj.optLong("id", 0L)
+                            val chTitle = obj.optString("title", "").trim()
+                            val rawUrl = obj.optString("url", "").trim()
+                            val chUrl = when {
+                                rawUrl.startsWith("http") -> rawUrl
+                                rawUrl.startsWith("/") -> "$mainUrl$rawUrl"
+                                chId > 0L -> "$cleanFictionUrl/chapter/$chId/"
+                                else -> ""
+                            }
+                            if (chTitle.isNotEmpty() && chUrl.isNotEmpty()) {
+                                add(
+                                    newChapterData(name = chTitle, url = chUrl) {
+                                        dateOfRelease = obj.optString("date", "").trim().takeIf { it.isNotEmpty() }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }.getOrNull()
+            }
+        }.orEmpty()
+        if (jsonChapters.isNotEmpty()) return jsonChapters
+
+        val seen = HashSet<String>()
+        return doc.select("table#chapters tbody tr").mapNotNull { row ->
+            val a = row.selectFirst("a[href*='/chapter/']") ?: return@mapNotNull null
+            val rawHref = a.attr("href").trim()
+            val chUrl = if (rawHref.startsWith("http")) rawHref else "$mainUrl/${rawHref.trimStart('/')}"
+            if (!seen.add(chUrl)) return@mapNotNull null
+            val chTitle = a.text().trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            newChapterData(name = chTitle, url = chUrl) {
+                dateOfRelease = row.selectFirst("time")?.attr("title")?.trim()
+                    ?: row.selectFirst("time")?.text()?.trim()
+            }
+        }
+    }
+
     override suspend fun load(url: String): LoadResponse {
         val id = getFictionIdFromUrl(url)
-        val data = result(id)
-        val url = "$mainUrl/fiction/$id/${data.slug}/"
+        val data = runCatching { result(id) }.getOrNull()
+        val canonicalUrl = if (data != null) {
+            "$mainUrl/fiction/$id/${data.slug}/"
+        } else {
+            "$mainUrl/fiction/$id/"
+        }
+        val baseFictionUrl = canonicalUrl.trimEnd('/')
+
+        val apiChapters = data?.chapters.orEmpty().sortedBy { it.order }.map { chapter ->
+            newChapterData(
+                name = chapter.title,
+                url = "$baseFictionUrl/chapter/${chapter.id}/"
+            ) {
+                dateOfRelease = chapter.published
+            }
+        }
+
+        val fallbackDoc = if (data == null || apiChapters.isEmpty()) {
+            runCatching { app.get("$mainUrl/fiction/$id/").document }.getOrNull()
+        } else {
+            null
+        }
+
+        val chapters = if (apiChapters.isNotEmpty()) {
+            apiChapters
+        } else if (fallbackDoc != null) {
+            parseChaptersFromHtml(fallbackDoc, baseFictionUrl)
+        } else {
+            emptyList()
+        }
+
+        val title = data?.title?.takeIf { it.isNotBlank() }
+            ?: fallbackDoc?.selectFirst("div.fic-title h1, h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: throw ErrorLoadingException("Could not load Royal Road fiction $id")
+
         return newStreamResponse(
-            name = data.title,
-            url = url,
-            data = data.chapters.sortedBy { it.order }.map { chapter ->
-                newChapterData(
-                    name = chapter.title,
-                    url = "$url/chapter/${chapter.id}/"
-                ) {
-                    dateOfRelease = chapter.published
-                }
-            }) {
-            posterUrl = data.cover
-            setStatus(data.status)
-            slopStatus = getSlopStatus(data.tags)
-            synopsis = data.description
-            tags = data.tags.filter { it.type == "Tag" }.map { it.name }
-            contentWarnings = data.tags.filter { it.type == "Warning" }.map { it.name }
-            genre = data.tags.filter { it.type == "Genre" }.map { it.name }
-            author = data.authorInfo.username
-            views = data.advancedStats?.totalViews?.toInt()
-            score = Score.from5(data.averageRating)
-            peopleVoted = data.advancedStats?.ratings?.toInt()
+            name = title,
+            url = canonicalUrl,
+            data = chapters
+        ) {
+            posterUrl = data?.cover ?: fallbackDoc?.selectFirst("img.thumbnail, div.cover-art-container img")?.attr("src")
+            setStatus(data?.status ?: fallbackDoc?.selectFirst("span.label:matchesOwn(ONGOING|COMPLETED|HIATUS|DROPPED|STUB)")?.text())
+            if (data != null) {
+                slopStatus = getSlopStatus(data.tags)
+                tags = data.tags.filter { it.type == "Tag" }.map { it.name }
+                contentWarnings = data.tags.filter { it.type == "Warning" }.map { it.name }
+                genre = data.tags.filter { it.type == "Genre" }.map { it.name }
+            } else if (fallbackDoc != null) {
+                tags = fallbackDoc.select("span.tags a.fiction-tag").mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } }
+            }
+            synopsis = data?.description ?: fallbackDoc?.selectFirst("div.description div.hidden-content, div.description")?.html()
+            author = data?.authorInfo?.username
+                ?: fallbackDoc?.selectFirst("div.fic-title h4 a[href*='/profile/'], a[href*='/profile/']")?.text()?.trim()
+            views = data?.advancedStats?.totalViews?.toInt()
+            score = data?.averageRating?.let { Score.from5(it) }
+            peopleVoted = data?.advancedStats?.ratings?.toInt()
             reviewData = id.toString()
-            related = similar(id).map(::newSearchResponse)
+            related = runCatching { similar(id).map(::newSearchResponse) }.getOrNull()
         }
     }
 
@@ -497,9 +583,20 @@ object RoyalRoadProvider : MainAPI() {
         }
     }
 
-    override suspend fun loadHtml(url: String): String {
-        val id = getChapterIdFromUrl(url)
-        val data = chapter(id)
+    override suspend fun loadHtml(url: String): String? {
+        val id = runCatching { getChapterIdFromUrl(url) }.getOrNull()
+        val data = id?.let { runCatching { chapter(it) }.getOrNull() }
+        if (data == null) {
+            val doc = app.get(url).document
+            val chapterContent = doc.selectFirst("div.chapter-inner.chapter-content, div.chapter-content")
+                ?: return null
+            val preNote = doc.selectFirst("div.author-note-portlet")?.html()
+            return if (!preNote.isNullOrBlank()) {
+                "<div class=\"qnauthornote\">$preNote</div>${chapterContent.html()}"
+            } else {
+                chapterContent.html()
+            }
+        }
 
         val document = Jsoup.parse(data.content)
 

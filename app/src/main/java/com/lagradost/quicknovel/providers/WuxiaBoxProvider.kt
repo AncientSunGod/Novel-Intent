@@ -23,7 +23,7 @@ object WuxiaBoxProvider : WuxiaBoxAPI()
 open class WuxiaBoxAPI : MainAPI() {
     companion object {
         const val MAX_CHAPTER_PAGES = 100
-        const val MAX_SEARCH_PAGES = 20
+        const val MAX_SEARCH_PAGES = 3
     }
 
     override val name = "WuxiaBox"
@@ -177,7 +177,7 @@ open class WuxiaBoxAPI : MainAPI() {
         while (currentPage < MAX_CHAPTER_PAGES) {
             val chaptersPageUrl = "$mainUrl/e/extend/fy.php?page=$currentPage&wjm=$bookId&X-Requested-With=XMLHttpRequest&_=${System.currentTimeMillis()}"
 
-            val doc = app.get(chaptersPageUrl).document
+            val doc = runCatching { app.get(chaptersPageUrl, timeout = 20).document }.getOrNull() ?: break
             val chapterElements = doc.select("ul.chapter-list li")
 
             if (chapterElements.isEmpty()) break
@@ -264,10 +264,14 @@ open class WuxiaBoxAPI : MainAPI() {
         var currentPage = 0
         val results = mutableListOf<SearchResponse>()
         val seenUrls = HashSet<String>()
+        val searchStartMs = System.currentTimeMillis()
 
-        while (currentPage < MAX_SEARCH_PAGES) {
+        while (currentPage < MAX_SEARCH_PAGES &&
+            results.size < 40 &&
+            (System.currentTimeMillis() - searchStartMs) < 6_000L
+        ) {
             val url = "$mainUrl/e/search/result/index.php?page=$currentPage&searchid=$searchId"
-            val document = app.get(url, timeout = 60).document
+            val document = runCatching { app.get(url, timeout = 15).document }.getOrNull() ?: break
             val pageResults = parseSearchDocument(document).filter { seenUrls.add(it.url) }
 
             if (pageResults.isEmpty()) break

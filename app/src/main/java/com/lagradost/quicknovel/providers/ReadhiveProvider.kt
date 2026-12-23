@@ -143,43 +143,52 @@ object ReadhiveProvider : MainAPI() {
         val reader = document.selectFirst(
             "main > div.justify-center.flex-grow.mx-auto.prose.md\\:max-w-4xl.lg\\:relative, main div.prose, article.prose, div.prose"
         ) ?: return null
+        reader.select("script, style, ins, noscript").remove()
         return reader.html()
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.post(
-            "$mainUrl/ajax", data = mapOf(
-                "query" to query,
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val response = app.post(
+            "$mainUrl/ajax",
+            headers = mapOf(
+                "Referer" to "$mainUrl/",
+                "X-Requested-With" to "XMLHttpRequest",
+                "Accept" to "application/json, */*; q=0.01",
+            ),
+            data = mapOf(
+                "query" to trimmed,
                 "action" to "search"
             )
-        ).parsed<Root>()
-        return document.data.map { card ->
-            val href = card.url.replace("\\", "")
-            val title = card.title
+        )
+        val parsed = response.parsedSafe<Root>() ?: return emptyList()
+        return parsed.data.mapNotNull { card ->
+            val href = fixUrlNull(card.url?.replace("\\", "")) ?: return@mapNotNull null
+            val title = card.title?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
 
             newSearchResponse(
                 name = title,
                 url = href
             ) {
-                posterUrl = fixUrlNull(card.thumb.replace("\\", ""))
+                posterUrl = fixUrlNull(card.thumb?.replace("\\", ""))
             }
-
         }
     }
 
     data class Root(
         @JsonProperty("success")
-        val success: Boolean,
+        val success: Boolean = false,
         @JsonProperty("data")
-        val data: List<Post>,
+        val data: List<Post> = emptyList(),
     )
 
     data class Post(
         @JsonProperty("title")
-        val title: String,
+        val title: String? = null,
         @JsonProperty("thumb")
-        val thumb: String,
+        val thumb: String? = null,
         @JsonProperty("url")
-        val url: String,
+        val url: String? = null,
     )
 }

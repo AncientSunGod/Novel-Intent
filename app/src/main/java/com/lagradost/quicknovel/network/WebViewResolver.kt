@@ -877,12 +877,13 @@ fun WebResourceRequest.toRequest(): Request {
 /** Extension to convert an OkHttp Response into a WebView-compatible WebResourceResponse. */
 fun Response.toWebResourceResponse(): WebResourceResponse {
     val contentTypeValue = this.header("Content-Type")
+    val stream = java.io.ByteArrayInputStream(this.use { it.body.bytes() })
     return if (contentTypeValue != null) {
         val found = WebViewResolver.CONTENT_TYPE_REGEX.find(contentTypeValue)
         val contentType = found?.groupValues?.getOrNull(1)?.ifBlank { null } ?: contentTypeValue
         val charset = found?.groupValues?.getOrNull(2)?.ifBlank { null }
-        WebResourceResponse(contentType, charset, this.body.byteStream())
+        WebResourceResponse(contentType, charset, stream)
     } else {
-        WebResourceResponse("application/octet-stream", null, this.body.byteStream())
+        WebResourceResponse("application/octet-stream", null, stream)
     }
 }

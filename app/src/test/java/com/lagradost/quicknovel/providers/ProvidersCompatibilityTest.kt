@@ -567,5 +567,120 @@ class ProvidersCompatibilityTest {
         assertTrue(uncleaned.contains("Buy now"))
         assertTrue(uncleaned.contains("Next Chapter"))
     }
+
+    @Test
+    fun asianNovelParsesFictioneerV3Cards() {
+        val doc = Jsoup.parse(
+            """
+            <section class="search-results__content">
+              <article class="fcv3-card">
+                <a class="fcv3-card__link" href="https://www.asianovel.net/story/return-of-the-shadow/" aria-label="Return of the Shadow">
+                  <img data-src="https://www.asianovel.net/wp-content/uploads/shadow.webp" />
+                  <h3 class="fcv3-card__title">Return of the Shadow</h3>
+                </a>
+              </article>
+              <article class="fcv3-card">
+                <a class="fcv3-card__link" href="/genre/action/">Action Tag</a>
+              </article>
+            </section>
+            """.trimIndent()
+        )
+        val cards = AsianNovelProvider.parseCards(doc)
+        assertEquals(1, cards.size)
+        assertEquals("Return of the Shadow", cards[0].name)
+        assertEquals("https://www.asianovel.net/story/return-of-the-shadow/", cards[0].url)
+        assertEquals("https://www.asianovel.net/wp-content/uploads/shadow.webp", cards[0].posterUrl)
+    }
+
+    @Test
+    fun faqWikiFlagsUtilityPagesWhilePreservingNovelUrls() {
+        assertTrue(isFaqWikiUtilityUrl("https://faqwiki.xyz/sub/"))
+        assertTrue(isFaqWikiUtilityUrl("https://faqwiki.xyz/privacy-policy/"))
+        assertFalse(isFaqWikiUtilityUrl("https://faqwiki.xyz/return-of-the-back-alley-wizard/"))
+        assertFalse(isFaqWikiUtilityUrl("https://faqwiki.xyz/novel/shadow-slave/"))
+    }
+
+    @Test
+    fun lightNovelTranslationsParsesBrowseCardsWithDataSrcAndAriaLabelFallback() {
+        val doc = Jsoup.parse(
+            """
+            <article class="read_list-story-item">
+              <div class="item_thumb">
+                <a href="https://lightnoveltranslations.com/novel/shadow-monarch/" aria-label="Shadow Monarch">
+                  <img data-src="/wp-content/uploads/monarch.jpg" src="/placeholder.png" />
+                </a>
+              </div>
+              <h3 class="read_story-title">Shadow Monarch</h3>
+            </article>
+            """.trimIndent()
+        )
+        val cards = LightNovelTranslationsProvider.parseStoryCards(doc)
+        assertEquals(1, cards.size)
+        assertEquals("Shadow Monarch", cards[0].name)
+        assertEquals("https://lightnoveltranslations.com/novel/shadow-monarch/", cards[0].url)
+        assertEquals("https://lightnoveltranslations.com/wp-content/uploads/monarch.jpg", cards[0].posterUrl)
+    }
+
+    @Test
+    fun royalRoadParsesHtmlChaptersFromWindowChaptersAndTableWithoutDoubleSlash() {
+        val scriptDoc = Jsoup.parse(
+            """
+            <html><body>
+              <script>
+                window.chapters = [
+                  {"id": 101, "title": "Chapter 1: Awakened", "url": "/fiction/12345/shadow-path/chapter/101/ch1", "date": "2026-01-01"},
+                  {"id": 102, "title": "Chapter 2: Trial"}
+                ];
+              </script>
+            </body></html>
+            """.trimIndent()
+        )
+        val parsedFromScript = RoyalRoadProvider.parseChaptersFromHtml(
+            scriptDoc,
+            "https://www.royalroad.com/fiction/12345/shadow-path/",
+        )
+        assertEquals(2, parsedFromScript.size)
+        assertEquals("https://www.royalroad.com/fiction/12345/shadow-path/chapter/101/ch1", parsedFromScript[0].url)
+        assertEquals("https://www.royalroad.com/fiction/12345/shadow-path/chapter/102/", parsedFromScript[1].url)
+        assertFalse(parsedFromScript[1].url.contains("//chapter/"))
+
+        val tableDoc = Jsoup.parse(
+            """
+            <table id="chapters">
+              <tbody>
+                <tr class="chapter-row">
+                  <td><a href="/fiction/12345/shadow-path/chapter/555/">Prologue</a></td>
+                  <td><time title="2026-02-01">Feb 1</time></td>
+                </tr>
+              </tbody>
+            </table>
+            """.trimIndent()
+        )
+        val parsedFromTable = RoyalRoadProvider.parseChaptersFromHtml(
+            tableDoc,
+            "https://www.royalroad.com/fiction/12345/shadow-path",
+        )
+        assertEquals(1, parsedFromTable.size)
+        assertEquals("Prologue", parsedFromTable[0].name)
+        assertEquals("https://www.royalroad.com/fiction/12345/shadow-path/chapter/555/", parsedFromTable[0].url)
+    }
+
+    @Test
+    fun brightNovelDeserializesChaptersPayloadWithIndexAtAndNullableFields() {
+        val raw = """
+            {
+              "chapters": [
+                {"id": 1, "name": "Ch 1", "slug": "ch-1", "number": 1, "index_at": "2026-01-10T00:00:00Z", "is_premium": false, "price": 0},
+                {"id": 2, "title": "Ch 2 Locked", "slug": "ch-2", "number": 2, "created_at": "2026-01-11T00:00:00Z", "is_premium": true, "price": 10}
+              ],
+              "unlockedChapterIds": []
+            }
+        """.trimIndent()
+        val parsed = com.lagradost.quicknovel.util.AppUtils.parseJson<BrightNovelProvider.ChaptersApiResponse>(raw)
+        assertEquals(2, parsed.chapters.size)
+        assertEquals("2026-01-10T00:00:00Z", parsed.chapters[0].indexAt)
+        assertEquals(true, parsed.chapters[1].isPremium)
+    }
 }
+
 

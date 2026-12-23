@@ -35,63 +35,76 @@ object LightNovelTranslationsProvider: MainAPI() {
 
     override val orderBys = emptyList<Pair<String, String>>()
 
+    internal fun parseStoryCards(document: org.jsoup.nodes.Document): List<SearchResponse> {
+        val seen = HashSet<String>()
+        return document.select("article.read_list-story-item, .read_list-story-item").mapNotNull { el ->
+            val link = el.selectFirst(".item_thumb a, a[href*=/novel/]") ?: return@mapNotNull null
+            val href = fixUrlNull(link.attr("href").trim()) ?: return@mapNotNull null
+            if (!seen.add(href)) return@mapNotNull null
+            val img = el.selectFirst(".item_thumb img, img")?.let { imgEl ->
+                imgEl.attr("data-src").trim().takeIf { it.isNotBlank() }
+                    ?: imgEl.attr("data-lazy-src").trim().takeIf { it.isNotBlank() }
+                    ?: imgEl.attr("src").trim().takeIf { it.isNotBlank() }
+            }
+            val title = el.selectFirst("h3, h2, .read_story-title, .item_title")?.text()?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: link.attr("aria-label").trim().takeIf { it.isNotBlank() }
+                ?: link.attr("title").trim().takeIf { it.isNotBlank() }
+                ?: link.text().trim().takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+
+            newSearchResponse(name = title, url = href) {
+                posterUrl = fixUrlNull(img)
+            }
+        }
+    }
+
     override suspend fun loadMainPage(
         page: Int,
         mainCategory: String?,
         orderBy: String?,
         tag: String?
-    ): HeadMainPageResponse
-    {
-        val range = if (page == 1) {
-            1..3
-        } else {
-            val actualPage = page + 2
-            actualPage..actualPage
-        }
-        val novels = mutableListOf<SearchResponse>()
-        var url = ""
-        for(i in range){
-            url = "$mainUrl/read/page/$i?sortby=$mainCategory&status=$tag"
-            val document = app.get(url).document
-             novels.addAll( document.select("div.read_list-story-item").mapNotNull { el ->
-                val link = el.selectFirst(".item_thumb a") ?: return@mapNotNull null
-                val img = el.selectFirst(".item_thumb img")?.attr("src")
-                val title = link.attr("title")
-                val href = link.attr("href")
-
-                newSearchResponse(name = title, url = href) {
-                    posterUrl = fixUrlNull(img)
-                }
-            })
-        }
-
-        return HeadMainPageResponse(url, novels)
+    ): HeadMainPageResponse {
+        val safeCat = mainCategory?.takeIf { it.isNotBlank() } ?: "most-liked"
+        val safeTag = tag?.takeIf { it.isNotBlank() } ?: "all"
+        val pagePart = if (page > 1) "page/$page/" else ""
+        val url = "$mainUrl/browse/$pagePart?sortby=$safeCat&status=$safeTag"
+        val document = app.get(url).document
+        return HeadMainPageResponse(url, parseStoryCards(document))
     }
 
-    override suspend fun load(url: String): LoadResponse
-    {
+    override suspend fun load(url: String): LoadResponse {
         val document = app.get(url).document
 
-        val title = document.selectFirst("div.novel_title h3")?.text()?.trim() ?: throw Exception("Title not found")
+        val title = document.selectFirst("div.novel_title h3, div.novel_title h1, h1")?.text()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: throw ErrorLoadingException("Title not found")
 
-        val chapters = mutableListOf<ChapterData>()
-        document.select("li.chapter-item.unlock").forEach { li ->
-            val link = li.selectFirst("a") ?: return@forEach
-            val chapterTitle = link.text().trim()
-            val href = link.attr("href")
-
-            chapters.add(
-                newChapterData(
-                    name = chapterTitle,
-                    url = href
-                )
+        val chapterLinks = document.select("li.chapter-item.unlock a")
+            .ifEmpty { document.select("li.chapter-item:not(.lock) a") }
+            .ifEmpty { document.select("li.chapter-item a") }
+        val chapters = chapterLinks.mapNotNull { link ->
+            val chapterTitle = link.text().trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val href = fixUrlNull(link.attr("href").trim()) ?: return@mapNotNull null
+            newChapterData(
+                name = chapterTitle,
+                url = href
             )
         }
 
+        val synopsisEl = document.selectFirst("div.novel_text")?.clone()
+        synopsisEl?.select("div.alternate_titles")?.remove()
+
         return newStreamResponse(title, fixUrl(url), chapters) {
-            this.author = document.selectFirst("div.novel_detail_info li:contains(Author)") ?.text()?.trim().orEmpty()
-            this.posterUrl = fixUrlNull(document.selectFirst("div.novel-image img")?.attr("src"))
-            this.synopsis = synopsis
+            this.author = document.selectFirst("div.novel_detail_info li:contains(Author)")?.text()
+                ?.substringAfter(":")?.trim()
+            val posterEl = document.selectFirst("div.novel-image img")
+            val rawPoster = posterEl?.let {
+                it.attr("data-src").trim().takeIf { s -> s.isNotBlank() }
+                    ?: it.attr("src").trim().takeIf { s -> s.isNotBlank() && !s.contains("placeholder") }
+            } ?: document.selectFirst("meta[property=og:image]")?.attr("content")?.trim()
+            this.posterUrl = fixUrlNull(rawPoster)
+            this.synopsis = synopsisEl?.html()?.trim()?.takeIf { it.isNotBlank() }
             setStatus(document.selectFirst("div.novel_status")?.text()?.trim())
         }
     }
@@ -101,7 +114,7 @@ object LightNovelTranslationsProvider: MainAPI() {
             val document = app.get(url).document
             val content = document.selectFirst("div.text_story")
             content?.select("div.ads_content")?.remove()
-            content?.html()
+            content?.html()?.trim()?.takeIf { it.isNotBlank() }
         } catch (t: Throwable) {
             logError(t)
             null
@@ -109,21 +122,15 @@ object LightNovelTranslationsProvider: MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        if (query.isBlank()) return emptyList()
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return emptyList()
 
-        val formData = mapOf("field-search" to query)
-        val response = app.post("$mainUrl/read", data = formData)
-        val document = response.document
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        val browseDoc = app.get("$mainUrl/browse/?field-search=$encoded").document
+        val browseHits = parseStoryCards(browseDoc)
+        if (browseHits.isNotEmpty()) return browseHits
 
-        return document.select("div.read_list-story-item").mapNotNull { el ->
-            val link = el.selectFirst(".item_thumb a") ?: return@mapNotNull null
-            val img = el.selectFirst(".item_thumb img")?.attr("src")
-            val title = link.attr("title").orEmpty()
-            val href = link.attr("href").orEmpty()
-
-            newSearchResponse(title, href) {
-                posterUrl = fixUrlNull(img)
-            }
-        }
+        val fallbackDoc = app.get("$mainUrl/?s=$encoded").document
+        return parseStoryCards(fallbackDoc)
     }
 }

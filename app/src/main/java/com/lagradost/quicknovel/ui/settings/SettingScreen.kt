@@ -3923,6 +3923,7 @@ private fun ProviderDiagnosticsDialog(
     var englishOnlyCatalog by remember { mutableStateOf(true) }
     var compatStatusFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Bad, 2=CF, 3=Warn, 4=OK
     var running by remember { mutableStateOf(false) }
+    var runToken by remember { mutableIntStateOf(0) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var statusText by remember { mutableStateOf("") }
     var savedLogPath by remember { mutableStateOf<String?>(null) }
@@ -3936,6 +3937,7 @@ private fun ProviderDiagnosticsDialog(
     }
 
     fun cancelRun() {
+        runToken++
         activeJob?.cancel()
         activeJob = null
         running = false
@@ -3943,7 +3945,8 @@ private fun ProviderDiagnosticsDialog(
     }
 
     fun runDiagnostics() {
-        if (running) return
+        if (running || activeJob?.isActive == true) return
+        val currentRunToken = ++runToken
         savedLogPath = null
         if (targetFilter == 3) {
             running = true
@@ -3975,10 +3978,12 @@ private fun ProviderDiagnosticsDialog(
                         concurrency = 5,
                         onProgress = { done, total, latest ->
                             scope.launch(Dispatchers.Main) {
-                                if (!running) return@launch
+                                if (!running || runToken != currentRunToken) return@launch
                                 progressDone = done
                                 progressTotal = total
-                                compatResults = (compatResults + latest).sortedWith(
+                                compatResults = (compatResults.filterNot {
+                                    it.id == latest.id && it.name == latest.name
+                                } + latest).sortedWith(
                                     compareBy<com.lagradost.quicknovel.providers.ExtensionCompatibilityResult> {
                                         when (it.status) {
                                             com.lagradost.quicknovel.providers.ExtensionCompatStatus.INCOMPATIBLE -> 0
@@ -3991,7 +3996,8 @@ private fun ProviderDiagnosticsDialog(
                             }
                         },
                     )
-                    compatResults = scanned.sortedWith(
+                    if (runToken != currentRunToken) return@launch
+                    compatResults = scanned.distinctBy { "${it.id}:${it.name}" }.sortedWith(
                         compareBy<com.lagradost.quicknovel.providers.ExtensionCompatibilityResult> {
                             when (it.status) {
                                 com.lagradost.quicknovel.providers.ExtensionCompatStatus.INCOMPATIBLE -> 0
@@ -4015,8 +4021,10 @@ private fun ProviderDiagnosticsDialog(
                     savedLogPath = file.absolutePath
                     statusText = "Saved log: ${file.name}"
                 } finally {
-                    running = false
-                    activeJob = null
+                    if (runToken == currentRunToken) {
+                        running = false
+                        activeJob = null
+                    }
                 }
             }
             return
@@ -4027,7 +4035,7 @@ private fun ProviderDiagnosticsDialog(
             0 -> allApis.filter { it.name in activeSet }
             1 -> allApis.filterIsInstance<com.lagradost.quicknovel.extensions.ExtensionMainAPI>()
             else -> allApis.filter { it.name == selectedProviderName }
-        }
+        }.distinctBy { it.name }
         if (targets.isEmpty()) {
             showToast("No matching providers to test.")
             return
@@ -4046,14 +4054,17 @@ private fun ProviderDiagnosticsDialog(
                     concurrency = if (targetFilter == 2) 1 else 4,
                     onProgress = { done, total, latest ->
                         scope.launch(Dispatchers.Main) {
-                            if (!running) return@launch
+                            if (!running || runToken != currentRunToken) return@launch
                             progressDone = done
                             progressTotal = total
-                            results = (results + latest).sortedBy { it.providerName.lowercase() }
+                            results = (results.filterNot {
+                                it.providerName == latest.providerName
+                            } + latest).sortedBy { it.providerName.lowercase() }
                         }
                     },
                 )
-                results = collected.sortedWith(
+                if (runToken != currentRunToken) return@launch
+                results = collected.distinctBy { it.providerName }.sortedWith(
                     compareBy<com.lagradost.quicknovel.providers.ProviderDiagnosticResult> {
                         when (it.status) {
                             com.lagradost.quicknovel.providers.DiagnosticStatus.ERROR -> 0
@@ -4077,8 +4088,10 @@ private fun ProviderDiagnosticsDialog(
                 savedLogPath = file.absolutePath
                 statusText = "Saved log: ${file.name}"
             } finally {
-                running = false
-                activeJob = null
+                if (runToken == currentRunToken) {
+                    running = false
+                    activeJob = null
+                }
             }
         }
     }

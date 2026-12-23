@@ -1380,7 +1380,15 @@ open class ReadfromnetAPI : MainAPI() {
     }
 
     private suspend fun getDocumentWithSecurityBypass(url: String): org.jsoup.nodes.Document {
-        val response = app.get(url, headers = baseHeaders)
+        val webViewCookie = runCatching {
+            android.webkit.CookieManager.getInstance().getCookie(url)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        val requestHeaders = if (webViewCookie != null) {
+            baseHeaders + ("Cookie" to webViewCookie)
+        } else {
+            baseHeaders
+        }
+        val response = app.get(url, headers = requestHeaders)
         val raw = response.text
         if (!isBotSecurityGate(raw) && response.code in 200..299) {
             return response.document
@@ -1389,7 +1397,10 @@ open class ReadfromnetAPI : MainAPI() {
             (function() {
               var deadline = Date.now() + 12000;
               function poll() {
-                var ready = document.querySelector('#textToRead, div.box_in, h2.title') !== null;
+                var bodyTxt = (document.body ? document.body.innerText : '').toLowerCase();
+                var isGate = bodyTxt.indexOf('проверка безопасности') !== -1 ||
+                  (bodyTxt.length < 120 && document.querySelector('#textToRead, div.box_in, h2.title, #dle-content, .berrors') === null);
+                var ready = !isGate && document.querySelector('#textToRead, div.box_in, h2.title, #dle-content, .berrors') !== null;
                 if (ready || Date.now() >= deadline) {
                   setTimeout(function() {
                     var html = document.documentElement ? document.documentElement.outerHTML : '';
@@ -1407,10 +1418,11 @@ open class ReadfromnetAPI : MainAPI() {
         val solved = kotlinx.coroutines.withTimeoutOrNull(16_000L) {
             com.lagradost.quicknovel.network.WebViewResolver(scriptToFinish = waitScript)
                 .resolveUsingWebView(
-                    com.lagradost.nicehttp.requestCreator("GET", url, headers = baseHeaders)
+                    com.lagradost.nicehttp.requestCreator("GET", url, headers = requestHeaders)
                 ).first as? String
         }
         if (!solved.isNullOrBlank() && !isBotSecurityGate(solved)) {
+            runCatching { android.webkit.CookieManager.getInstance().flush() }
             return org.jsoup.Jsoup.parse(solved, url)
         }
         return response.document
@@ -1448,9 +1460,14 @@ open class ReadfromnetAPI : MainAPI() {
         val encodedQuery = java.net.URLEncoder.encode(query.trim(), "UTF-8")
         val document = getDocumentWithSecurityBypass("$mainUrl/build_in_search/?q=$encodedQuery")
         val headers = document.select("div > article > div.box_in[id='search result']")
+            .ifEmpty { document.select("#dle-content div.box_in") }
         return headers.mapNotNull { h ->
-            val name = h.selectFirst(" div > h2.title > a > b")?.text() ?: return@mapNotNull null
-            val cUrl = fixUrlNull(h.selectFirst(" div > h2.title > a ")?.attr("href")) ?: ""
+            val linkEl = h.selectFirst("div > h2.title > a, h2.title > a")
+            val name = h.selectFirst("div > h2.title > a > b, h2.title > a > b")?.text()?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: linkEl?.text()?.trim()?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val cUrl = fixUrlNull(linkEl?.attr("href")) ?: return@mapNotNull null
 
             newSearchResponse(
                 name = name,

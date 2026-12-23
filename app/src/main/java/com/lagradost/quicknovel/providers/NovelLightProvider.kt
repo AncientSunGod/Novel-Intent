@@ -29,12 +29,15 @@ object NovelLightProvider:  MainAPI() {
     override val hasMainPage = true
     override val hasReviews = true
     override val usesCloudFlareKiller = true
-    fun baseHeaders(url: String = "") = buildMap {
+    fun baseHeaders(refererUrl: String = "", csrfToken: String? = null) = buildMap {
         put("User-Agent", com.lagradost.quicknovel.USER_AGENT)
-        if (url.isNotEmpty()) {
+        if (refererUrl.isNotEmpty()) {
             put("X-Requested-With", "XMLHttpRequest")
-            put("Referer", url)
+            put("Referer", refererUrl)
             put("Accept", "application/json, text/javascript, */*; q=0.01")
+        }
+        if (!csrfToken.isNullOrBlank()) {
+            put("Cookie", "csrftoken=$csrfToken")
         }
     }
     override suspend fun loadMainPage(
@@ -60,39 +63,65 @@ object NovelLightProvider:  MainAPI() {
         return HeadMainPageResponse(url, returnValue)
     }
 
-    suspend fun getChapters(document: Document): List<ChapterData> {
-        val csrfToken = document.selectFirst("script:containsData(window.CSRF_TOKEN)")
-            ?.data()
-            ?.substringAfter("window.CSRF_TOKEN = \"")
-            ?.substringBefore("\";") ?: return emptyList()
-
-        val bookId = document.selectFirst("script:containsData(const BOOK_ID)")
-            ?.data()
-            ?.substringAfter("const BOOK_ID = \"")
-            ?.substringBefore("\"") ?: return emptyList()
-        val url = "$mainUrl/book/ajax/chapter-pagination?csrfmiddlewaretoken=$csrfToken&book_id=$bookId&page=1&pagination=0"
-        val response = app.get(url, headers = baseHeaders(url)).parsed<ChapterResponse>()
-        val document = Jsoup.parse(response.html)
-       return document.select("a").mapNotNull { li ->
-            if(li.selectFirst("span.cost") != null) return@mapNotNull null
-            val name = li.selectFirst("div.title")?.text() ?: ""
+    private fun parseChapterAnchors(elements: org.jsoup.select.Elements): List<ChapterData> {
+        val seen = HashSet<String>()
+        return elements.mapNotNull { li ->
+            if (li.selectFirst("span.cost, .lock") != null) return@mapNotNull null
             val href = fixUrlNull(li.attr("href")) ?: return@mapNotNull null
+            if (!seen.add(href)) return@mapNotNull null
+            val name = li.selectFirst("div.title")?.text()?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: li.text().trim().takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
             newChapterData(name, href) {
-                dateOfRelease = li.selectFirst("div.chapter-info > span.date")?.text()
+                dateOfRelease = li.selectFirst("div.chapter-info > span.date, span.date")?.text()?.trim()
             }
-        }.reversed()
+        }
+    }
+
+    suspend fun getChapters(document: Document, bookUrl: String = mainUrl): List<ChapterData> {
+        val scriptsText = document.select("script").joinToString("\n") { it.data() }
+        val csrfToken = Regex("""window\.CSRF_TOKEN\s*=\s*["']([^"']+)["']""")
+            .find(scriptsText)?.groupValues?.getOrNull(1)
+        val bookId = Regex("""\bBOOK_ID\s*=\s*["']?(\d+)["']?""")
+            .find(scriptsText)?.groupValues?.getOrNull(1)
+
+        if (!csrfToken.isNullOrBlank() && !bookId.isNullOrBlank()) {
+            val urls = listOf(
+                "$mainUrl/book/ajax/chapter-pagination?csrfmiddlewaretoken=$csrfToken&book_id=$bookId&page=1&pagination=0",
+                "$mainUrl/book/ajax/chapter-pagination?csrfmiddlewaretoken=$csrfToken&book_id=$bookId&page=1",
+            )
+            for (ajaxUrl in urls) {
+                val parsed = runCatching {
+                    app.get(ajaxUrl, headers = baseHeaders(bookUrl, csrfToken)).parsedSafe<ChapterResponse>()
+                }.getOrNull()
+                val html = parsed?.html
+                if (!html.isNullOrBlank()) {
+                    val ajaxChapters = parseChapterAnchors(Jsoup.parse(html).select("a"))
+                    if (ajaxChapters.isNotEmpty()) return ajaxChapters.reversed()
+                }
+            }
+        }
+
+        val inlineAnchors = document.select(
+            "div#chapters a[href*='/book/chapter/'], div.chapter a[href*='/book/chapter/'], a[href*='/book/chapter/']"
+        )
+        return parseChapterAnchors(inlineAnchors).reversed()
     }
 
     override suspend fun load(url: String): LoadResponse
     {
-        val document = app.get(url, headers = baseHeaders()).document
+        val cleanUrl = fixUrl(url)
+        val document = app.get(cleanUrl, headers = baseHeaders()).document
         val infoDiv = document.select("div.container > div.flex-content")
-        val title = document.selectFirst("header h1")?.text() ?: throw ErrorLoadingException("Title not found")
+        val title = document.selectFirst("header h1, h1")?.text()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: throw ErrorLoadingException("Title not found")
 
         val scriptData = document.selectFirst("#comments script")?.data() ?: ""
 
-        val chapters = getChapters(document)
-        return newStreamResponse(title,fixUrl(url), chapters) {
+        val chapters = getChapters(document, cleanUrl)
+        return newStreamResponse(title, cleanUrl, chapters) {
             this.posterUrl = fixUrlNull(infoDiv.selectFirst("div.poster > img")?.attr("src"))
             this.synopsis = document.select("section.text-info.section > p")?.joinToString("\n") { it.text() }
 
@@ -175,7 +204,7 @@ object NovelLightProvider:  MainAPI() {
     )
     data class ChapterResponse(
         @JsonProperty("html")
-        val html: String,
+        val html: String? = null,
     )
 
     data class NovelLightReviewsResponse(

@@ -424,18 +424,26 @@ object WtrLabProvider : MainAPI() {
         val cleanUrl = url.substringBefore("?").substringBefore("#").trimEnd('/')
         val pageResponse = app.get(cleanUrl)
         checkWtrLabChallenge(pageResponse.code, pageResponse.text, pageResponse.url)
+        if (pageResponse.url.contains("/auth/login", ignoreCase = true) ||
+            pageResponse.url.contains("type=needs_login", ignoreCase = true)
+        ) {
+            throw ErrorLoadingException("This WTR-LAB series requires signing in on wtr-lab.com. Open in Browser to sign in, then retry.")
+        }
         val doc = pageResponse.document
         val jsonNode = doc.selectFirst("#__NEXT_DATA__")
         val json = jsonNode?.data() ?: throw ErrorLoadingException("Could not find WTR-LAB novel metadata")
         val rootJson = runCatching { org.json.JSONObject(json) }.getOrNull()
-        val serieDataObj = rootJson?.optJSONObject("props")
+        val serieObj = rootJson?.optJSONObject("props")
             ?.optJSONObject("pageProps")
             ?.optJSONObject("serie")
-            ?.optJSONObject("serie_data")
+        val serieDataObj = serieObj?.optJSONObject("serie_data")
         val serieInnerData = serieDataObj?.optJSONObject("data")
 
         val rawTitle = doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
-            ?: serieInnerData?.optString("title", "")?.trim()?.takeIf { it.isNotBlank() }
+            ?: serieInnerData?.optString("title", "")?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+            ?: serieDataObj?.optString("title", "")?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+            ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.substringBefore(" - WTR-LAB")
+                ?.trim()?.takeIf { it.isNotBlank() }
             ?: throw ErrorLoadingException("No title found for WTR-LAB novel")
         val title = resolveWtrLabPlaceholderTokens(rawTitle)
 

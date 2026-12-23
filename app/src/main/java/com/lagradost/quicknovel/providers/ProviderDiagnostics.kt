@@ -45,7 +45,7 @@ object ProviderDiagnostics {
         api: MainAPI,
         query: String = "shadow",
         deepCheck: Boolean = false,
-        timeoutMs: Long = 20_000L,
+        timeoutMs: Long = if (deepCheck) 35_000L else 20_000L,
     ): ProviderDiagnosticResult = withContext(Dispatchers.IO) {
         val startedNs = System.nanoTime()
         val isExt = api is ExtensionMainAPI
@@ -145,11 +145,12 @@ object ProviderDiagnostics {
         concurrency: Int = 4,
         onProgress: (completed: Int, total: Int, latest: ProviderDiagnosticResult) -> Unit = { _, _, _ -> },
     ): List<ProviderDiagnosticResult> = coroutineScope {
-        if (apis.isEmpty()) return@coroutineScope emptyList()
+        val uniqueApis = apis.distinctBy { it.name }
+        if (uniqueApis.isEmpty()) return@coroutineScope emptyList()
         val semaphore = Semaphore(concurrency.coerceIn(1, 8))
         val completedCounter = java.util.concurrent.atomic.AtomicInteger(0)
-        val total = apis.size
-        apis.map { api ->
+        val total = uniqueApis.size
+        uniqueApis.map { api ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
                     diagnoseSingle(

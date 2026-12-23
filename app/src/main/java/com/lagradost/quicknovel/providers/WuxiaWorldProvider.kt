@@ -260,10 +260,13 @@ object WuxiaWorldProvider : MainAPI() {
         return document.html()
     }
 
-    /** Performs a novel search using the gRPC API. */
+    /** Performs a novel search using the gRPC API, falling back to WuxiaWorld REST search & catalog filter. */
     override suspend fun search(query: String): List<SearchResponse> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+
         val requestMap = buildARequestBody(
-            title = query,
+            title = trimmed,
             count = 20
         )
 
@@ -284,8 +287,60 @@ object WuxiaWorldProvider : MainAPI() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+        if (novels.isNotEmpty()) return novels
 
-        return novels
+        // Fallback 1: REST search endpoint
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        val restSearch = runCatching {
+            val raw = app.get(
+                "$mainUrl/api/novels/search?query=$encoded&limit=20",
+                headers = mapOf("Accept" to "application/json")
+            ).text
+            org.json.JSONObject(raw).optJSONArray("items")
+        }.getOrNull()
+        if (restSearch != null && restSearch.length() > 0) {
+            val restHits = buildList {
+                for (i in 0 until restSearch.length()) {
+                    val obj = restSearch.optJSONObject(i) ?: continue
+                    val title = obj.optString("name", "").trim().takeIf { it.isNotBlank() } ?: continue
+                    val slug = obj.optString("slug", "").trim().takeIf { it.isNotBlank() } ?: continue
+                    val cover = obj.optString("coverUrl", "").trim().takeIf { it.isNotBlank() && it != "null" }
+                    add(newSearchResponse(title, "$mainUrl/novel/$slug") { posterUrl = cover })
+                }
+            }
+            if (restHits.isNotEmpty()) return restHits
+        }
+
+        // Fallback 2: Filter paginated /api/novels catalog across name, slug, synopsis & description
+        val terms = trimmed.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val titleMatches = mutableListOf<SearchResponse>()
+        val descMatches = mutableListOf<SearchResponse>()
+        var fetchedCount = 0
+        for (page in 1..6) {
+            val pageJson = runCatching {
+                org.json.JSONObject(
+                    app.get("$mainUrl/api/novels?page=$page", headers = mapOf("Accept" to "application/json")).text
+                )
+            }.getOrNull() ?: break
+            val items = pageJson.optJSONArray("items") ?: break
+            if (items.length() == 0) break
+            fetchedCount += items.length()
+            for (i in 0 until items.length()) {
+                val obj = items.optJSONObject(i) ?: continue
+                val title = obj.optString("name", "").trim().takeIf { it.isNotBlank() } ?: continue
+                val slug = obj.optString("slug", "").trim().takeIf { it.isNotBlank() } ?: continue
+                val hayTitle = "$title $slug".lowercase()
+                val hayFull = "$hayTitle ${obj.optString("synopsis", "")} ${obj.optString("description", "")}".lowercase()
+                if (terms.all { hayFull.contains(it) }) {
+                    val cover = obj.optString("coverUrl", "").trim().takeIf { it.isNotBlank() && it != "null" }
+                    val item = newSearchResponse(title, "$mainUrl/novel/$slug") { posterUrl = cover }
+                    if (terms.all { hayTitle.contains(it) }) titleMatches.add(item) else descMatches.add(item)
+                }
+            }
+            val total = pageJson.optInt("total", Int.MAX_VALUE)
+            if (fetchedCount >= total) break
+        }
+        return (titleMatches + descMatches).distinctBy { it.url }.take(25)
     }
 
     data class ReactQueryRoot(
@@ -635,7 +690,8 @@ object WuxiaWorldProvider : MainAPI() {
             headers = headers,
             requestBody = body.toRequestBody("application/grpc-web+proto".toMediaTypeOrNull())
         )
-        return res.body.source()
+        val bytes = res.okhttpResponse.use { it.body.bytes() }
+        return Buffer().write(bytes)
     }
 
     /** Convenience overload for Map-based payloads. */

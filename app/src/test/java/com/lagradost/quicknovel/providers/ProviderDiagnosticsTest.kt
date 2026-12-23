@@ -81,4 +81,26 @@ class ProviderDiagnosticsTest {
         assertEquals(502, failReport.httpStatus)
         assertFalse(failReport.cloudflareDetected)
     }
+
+    @Test
+    fun diagnoseBatchDeduplicatesProvidersByName() = runBlocking {
+        val dupA = object : MainAPI() {
+            override val name = "WuxiaBox"
+            override val mainUrl = "https://www.wuxiabox.com"
+            override suspend fun search(query: String): List<SearchResponse> = listOf(
+                SearchResponse("Shadow", "https://www.wuxiabox.com/novel/1.html", apiName = name)
+            )
+        }
+        val dupB = object : MainAPI() {
+            override val name = "WuxiaBox"
+            override val mainUrl = "https://www.wuxiabox.com"
+            override suspend fun search(query: String): List<SearchResponse> = listOf(
+                SearchResponse("Shadow", "https://www.wuxiabox.com/novel/1.html", apiName = name)
+            )
+        }
+
+        val batch = ProviderDiagnostics.diagnoseBatch(listOf(dupA, dupB), query = "shadow")
+        assertEquals(1, batch.size)
+        assertEquals("WuxiaBox", batch.single().providerName)
+    }
 }
