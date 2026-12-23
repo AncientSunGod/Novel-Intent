@@ -207,7 +207,7 @@ object PawReadProver : MainAPI() {
     data class PawReadReviewItem(
         @JsonProperty("content") val content: List<String>? = null, // Es una lista de párrafos
         @JsonProperty("user") val user: PawReadUser? = null,
-        @JsonProperty("created_at") val createdAt: String? = null,
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String? = null,
         @JsonProperty("rating") val rating: Int? = null,
     )
 

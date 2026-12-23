@@ -154,7 +154,7 @@ object ChikariProvider : MainAPI() {
         @JsonProperty("title") val title: String,
         @JsonProperty("type") val type: String?,
         @JsonProperty("status") val status: String?,
-        @JsonProperty("cover_url") val coverUrl: String? = null,
+        @param:JsonProperty("cover_url") @field:JsonProperty("cover_url") val coverUrl: String? = null,
     )
 
     data class ApiNovelDetails(
@@ -166,7 +166,7 @@ object ChikariProvider : MainAPI() {
         @JsonProperty("genres") val genres: List<ApiGenre>?,
         @JsonProperty("tags") val tags: List<ApiTag>?,
         @JsonProperty("rating") val rating: Float?,
-        @JsonProperty("cover_url") val coverUrl: String? = null,
+        @param:JsonProperty("cover_url") @field:JsonProperty("cover_url") val coverUrl: String? = null,
     )
 
     data class ApiAuthor(@JsonProperty("name") val name: String?)
@@ -181,7 +181,7 @@ object ChikariProvider : MainAPI() {
     data class ApiChapterItem(
         @JsonProperty("number") val number: Double,
         @JsonProperty("title") val title: String?,
-        @JsonProperty("created_at") val createdAt: String?,
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String?,
         @JsonProperty("body") val body: String?,
     )
 
@@ -194,11 +194,11 @@ object ChikariProvider : MainAPI() {
         @JsonProperty("id") val id: Int,
         @JsonProperty("author") val author: ApiCommentAuthor,
         @JsonProperty("body") val body: String,
-        @JsonProperty("created_at") val createdAt: String
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String
     )
 
     data class ApiCommentAuthor(
         @JsonProperty("username") val username: String,
-        @JsonProperty("avatar_url") val avatarUrl: String?
+        @param:JsonProperty("avatar_url") @field:JsonProperty("avatar_url") val avatarUrl: String?
     )
 }

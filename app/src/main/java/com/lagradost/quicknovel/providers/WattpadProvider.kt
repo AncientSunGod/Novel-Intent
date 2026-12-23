@@ -271,7 +271,8 @@ object WattpadProvider : MainAPI() {
         @JsonProperty("pages")
         val pages: Int,
 
-        @JsonProperty("text_url")
+        @param:JsonProperty("text_url")
+        @field:JsonProperty("text_url")
         val textUrl: TextUrl,
 
         @JsonProperty("storyText")

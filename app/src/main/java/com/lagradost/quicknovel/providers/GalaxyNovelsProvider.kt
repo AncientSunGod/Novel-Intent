@@ -146,7 +146,7 @@ open class GalaxyNovelsAPI : MainAPI() {
         @JsonProperty("id") val id: Int,
         @JsonProperty("label") val label: String,
         @JsonProperty("title") val title: String? = null,
-        @JsonProperty("date_iso") val dateIso: String? = null
+        @param:JsonProperty("date_iso") @field:JsonProperty("date_iso") val dateIso: String? = null
     )
 
     data class ChapterContentResponseJson(
@@ -154,6 +154,6 @@ open class GalaxyNovelsAPI : MainAPI() {
     )
 
     data class ChapterDataJson(
-        @JsonProperty("content_html") val contentHtml: String? = null
+        @param:JsonProperty("content_html") @field:JsonProperty("content_html") val contentHtml: String? = null
     )
 }

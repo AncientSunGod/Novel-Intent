@@ -242,7 +242,8 @@ object BrightNovelProvider : MainAPI() {
         val slug: String,
         @JsonProperty("description")
         val description: String? = null,
-        @JsonProperty("story_state")
+        @param:JsonProperty("story_state")
+        @field:JsonProperty("story_state")
         val storyState: String? = null,
         @JsonProperty("cover")
         val cover: Cover? = null,
@@ -287,13 +288,17 @@ object BrightNovelProvider : MainAPI() {
         val slug: String? = null,
         @JsonProperty("number")
         val number: Double? = null,
-        @JsonProperty("index_at")
+        @param:JsonProperty("index_at")
+        @field:JsonProperty("index_at")
         val indexAt: String? = null,
-        @JsonProperty("created_at")
+        @param:JsonProperty("created_at")
+        @field:JsonProperty("created_at")
         val createdAt: String? = null,
-        @JsonProperty("updated_at")
+        @param:JsonProperty("updated_at")
+        @field:JsonProperty("updated_at")
         val updatedAt: String? = null,
-        @JsonProperty("is_premium")
+        @param:JsonProperty("is_premium")
+        @field:JsonProperty("is_premium")
         val isPremium: Boolean? = null,
         @JsonProperty("price")
         val price: Double? = null,
@@ -307,7 +312,8 @@ object BrightNovelProvider : MainAPI() {
     data class CommentData(
         @JsonProperty("content")
         val content: String,
-        @JsonProperty("created_at")
+        @param:JsonProperty("created_at")
+        @field:JsonProperty("created_at")
         val createdAt: String,
         @JsonProperty("user")
         val user: CommentUser

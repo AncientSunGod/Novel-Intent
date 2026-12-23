@@ -308,7 +308,7 @@ object NovelBuddyProvider : MainAPI() {
         @JsonProperty("url") val url: String? = null,
         @JsonProperty("name") val name: String? = null,
         @JsonProperty("slug") val slug: String? = null,
-        @JsonProperty("updated_at") val updatedAt: String? = null,
+        @param:JsonProperty("updated_at") @field:JsonProperty("updated_at") val updatedAt: String? = null,
         @JsonProperty("cv") val cv: Long? = null,
     )
 
@@ -319,14 +319,14 @@ object NovelBuddyProvider : MainAPI() {
 
     data class CommentData(
         @JsonProperty("items") val items: List<CommentItem>? = null,
-        @JsonProperty("next_cursor") val nextCursor: String? = null,
-        @JsonProperty("has_more") val hasMore: Boolean? = null
+        @param:JsonProperty("next_cursor") @field:JsonProperty("next_cursor") val nextCursor: String? = null,
+        @param:JsonProperty("has_more") @field:JsonProperty("has_more") val hasMore: Boolean? = null
     )
 
     data class CommentItem(
         @JsonProperty("content") val content: String? = null,
         @JsonProperty("user") val user: CommentUser? = null,
-        @JsonProperty("created_at") val createdAt: String? = null,
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String? = null,
     )
 
     data class CommentUser(

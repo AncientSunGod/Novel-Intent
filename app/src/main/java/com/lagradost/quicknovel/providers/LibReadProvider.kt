@@ -122,14 +122,14 @@ open class LibReadAPI : FreewebnovelAPI() {
     )
 
     data class LibReadCommentData(
-        @JsonProperty("is_end") val isEnd: Boolean? = null,
-        @JsonProperty("data_list") val dataList: List<LibReadCommentItem>? = null
+        @param:JsonProperty("is_end") @field:JsonProperty("is_end") val isEnd: Boolean? = null,
+        @param:JsonProperty("data_list") @field:JsonProperty("data_list") val dataList: List<LibReadCommentItem>? = null
     )
 
     data class LibReadCommentItem(
         @JsonProperty("content") val content: String? = null,
-        @JsonProperty("created_at") val createdAt: String? = null,
-        @JsonProperty("user_info") val userInfo: LibReadUserInfo? = null
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String? = null,
+        @param:JsonProperty("user_info") @field:JsonProperty("user_info") val userInfo: LibReadUserInfo? = null
     )
 
     data class LibReadUserInfo(

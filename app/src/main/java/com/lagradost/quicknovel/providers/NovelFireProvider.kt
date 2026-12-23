@@ -694,11 +694,13 @@ open class NovelFireAPI : MainAPI() {
     )
 
     data class PostsResponse(
-        @JsonProperty("has_more_pages")
+        @param:JsonProperty("has_more_pages")
+        @field:JsonProperty("has_more_pages")
         val hasMore: Boolean,
         @JsonProperty("html")
         val html: String,
-        @JsonProperty("next_cursor")
+        @param:JsonProperty("next_cursor")
+        @field:JsonProperty("next_cursor")
         val nextCursor: String,
     )
 
@@ -707,9 +709,9 @@ open class NovelFireAPI : MainAPI() {
     )
 
     data class AjaxChapterItem(
-        @JsonProperty("n_sort") val nSort: String? = null,
+        @param:JsonProperty("n_sort") @field:JsonProperty("n_sort") val nSort: String? = null,
         @JsonProperty("title") val title: String? = null,
         @JsonProperty("slug") val slug: String? = null,
-        @JsonProperty("bookmark_created_at") val createdAt: String? = null
+        @param:JsonProperty("bookmark_created_at") @field:JsonProperty("bookmark_created_at") val createdAt: String? = null
     )
 }

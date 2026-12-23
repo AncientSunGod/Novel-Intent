@@ -1079,7 +1079,8 @@ object FenrirRealProvider : MainAPI() {
         val name: String? = null,
         @JsonProperty("title")
         val title: String? = null,
-        @JsonProperty("updated_at")
+        @param:JsonProperty("updated_at")
+        @field:JsonProperty("updated_at")
         val updatedAt: String? = null,
         @JsonProperty("locked")
         val locked: Locked? = null,
@@ -1100,7 +1101,8 @@ object FenrirRealProvider : MainAPI() {
     data class CommentData(
         @JsonProperty("content")
         val content: String? = null,
-        @JsonProperty("created_at")
+        @param:JsonProperty("created_at")
+        @field:JsonProperty("created_at")
         val createdAt: String? = null,
         @JsonProperty("user")
         val user: CommentUser? = null

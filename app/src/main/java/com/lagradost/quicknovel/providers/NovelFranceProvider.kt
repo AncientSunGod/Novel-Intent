@@ -197,10 +197,10 @@ open class NovelFranceAPI : MainAPI() {
         @JsonProperty("coverImage") val coverImage: String,
         @JsonProperty("author") val author: String,
         @JsonProperty("status") val status: String,
-        @JsonProperty("chapterViews") val views: Int,
+        @param:JsonProperty("chapterViews") @field:JsonProperty("chapterViews") val views: Int,
         @JsonProperty("rating") val rating: Float,
         @JsonProperty("genres") val genres: List<GenreJson>,
-        @JsonProperty("_count") val count: Count,
+        @param:JsonProperty("_count") @field:JsonProperty("_count") val count: Count,
     )
 
     data class Count(

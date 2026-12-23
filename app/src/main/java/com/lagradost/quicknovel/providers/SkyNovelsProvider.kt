@@ -99,47 +99,47 @@ object SkyNovelsProvider : MainAPI() {
 
     private data class Novel(
         val id: Int,
-        @JsonProperty("nvl_title") val title: String,
-        @JsonProperty("nvl_name") val slug: String? = null,
-        @JsonProperty("nvl_writer") val writer: String? = null,
-        @JsonProperty("nvl_content") val summary: String? = null,
-        @JsonProperty("nvl_status") val status: String? = null,
-        @JsonProperty("nvl_rating") val rating: Double? = null,
+        @param:JsonProperty("nvl_title") @field:JsonProperty("nvl_title") val title: String,
+        @param:JsonProperty("nvl_name") @field:JsonProperty("nvl_name") val slug: String? = null,
+        @param:JsonProperty("nvl_writer") @field:JsonProperty("nvl_writer") val writer: String? = null,
+        @param:JsonProperty("nvl_content") @field:JsonProperty("nvl_content") val summary: String? = null,
+        @param:JsonProperty("nvl_status") @field:JsonProperty("nvl_status") val status: String? = null,
+        @param:JsonProperty("nvl_rating") @field:JsonProperty("nvl_rating") val rating: Double? = null,
         @JsonProperty("image") val image: String? = null,
         @JsonProperty("genres") val genres: List<Genre> = emptyList(),
-        @JsonProperty("nvl_chapters") val chapters: Int? = null
+        @param:JsonProperty("nvl_chapters") @field:JsonProperty("nvl_chapters") val chapters: Int? = null
     )
 
-    private data class Genre(@JsonProperty("genre_name") val name: String? = null)
+    private data class Genre(@param:JsonProperty("genre_name") @field:JsonProperty("genre_name") val name: String? = null)
 
     private data class NovelDetailResponse(@JsonProperty("novel") val novel: List<NovelDetail> = emptyList())
 
     private data class NovelDetail(
         val id: Int,
-        @JsonProperty("nvl_title") val title: String,
-        @JsonProperty("nvl_name") val slug: String? = null,
-        @JsonProperty("nvl_writer") val writer: String? = null,
-        @JsonProperty("nvl_content") val content: String? = null,
-        @JsonProperty("nvl_status") val status: String? = null,
+        @param:JsonProperty("nvl_title") @field:JsonProperty("nvl_title") val title: String,
+        @param:JsonProperty("nvl_name") @field:JsonProperty("nvl_name") val slug: String? = null,
+        @param:JsonProperty("nvl_writer") @field:JsonProperty("nvl_writer") val writer: String? = null,
+        @param:JsonProperty("nvl_content") @field:JsonProperty("nvl_content") val content: String? = null,
+        @param:JsonProperty("nvl_status") @field:JsonProperty("nvl_status") val status: String? = null,
         @JsonProperty("image") val image: String? = null,
         @JsonProperty("genres") val genres: List<Genre> = emptyList(),
         @JsonProperty("volumes") val volumes: List<Volume> = emptyList()
     )
 
     private data class Volume(
-        @JsonProperty("vlm_title") val title: String? = null,
+        @param:JsonProperty("vlm_title") @field:JsonProperty("vlm_title") val title: String? = null,
         val chapters: List<Chapter> = emptyList()
     )
 
     private data class Chapter(
         val id: Int,
-        @JsonProperty("chp_index_title") val title: String? = null,
-        @JsonProperty("chp_name") val slug: String? = null,
-        @JsonProperty("createdAt") val date: String? = null
+        @param:JsonProperty("chp_index_title") @field:JsonProperty("chp_index_title") val title: String? = null,
+        @param:JsonProperty("chp_name") @field:JsonProperty("chp_name") val slug: String? = null,
+        @param:JsonProperty("createdAt") @field:JsonProperty("createdAt") val date: String? = null
     )
 
     private data class ChapterResponse(val chapter: List<ChapterContent> = emptyList())
-    private data class ChapterContent(@JsonProperty("chp_content") val content: String? = null)
+    private data class ChapterContent(@param:JsonProperty("chp_content") @field:JsonProperty("chp_content") val content: String? = null)
 
 
     override suspend fun loadMainPage(

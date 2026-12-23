@@ -1008,10 +1008,10 @@ object WtrLabProvider : MainAPI() {
     )
 
     data class RelatedItem(
-        @JsonProperty("raw_id") val rawId: Long? = null,
+        @param:JsonProperty("raw_id") @field:JsonProperty("raw_id") val rawId: Long? = null,
         @JsonProperty("id") val id: Long? = null,
         @JsonProperty("slug") val slug: String? = null,
-        @JsonProperty("data") val innerData: RelatedInnerData? = null,
+        @param:JsonProperty("data") @field:JsonProperty("data") val innerData: RelatedInnerData? = null,
     )
 
     data class RelatedInnerData(
@@ -1028,8 +1028,8 @@ object WtrLabProvider : MainAPI() {
         @JsonProperty("comment") val comment: String? = null,
         @JsonProperty("rate") val rate: Int? = null,
         @JsonProperty("username") val username: String? = null,
-        @JsonProperty("created_at") val createdAt: String? = null,
-        @JsonProperty("user_id") val userId: String? = null
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String? = null,
+        @param:JsonProperty("user_id") @field:JsonProperty("user_id") val userId: String? = null
     )
 
     object ResultChaptersJsonResponse {
@@ -1038,13 +1038,15 @@ object WtrLabProvider : MainAPI() {
         )
 
         data class Chapter(
-            @JsonProperty("serie_id")
+            @param:JsonProperty("serie_id")
+            @field:JsonProperty("serie_id")
             val serieId: Long = 0,
             val id: Long = 0,
             val order: Long = 0,
             val title: String? = null,
             val name: String? = null,
-            @JsonProperty("updated_at")
+            @param:JsonProperty("updated_at")
+            @field:JsonProperty("updated_at")
             val updatedAt: String? = null,
         )
     }
@@ -1084,7 +1086,8 @@ object WtrLabProvider : MainAPI() {
         )
 
         data class Serie(
-            @JsonProperty("serie_data")
+            @param:JsonProperty("serie_data")
+            @field:JsonProperty("serie_data")
             val serieData: SerieData,
             /*val ranks: Ranks,
             val recommendation: List<Recommendation>,
@@ -1101,7 +1104,8 @@ object WtrLabProvider : MainAPI() {
         )
 
         data class SerieData(
-            @JsonProperty("raw_id")
+            @param:JsonProperty("raw_id")
+            @field:JsonProperty("raw_id")
             val rawId: Long,
             @JsonProperty("id")
             val id: Long,
@@ -1134,7 +1138,8 @@ object WtrLabProvider : MainAPI() {
             val releasedBy: Any?,
             @JsonProperty("raw_status")
             val rawStatus: Long,*/
-            @JsonProperty("raw_chapter_count")
+            @param:JsonProperty("raw_chapter_count")
+            @field:JsonProperty("raw_chapter_count")
             val rawChapterCount: Long,
             /*
             val genres: List<Long>,
@@ -1305,7 +1310,8 @@ object WtrLabProvider : MainAPI() {
 
         data class Chapter(
             val id: Long,
-            @JsonProperty("raw_id")
+            @param:JsonProperty("raw_id")
+            @field:JsonProperty("raw_id")
             val rawId: Long,
             val order: Long,
             val title: String,
@@ -1362,12 +1368,14 @@ object WtrLabProvider : MainAPI() {
             val id: Long = 0,
             val slug: String? = null,
             val order: Long = 0,
-            @JsonProperty("raw_id")
+            @param:JsonProperty("raw_id")
+            @field:JsonProperty("raw_id")
             val rawId: Long = 0,
         )
 
         data class Serie(
-            @JsonProperty("serie_data")
+            @param:JsonProperty("serie_data")
+            @field:JsonProperty("serie_data")
             val serieData: SerieData,
             val chapter: Chapter = Chapter(),
         )
@@ -1376,17 +1384,23 @@ object WtrLabProvider : MainAPI() {
             val id: Long = 0,
             val slug: String = "",
             val data: Data = Data(),
-            @JsonProperty("raw_id")
+            @param:JsonProperty("raw_id")
+            @field:JsonProperty("raw_id")
             val rawId: Long = 0,
-            @JsonProperty("user_status")
+            @param:JsonProperty("user_status")
+            @field:JsonProperty("user_status")
             val userStatus: Long = 0,
-            @JsonProperty("is_default")
+            @param:JsonProperty("is_default")
+            @field:JsonProperty("is_default")
             val isDefault: Boolean = false,
-            @JsonProperty("chapter_count")
+            @param:JsonProperty("chapter_count")
+            @field:JsonProperty("chapter_count")
             val chapterCount: Long = 0,
-            @JsonProperty("ai_enabled")
+            @param:JsonProperty("ai_enabled")
+            @field:JsonProperty("ai_enabled")
             val aiEnabled: Boolean = false,
-            @JsonProperty("raw_status")
+            @param:JsonProperty("raw_status")
+            @field:JsonProperty("raw_status")
             val rawStatus: Long = 0,
         )
 
@@ -1394,7 +1408,8 @@ object WtrLabProvider : MainAPI() {
             val title: String? = null,
             val author: String? = null,
             val description: String? = null,
-            @JsonProperty("from_user")
+            @param:JsonProperty("from_user")
+            @field:JsonProperty("from_user")
             val fromUser: String? = null,
             val raw: Raw? = null,
             val image: String? = null,
@@ -1408,9 +1423,11 @@ object WtrLabProvider : MainAPI() {
 
         data class Query(
             val locale: String = "en",
-            @JsonProperty("serie_slug")
+            @param:JsonProperty("serie_slug")
+            @field:JsonProperty("serie_slug")
             val serieSlug: String = "",
-            @JsonProperty("chapter_no")
+            @param:JsonProperty("chapter_no")
+            @field:JsonProperty("chapter_no")
             val chapterNo: String = "",
         )
     }

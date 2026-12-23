@@ -300,7 +300,7 @@ open class RanobeHubAPI : MainAPI() {
     )
 
     data class Author(
-        @JsonProperty("name_eng") val nameEng: String
+        @param:JsonProperty("name_eng") @field:JsonProperty("name_eng") val nameEng: String
     )
 
     data class Status(
@@ -329,7 +329,7 @@ open class RanobeHubAPI : MainAPI() {
     data class ChapterItem(
         @JsonProperty("num") val num: Int,
         @JsonProperty("name") val name: String,
-        @JsonProperty("changed_at") val changedAt: Long
+        @param:JsonProperty("changed_at") @field:JsonProperty("changed_at") val changedAt: Long
     )
 
     data class CommentsResponse(
@@ -341,7 +341,7 @@ open class RanobeHubAPI : MainAPI() {
     data class CommentItem(
         @JsonProperty("id") val id: Int? = null,
         @JsonProperty("comment") val comment: String? = null,
-        @JsonProperty("created_at") val createdAt: Long? = null,
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: Long? = null,
         @JsonProperty("rating") val rating: Int? = null,
         @JsonProperty("commenterId") val commenterId: Int? = null,
         @JsonProperty("children") val children: List<CommentItem>? = null

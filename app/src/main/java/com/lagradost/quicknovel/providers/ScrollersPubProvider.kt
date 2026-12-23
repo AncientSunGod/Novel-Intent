@@ -202,9 +202,9 @@ object ScrollersPubProvider : MainAPI() {
 
     data class NovelItem(
         @JsonProperty("slug") val slug: String,
-        @JsonProperty("cover_file") val coverFile: String?,
+        @param:JsonProperty("cover_file") @field:JsonProperty("cover_file") val coverFile: String?,
         @JsonProperty("title") val title: String,
-        @JsonProperty("chapter_count") val chapterCount: Int?
+        @param:JsonProperty("chapter_count") @field:JsonProperty("chapter_count") val chapterCount: Int?
     )
 
     data class NovelListResponse(
@@ -217,8 +217,8 @@ object ScrollersPubProvider : MainAPI() {
         @JsonProperty("authors") val authors: String?,
         @JsonProperty("synopsis") val synopsis: String?,
         @JsonProperty("status") val status: String?,
-        @JsonProperty("chapter_count") val chapterCount: Int?,
-        @JsonProperty("cover_file") val coverFile: String?
+        @param:JsonProperty("chapter_count") @field:JsonProperty("chapter_count") val chapterCount: Int?,
+        @param:JsonProperty("cover_file") @field:JsonProperty("cover_file") val coverFile: String?
     )
 
     data class ChapterItem(
@@ -232,16 +232,16 @@ object ScrollersPubProvider : MainAPI() {
     )
 
     data class RelatedResponse(
-        @JsonProperty("cover_file") val coverFile: String?,
+        @param:JsonProperty("cover_file") @field:JsonProperty("cover_file") val coverFile: String?,
         @JsonProperty("slug") val slug: String?,
         @JsonProperty("title") val title: String,
     )
 
     data class CommentItem(
-        @JsonProperty("user_name") val userName: String?,
+        @param:JsonProperty("user_name") @field:JsonProperty("user_name") val userName: String?,
         @JsonProperty("content") val content: String?,
-        @JsonProperty("author_score") val authorScore: Int?,
-        @JsonProperty("created_at") val createdAt: Long?
+        @param:JsonProperty("author_score") @field:JsonProperty("author_score") val authorScore: Int?,
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: Long?
     )
 
     data class CommentListResponse(

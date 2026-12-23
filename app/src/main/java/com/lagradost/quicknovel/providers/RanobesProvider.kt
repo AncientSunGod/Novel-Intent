@@ -295,17 +295,22 @@ object RanobesProvider : MainAPI() {
 
 
     data class Root(
-        @JsonProperty("book_title")
+        @param:JsonProperty("book_title")
+        @field:JsonProperty("book_title")
         val bookTitle: String,
-        @JsonProperty("book_link")
+        @param:JsonProperty("book_link")
+        @field:JsonProperty("book_link")
         val bookLink: String,
-        @JsonProperty("book_id")
+        @param:JsonProperty("book_id")
+        @field:JsonProperty("book_id")
         val bookId: Long,
         @JsonProperty("chapters")
         val chapters: List<Chapter>,
-        @JsonProperty("pages_count")
+        @param:JsonProperty("pages_count")
+        @field:JsonProperty("pages_count")
         val pagesCount: Long,
-        @JsonProperty("count_all")
+        @param:JsonProperty("count_all")
+        @field:JsonProperty("count_all")
         val countAll: Long,
         @JsonProperty("cstart")
         val cstart: Long,
@@ -315,7 +320,8 @@ object RanobesProvider : MainAPI() {
         val search: String,
         @JsonProperty("default")
         val default: List<Any?>,
-        @JsonProperty("search_timeout")
+        @param:JsonProperty("search_timeout")
+        @field:JsonProperty("search_timeout")
         val searchTimeout: Any?,
     )
 
@@ -326,9 +332,11 @@ object RanobesProvider : MainAPI() {
         val title: String,
         @JsonProperty("date")
         val date: String,
-        @JsonProperty("comm_num")
+        @param:JsonProperty("comm_num")
+        @field:JsonProperty("comm_num")
         val commNum: String,
-        @JsonProperty("show_date")
+        @param:JsonProperty("show_date")
+        @field:JsonProperty("show_date")
         val showDate: String?,
         @JsonProperty("link")
         val link: String,

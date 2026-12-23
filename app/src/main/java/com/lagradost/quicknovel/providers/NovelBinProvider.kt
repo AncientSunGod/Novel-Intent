@@ -316,19 +316,19 @@ open class NovelBinAPI : MainAPI() {
     )
 
     data class NovelDetailInfo(
-        @JsonProperty("novel_id") val novelId: String? = null,
-        @JsonProperty("novel_name") val novelName: String? = null,
-        @JsonProperty("novel_author") val novelAuthor: String? = null,
-        @JsonProperty("novel_desc") val novelDesc: String? = null,
-        @JsonProperty("novel_cover") val novelCover: String? = null,
-        @JsonProperty("novel_status") val novelStatus: Int? = null,
-        @JsonProperty("novel_genres") val novelGenres: List<String>? = null,
+        @param:JsonProperty("novel_id") @field:JsonProperty("novel_id") val novelId: String? = null,
+        @param:JsonProperty("novel_name") @field:JsonProperty("novel_name") val novelName: String? = null,
+        @param:JsonProperty("novel_author") @field:JsonProperty("novel_author") val novelAuthor: String? = null,
+        @param:JsonProperty("novel_desc") @field:JsonProperty("novel_desc") val novelDesc: String? = null,
+        @param:JsonProperty("novel_cover") @field:JsonProperty("novel_cover") val novelCover: String? = null,
+        @param:JsonProperty("novel_status") @field:JsonProperty("novel_status") val novelStatus: Int? = null,
+        @param:JsonProperty("novel_genres") @field:JsonProperty("novel_genres") val novelGenres: List<String>? = null,
     )
 
     data class NovelInfo(
-        @JsonProperty("novel_name") val novelName: String,
-        @JsonProperty("novel_id") val novelId: String,
-        @JsonProperty("novel_cover") val novelCover: String? = null,
+        @param:JsonProperty("novel_name") @field:JsonProperty("novel_name") val novelName: String,
+        @param:JsonProperty("novel_id") @field:JsonProperty("novel_id") val novelId: String,
+        @param:JsonProperty("novel_cover") @field:JsonProperty("novel_cover") val novelCover: String? = null,
     )
 
     data class ChaptersResponse(
@@ -350,13 +350,13 @@ open class NovelBinAPI : MainAPI() {
     )
 
     data class ChapterInfo(
-        @JsonProperty("chapter_id") val chapterId: String?,
-        @JsonProperty("chapter_name") val chapterName: String,
-        @JsonProperty("platinum_content") val platinum: Boolean = false,
-        @JsonProperty("premium_content") val premium: Boolean = false,
-        @JsonProperty("coin_price") val coinPrice: Int? = 0,
-        @JsonProperty("comments_count") val commentsCount: Int? = 0,
-        @JsonProperty("chapter_content") val chapterContent: String?,
+        @param:JsonProperty("chapter_id") @field:JsonProperty("chapter_id") val chapterId: String?,
+        @param:JsonProperty("chapter_name") @field:JsonProperty("chapter_name") val chapterName: String,
+        @param:JsonProperty("platinum_content") @field:JsonProperty("platinum_content") val platinum: Boolean = false,
+        @param:JsonProperty("premium_content") @field:JsonProperty("premium_content") val premium: Boolean = false,
+        @param:JsonProperty("coin_price") @field:JsonProperty("coin_price") val coinPrice: Int? = 0,
+        @param:JsonProperty("comments_count") @field:JsonProperty("comments_count") val commentsCount: Int? = 0,
+        @param:JsonProperty("chapter_content") @field:JsonProperty("chapter_content") val chapterContent: String?,
     )
 
     data class Pagination(
@@ -372,7 +372,7 @@ open class NovelBinAPI : MainAPI() {
         @JsonProperty("content") val content: String?,
         @JsonProperty("isSpoiler") val isSpoiler: Boolean?,
         @JsonProperty("disqusUser") val disqusUser: DisqusUser?,
-        @JsonProperty("created_date") val createdDate: String?,
+        @param:JsonProperty("created_date") @field:JsonProperty("created_date") val createdDate: String?,
     )
 
     data class DisqusUser(

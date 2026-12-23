@@ -99,7 +99,7 @@ object LightNovelWorldProvider : MainAPI() {
     data class SearchNovel(
         @JsonProperty("title") val title: String?,
         @JsonProperty("slug") val slug: String?,
-        @JsonProperty("cover_path") val coverPath: String?
+        @param:JsonProperty("cover_path") @field:JsonProperty("cover_path") val coverPath: String?
     )
 
     data class SearchResponseDto(
@@ -259,7 +259,7 @@ object LightNovelWorldProvider : MainAPI() {
         val title:String,
         @JsonProperty("slug")
         val slug:String,
-        @JsonProperty("cover_path")
+        @param:JsonProperty("cover_path") @field:JsonProperty("cover_path")
         val coverPath:String
     )
     data class PostsResponse(
@@ -267,21 +267,21 @@ object LightNovelWorldProvider : MainAPI() {
     )
 
     data class Pagination(
-        @JsonProperty("current_page") val currentPage: Int? = null,
-        @JsonProperty("total_pages") val totalPages: Int? = null,
-        @JsonProperty("has_next") val hasNext: Boolean? = null
+        @param:JsonProperty("current_page") @field:JsonProperty("current_page") val currentPage: Int? = null,
+        @param:JsonProperty("total_pages") @field:JsonProperty("total_pages") val totalPages: Int? = null,
+        @param:JsonProperty("has_next") @field:JsonProperty("has_next") val hasNext: Boolean? = null
     )
 
     data class Comment(
         @JsonProperty("content") val content: String? = null,
-        @JsonProperty("created_at") val createdAt: String? = null,
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String? = null,
         @JsonProperty("author") val author: Author? = null,
-        @JsonProperty("is_spoiler") val isSpoiler: Boolean? = null
+        @param:JsonProperty("is_spoiler") @field:JsonProperty("is_spoiler") val isSpoiler: Boolean? = null
     )
 
     data class Author(
         @JsonProperty("username") val username: String? = null,
-        @JsonProperty("profile_image_url") val profileImageUrl: String? = null
+        @param:JsonProperty("profile_image_url") @field:JsonProperty("profile_image_url") val profileImageUrl: String? = null
     )
 
 }

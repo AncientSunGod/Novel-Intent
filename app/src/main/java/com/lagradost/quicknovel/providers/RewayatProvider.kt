@@ -216,9 +216,11 @@ object RewayatProvider:  MainAPI() {
         val arabic: String,
         val english: String,
         val slug: String,
-        @JsonProperty("poster_url")
+        @param:JsonProperty("poster_url")
+        @field:JsonProperty("poster_url")
         val posterUrl: String,
-        @JsonProperty("num_chapters")
+        @param:JsonProperty("num_chapters")
+        @field:JsonProperty("num_chapters")
         val numChapters: Long,
         val id: Long,
     )

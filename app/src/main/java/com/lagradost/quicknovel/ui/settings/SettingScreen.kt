@@ -4361,7 +4361,7 @@ private fun ProviderDiagnosticsDialog(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(visibleCompat, key = { "${it.id}:${it.version}" }) { item ->
+                        items(visibleCompat, key = { "${it.id}:${it.name}:${it.version}" }) { item ->
                             val statusColor = when (item.status) {
                                 com.lagradost.quicknovel.providers.ExtensionCompatStatus.COMPATIBLE -> Color(0xFF34D399)
                                 com.lagradost.quicknovel.providers.ExtensionCompatStatus.WARNING -> Color(0xFFFBBF24)

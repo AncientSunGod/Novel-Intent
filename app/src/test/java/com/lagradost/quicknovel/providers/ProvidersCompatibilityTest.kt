@@ -606,7 +606,7 @@ class ProvidersCompatibilityTest {
             """
             <article class="read_list-story-item">
               <div class="item_thumb">
-                <a href="https://lightnoveltranslations.com/novel/shadow-monarch/" aria-label="Shadow Monarch">
+                <a href="https://lightnovelstranslations.com/novel/shadow-monarch/" aria-label="Shadow Monarch">
                   <img data-src="/wp-content/uploads/monarch.jpg" src="/placeholder.png" />
                 </a>
               </div>
@@ -617,8 +617,8 @@ class ProvidersCompatibilityTest {
         val cards = LightNovelTranslationsProvider.parseStoryCards(doc)
         assertEquals(1, cards.size)
         assertEquals("Shadow Monarch", cards[0].name)
-        assertEquals("https://lightnoveltranslations.com/novel/shadow-monarch/", cards[0].url)
-        assertEquals("https://lightnoveltranslations.com/wp-content/uploads/monarch.jpg", cards[0].posterUrl)
+        assertEquals("https://lightnovelstranslations.com/novel/shadow-monarch/", cards[0].url)
+        assertEquals("https://lightnovelstranslations.com/wp-content/uploads/monarch.jpg", cards[0].posterUrl)
     }
 
     @Test

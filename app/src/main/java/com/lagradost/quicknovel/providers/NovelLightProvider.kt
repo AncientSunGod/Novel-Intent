@@ -197,7 +197,8 @@ object NovelLightProvider:  MainAPI() {
     }
 
     data class LoadHtmlResponse(
-        @JsonProperty("class")
+        @param:JsonProperty("class")
+        @field:JsonProperty("class")
         val classContent: String,
         @JsonProperty("content")
         val content: String,
@@ -214,8 +215,8 @@ object NovelLightProvider:  MainAPI() {
 
     data class ReviewItem(
         @JsonProperty("content") val content: String? = null,
-        @JsonProperty("time_created") val timeCreated: String? = null,
-        @JsonProperty("user_object") val userObject: ReviewUser? = null,
+        @param:JsonProperty("time_created") @field:JsonProperty("time_created") val timeCreated: String? = null,
+        @param:JsonProperty("user_object") @field:JsonProperty("user_object") val userObject: ReviewUser? = null,
         @JsonProperty("rating") val rating: Int? = null
     )
 

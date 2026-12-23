@@ -508,9 +508,9 @@ object WuxiaClickProvider : MainAPI() {
 
     data class WuxiaWorldReviewItem(
         @JsonProperty("description") val description: String? = null,
-        @JsonProperty("total_score") val totalScore: Int? = null,
-        @JsonProperty("created_at") val createdAt: String? = null,
-        @JsonProperty("owner_user") val ownerUser: WuxiaWorldOwner? = null,
+        @param:JsonProperty("total_score") @field:JsonProperty("total_score") val totalScore: Int? = null,
+        @param:JsonProperty("created_at") @field:JsonProperty("created_at") val createdAt: String? = null,
+        @param:JsonProperty("owner_user") @field:JsonProperty("owner_user") val ownerUser: WuxiaWorldOwner? = null,
         @JsonProperty("spoiler") val spoiler: Boolean? = null
     )
 

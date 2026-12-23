@@ -171,7 +171,8 @@ object LnMTLProvider : MainAPI() {
     }
 
     data class VolChapterResponse(
-        @JsonProperty("last_page")
+        @param:JsonProperty("last_page")
+        @field:JsonProperty("last_page")
         val lastPage: Int,
         @JsonProperty("data")
         val data: List<LNMTLChapterData>,
@@ -187,10 +188,12 @@ object LnMTLProvider : MainAPI() {
         @JsonProperty("slug")
         val slug: String,
 
-        @JsonProperty("created_at")
+        @param:JsonProperty("created_at")
+        @field:JsonProperty("created_at")
         val createdAt: String,
 
-        @JsonProperty("site_url")
+        @param:JsonProperty("site_url")
+        @field:JsonProperty("site_url")
         val url: String,
     )
 
@@ -199,7 +202,8 @@ object LnMTLProvider : MainAPI() {
         @JsonProperty("id")
         val id: Long,
 
-        @JsonProperty("novel_id")
+        @param:JsonProperty("novel_id")
+        @field:JsonProperty("novel_id")
         val novelId: Long,
 
         @JsonProperty("number")
