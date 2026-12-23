@@ -104,9 +104,12 @@ object NovelFullNETProvider : MainAPI() {
             synopsis = document.selectFirst("div.inner, div.desc-text")?.html()?.trim()
             author = document.selectFirst("span.glyphicon-user")?.parent()?.selectFirst("a")?.text()?.trim()
                 ?: document.selectFirst("ul.info li:contains(Author) a")?.text()?.trim()
-            tags = document.select("span.glyphicon-th-list")?.parent()?.select("a")
+            tags = document.selectFirst("span.glyphicon-th-list")?.parent()?.select("a")
                 ?.mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } }
-                ?.ifEmpty { document.select("ul.info li:contains(Genre) a").mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } } }
+                ?.takeIf { it.isNotEmpty() }
+                ?: document.select("ul.info li:contains(Genre) a")
+                    .mapNotNull { it.text().trim().takeIf { t -> t.isNotBlank() } }
+                    .takeIf { it.isNotEmpty() }
             val statusTxt = document.selectFirst("span.glyphicon-time")?.parent()?.text()?.trim()
                 ?: document.selectFirst("ul.info li:contains(Status) a")?.text()?.trim()
             setStatus(statusTxt)
