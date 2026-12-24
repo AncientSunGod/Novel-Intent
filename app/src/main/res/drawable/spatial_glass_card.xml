@@ -3,44 +3,52 @@
     android:color="?attr/colorControlHighlight">
     <item android:id="@android:id/mask">
         <shape>
-            <corners android:radius="20dp" />
+            <corners android:radius="24dp" />
             <solid android:color="@android:color/white" />
         </shape>
     </item>
     <item>
         <layer-list>
+            <!-- Translucent frosted base -->
             <item>
                 <shape>
                     <solid android:color="?attr/floatingNavBackground" />
-                    <corners android:radius="20dp" />
+                    <corners android:radius="24dp" />
                 </shape>
             </item>
+            <!-- Optical top specular sheen -->
             <item>
                 <shape>
                     <gradient
                         android:angle="270"
-                        android:centerColor="#07FFFFFF"
-                        android:centerY="0.32"
+                        android:centerColor="#08FFFFFF"
+                        android:centerY="0.34"
                         android:endColor="#00FFFFFF"
-                        android:startColor="#1EFFFFFF"
+                        android:startColor="#24FFFFFF"
                         android:type="linear" />
-                    <corners android:radius="20dp" />
+                    <corners android:radius="24dp" />
                 </shape>
             </item>
+            <!-- Recessed inner glass bevel (evenly inset so strokes never collide) -->
+            <item
+                android:left="1.25dp"
+                android:top="1.25dp"
+                android:right="1.25dp"
+                android:bottom="1.25dp">
+                <shape>
+                    <stroke
+                        android:width="0.6dp"
+                        android:color="#1AFFFFFF" />
+                    <corners android:radius="22.75dp" />
+                </shape>
+            </item>
+            <!-- Crisp single outer hairline border -->
             <item>
                 <shape>
                     <stroke
-                        android:width="1dp"
+                        android:width="0.85dp"
                         android:color="?attr/floatingNavStroke" />
-                    <corners android:radius="20dp" />
-                </shape>
-            </item>
-            <item android:top="0dp" android:bottom="2dp">
-                <shape>
-                    <stroke
-                        android:width="0.75dp"
-                        android:color="#26FFFFFF" />
-                    <corners android:radius="20dp" />
+                    <corners android:radius="24dp" />
                 </shape>
             </item>
         </layer-list>

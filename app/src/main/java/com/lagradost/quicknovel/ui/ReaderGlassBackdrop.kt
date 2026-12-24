@@ -191,9 +191,38 @@ class FrostedPanelDrawable(
         canvas.restoreToCount(save)
 
         if (strokeWidthPx > 0 && Color.alpha(borderColor) > 0) {
+            val insetRadius = (cornerRadiusPx - strokeWidthPx / 2f).coerceAtLeast(0f)
+            // Subtle recessed top-edge highlight simulating optical glass bevel inside outer hairline
+            val innerInset = strokeWidthPx * 1.45f
+            if (boundsF.width() > innerInset * 4f && boundsF.height() > innerInset * 4f) {
+                val innerLeft = boundsF.left + innerInset
+                val innerTop = boundsF.top + innerInset
+                val innerRight = boundsF.right - innerInset
+                val innerBottom = boundsF.bottom - innerInset
+                val innerRadius = (cornerRadiusPx - innerInset).coerceAtLeast(0f)
+                strokePaint.strokeWidth = (strokeWidthPx * 0.7f).coerceAtLeast(1f)
+                strokePaint.color = ColorUtils.setAlphaComponent(
+                    Color.WHITE,
+                    (Color.alpha(topHighlightColor) * 0.55f).roundToInt().coerceIn(0, 88),
+                )
+                strokePaint.shader = LinearGradient(
+                    0f,
+                    innerTop,
+                    0f,
+                    innerTop + (innerBottom - innerTop) * 0.42f,
+                    intArrayOf(
+                        strokePaint.color,
+                        Color.TRANSPARENT,
+                    ),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRoundRect(innerLeft, innerTop, innerRight, innerBottom, innerRadius, innerRadius, strokePaint)
+                strokePaint.shader = null
+            }
+
             strokePaint.strokeWidth = strokeWidthPx.toFloat()
             strokePaint.color = borderColor
-            val insetRadius = (cornerRadiusPx - strokeWidthPx / 2f).coerceAtLeast(0f)
             canvas.drawRoundRect(strokeRectF, insetRadius, insetRadius, strokePaint)
         }
     }

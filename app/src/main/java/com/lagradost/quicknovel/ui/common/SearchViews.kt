@@ -1,11 +1,15 @@
 package com.lagradost.quicknovel.ui.common
 
 import android.text.format.Formatter.formatFileSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,18 +52,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import coil3.compose.AsyncImage
@@ -68,6 +80,7 @@ import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -96,6 +109,8 @@ fun SearchList(
     selectedIds: Set<Int> = emptySet(),
     onToggleSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
+    onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
+    onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
     bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     if (isRow) {
@@ -110,6 +125,8 @@ fun SearchList(
             selectedIds = selectedIds,
             onToggleSelect = onToggleSelect,
             onLongPressSelect = onLongPressSelect,
+            onSwipeOpen = onSwipeOpen,
+            onSwipeDelete = onSwipeDelete,
             bottomContentPadding = bottomContentPadding,
         )
     } else {
@@ -197,6 +214,8 @@ fun SearchListRow(
     selectedIds: Set<Int> = emptySet(),
     onToggleSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
+    onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
+    onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
     bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     val perfMode = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.performanceMode
@@ -224,6 +243,8 @@ fun SearchListRow(
                 isSelected = item.id != null && item.id in selectedIds,
                 onToggleSelect = onToggleSelect,
                 onLongPressSelect = onLongPressSelect,
+                onSwipeOpen = onSwipeOpen,
+                onSwipeDelete = onSwipeDelete,
             )
         }
         if (footer != null) {
@@ -243,26 +264,155 @@ fun SearchResponseRow(
     isSelected: Boolean = false,
     onToggleSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
+    onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
+    onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
 ) {
     val imageRequest = response.imageRequest()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
 
-    val rowShape = PillShape()
+    val rowShape = OvalRowShape(26.dp)
     val rowInteractionSource = remember { MutableInteractionSource() }
-    val coverShape = CircleShape
+    val coverShape = RoundedCornerShape(12.dp)
+    val hasNewChaptersBorder = !response.generating &&
+        response.downloadState != null &&
+        response.downloadState.downloadedChapters.length() > (response.chapters ?: 1) &&
+        (response.downloadState.downloadStatus == BookDownloadStatus.Idle ||
+            response.downloadState.downloadStatus == BookDownloadStatus.Done)
+    val effectiveDownloadStatus = if (response.generating) BookDownloadStatus.Downloading else response.downloadState?.downloadStatus
+    val hasActiveDownloadOutline = effectiveDownloadStatus == BookDownloadStatus.Downloading ||
+        effectiveDownloadStatus == BookDownloadStatus.Paused ||
+        effectiveDownloadStatus == BookDownloadStatus.Failed
+    val hasStatusRing = isSelected || hasNewChaptersBorder || hasActiveDownloadOutline
+
+    val enableSwipe = (onSwipeOpen != null || onSwipeDelete != null) && !selectionMode
+    val density = LocalDensity.current
+    val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
+    val swipeOffsetX = remember { Animatable(0f) }
+    val maxSwipePx = remember(density) { with(density) { 104.dp.toPx() } }
+    val thresholdPx = remember(density) { with(density) { 74.dp.toPx() } }
+    var crossedThreshold by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(rowShape),
+    ) {
+        if (enableSwipe) {
+            val dx = swipeOffsetX.value
+            if (abs(dx) > 4f) {
+                val reveal = (abs(dx) / thresholdPx).coerceIn(0f, 1f)
+                val isOpen = dx > 0f
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(rowShape)
+                        .background(
+                            if (isOpen) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f + 0.16f * reveal)
+                            else MaterialTheme.colorScheme.error.copy(alpha = 0.12f + 0.14f * reveal)
+                        )
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = if (isOpen) Alignment.CenterStart else Alignment.CenterEnd,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.graphicsLayer {
+                            alpha = 0.35f + 0.65f * reveal
+                            val over = if (abs(dx) >= thresholdPx) 1.08f else 1f
+                            val s = (0.86f + 0.14f * reveal) * over
+                            scaleX = s
+                            scaleY = s
+                        },
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isOpen) R.drawable.ic_baseline_play_arrow_24 else R.drawable.close_24px
+                            ),
+                            contentDescription = null,
+                            tint = if (isOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (isOpen) "Read" else "Remove",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (glassStyle.compactDensity) 86.dp else 96.dp)
+            .let { base ->
+                if (enableSwipe) {
+                    base
+                        .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
+                        .graphicsLayer {
+                            val dragRatio = (swipeOffsetX.value / maxSwipePx).coerceIn(-1f, 1f)
+                            val lift = 1f + abs(dragRatio) * 0.016f
+                            scaleX = lift
+                            scaleY = lift
+                            rotationZ = dragRatio * 0.55f
+                        }
+                        .pointerInput(response.id, response.url, onSwipeOpen, onSwipeDelete) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    crossedThreshold = false
+                                    val current = swipeOffsetX.value
+                                    swipeScope.launch {
+                                        when {
+                                            current >= thresholdPx && onSwipeOpen != null -> {
+                                                onSwipeOpen(response)
+                                                swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+                                            }
+                                            current <= -thresholdPx && onSwipeDelete != null -> {
+                                                onSwipeDelete(response)
+                                                swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+                                            }
+                                            else -> {
+                                                swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium))
+                                            }
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    crossedThreshold = false
+                                    swipeScope.launch {
+                                        swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val maxPos = if (onSwipeOpen != null) maxSwipePx else 0f
+                                    val maxNeg = if (onSwipeDelete != null) -maxSwipePx * 1.1f else 0f
+                                    val next = (swipeOffsetX.value + dragAmount * 0.85f).coerceIn(maxNeg, maxPos)
+                                    val nowCrossed = abs(next) >= thresholdPx
+                                    if (nowCrossed && !crossedThreshold && glassStyle.tactileResponse) {
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    }
+                                    crossedThreshold = nowCrossed
+                                    swipeScope.launch { swipeOffsetX.snapTo(next) }
+                                },
+                            )
+                        }
+                } else {
+                    base
+                }
+            }
+            .heightIn(min = if (glassStyle.compactDensity) 86.dp else 94.dp)
             .glassPressScale(rowInteractionSource, pressedScale = 0.976f)
             .liquidGlass(
                 shape = rowShape,
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.15f),
+                drawBorder = !hasStatusRing,
             )
+            .interactiveFrostTouch(shape = rowShape)
             .combinedClickable(
                 interactionSource = rowInteractionSource,
                 indication = ripple(),
@@ -294,26 +444,24 @@ fun SearchResponseRow(
             ).let { baseMod ->
                 when {
                     isSelected -> baseMod.border(
-                        width = 2.dp,
+                        width = 1.75.dp,
                         color = MaterialTheme.colorScheme.primary,
                         shape = rowShape
                     )
-                    !response.generating
-                        && response.downloadState != null
-                        && response.downloadState.downloadedChapters.length() > (response.chapters ?: 1)
-                        && (response.downloadState.downloadStatus == BookDownloadStatus.Idle || response.downloadState.downloadStatus == BookDownloadStatus.Done) -> {
+                    hasNewChaptersBorder -> {
                         baseMod.border(
-                            width = 1.5.dp,
+                            width = 1.35.dp,
                             color = MaterialTheme.colorScheme.primary,
                             shape = rowShape
                         )
                     }
-                    else -> {
+                    hasActiveDownloadOutline -> {
                         baseMod.downloadOutline(
-                            downloadState = if (response.generating) BookDownloadStatus.Downloading else response.downloadState?.downloadStatus,
+                            downloadState = effectiveDownloadStatus,
                             shape = rowShape
                         )
                     }
+                    else -> baseMod
                 }
             }
             .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
@@ -324,7 +472,7 @@ fun SearchResponseRow(
                 .height(if (glassStyle.compactDensity) 68.dp else 76.dp)
                 .clip(coverShape)
                 .border(
-                    width = 1.dp,
+                    width = 0.75.dp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
                     shape = coverShape,
                 )
@@ -340,7 +488,34 @@ fun SearchResponseRow(
                 contentScale = ContentScale.Crop,
                 model = imageRequest,
                 contentDescription = response.name,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        drawContent()
+                        // Subtle tactile book-spine shadow on the left edge
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.24f),
+                                    Color.White.copy(alpha = 0.12f),
+                                    Color.Transparent,
+                                ),
+                                startX = 0f,
+                                endX = (size.width * 0.18f).coerceAtLeast(8f),
+                            )
+                        )
+                        // Fine optical top-edge glass highlight
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = (size.height * 0.18f).coerceAtLeast(10f),
+                            )
+                        )
+                    }
             )
             when (response.slopStatus) {
                 SlopStatus.AiAssisted, SlopStatus.AiGenerated -> {
@@ -596,6 +771,7 @@ fun SearchResponseRow(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -796,6 +972,10 @@ fun SearchResponseItem(
                 }
             })
             .clip(PosterShape())
+            .interactiveFrostTouch(
+                spotlightColor = auraColor.takeIf { it != Color.Unspecified } ?: Color.Unspecified,
+                shape = PosterShape(),
+            )
     ) {
         val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
         val posterShape = PosterShape()

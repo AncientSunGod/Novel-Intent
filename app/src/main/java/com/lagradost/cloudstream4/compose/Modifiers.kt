@@ -22,7 +22,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -31,6 +34,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -96,12 +101,143 @@ fun Modifier.glassPressScale(
     }
 }
 
+/**
+ * Passive optical frosted-glass touch spotlight that tracks press and drag coordinates
+ * on PointerEventPass.Initial without consuming events — so HorizontalPager tab swipes
+ * and LazyColumn/LazyVerticalGrid scrolling remain completely unobstructed while every
+ * crystal-glass row shimmers dynamically beneath the user's finger.
+ */
+@Composable
+fun Modifier.interactiveFrostTouch(
+    enabled: Boolean = true,
+    spotlightColor: Color = Color.Unspecified,
+    shape: Shape? = null,
+): Modifier {
+    val style = LocalGlassStyle.current
+    if (!enabled || style.performanceMode) return this
+
+    val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val resolvedTint = when {
+        spotlightColor != Color.Unspecified -> spotlightColor
+        isLightSurface -> Color.White
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    var touchActive by remember { mutableStateOf(false) }
+    var touchOffset by remember { mutableStateOf(Offset.Unspecified) }
+
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (touchActive) (if (isLightSurface) 0.28f else 0.20f) else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = if (touchActive) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
+        ),
+        label = "FrostTouchGlowAlpha",
+    )
+    val liftVeilAlpha by animateFloatAsState(
+        targetValue = if (touchActive) (if (isLightSurface) 0.14f else 0.065f) else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "FrostTouchVeilAlpha",
+    )
+
+    return this
+        .pointerInput(enabled) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val firstActive = event.changes.firstOrNull { it.pressed }
+                    if (firstActive != null) {
+                        touchOffset = firstActive.position
+                        if (!touchActive) touchActive = true
+                    } else if (touchActive) {
+                        touchActive = false
+                    }
+                }
+            }
+        }
+        .drawWithContent {
+            drawContent()
+            if (liftVeilAlpha > 0.003f) {
+                // Soft optical frost lift across the whole glass plane while pressed/dragged
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = liftVeilAlpha * 1.15f),
+                            resolvedTint.copy(alpha = liftVeilAlpha * 0.35f),
+                            Color.White.copy(alpha = liftVeilAlpha * 0.22f),
+                        ),
+                    )
+                )
+            }
+            if (glowAlpha > 0.004f && touchOffset != Offset.Unspecified) {
+                val wideRadius = (maxOf(size.width, size.height) * 0.62f).coerceAtLeast(64f)
+                val coreRadius = (minOf(size.width, size.height) * 0.52f).coerceAtLeast(28f)
+                // Wide diffused frost bloom
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            resolvedTint.copy(alpha = glowAlpha * 0.56f),
+                            Color.White.copy(alpha = glowAlpha * 0.22f),
+                            Color.Transparent,
+                        ),
+                        center = touchOffset,
+                        radius = wideRadius,
+                    )
+                )
+                // Tight crisp specular caustic core under the finger
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = glowAlpha * 0.92f),
+                            Color.White.copy(alpha = glowAlpha * 0.28f),
+                            Color.Transparent,
+                        ),
+                        center = touchOffset,
+                        radius = coreRadius,
+                    )
+                )
+                // Reactive curved glass-rim flare nearest the finger when shape is supplied
+                if (shape != null) {
+                    val strokePx = 1.25.dp.toPx()
+                    val half = strokePx / 2f
+                    if (size.width > strokePx * 2f && size.height > strokePx * 2f) {
+                        val rimOutline = shape.createOutline(
+                            Size(size.width - strokePx, size.height - strokePx),
+                            layoutDirection,
+                            this,
+                        )
+                        drawContext.canvas.save()
+                        drawContext.canvas.translate(half, half)
+                        drawOutline(
+                            outline = rimOutline,
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = (glowAlpha * 2.1f).coerceAtMost(0.62f)),
+                                    resolvedTint.copy(alpha = (glowAlpha * 1.1f).coerceAtMost(0.36f)),
+                                    Color.Transparent,
+                                ),
+                                center = touchOffset,
+                                radius = (wideRadius * 0.72f).coerceAtLeast(48f),
+                            ),
+                            style = Stroke(width = strokePx),
+                        )
+                        drawContext.canvas.restore()
+                    }
+                }
+            }
+        }
+}
+
 @Composable
 fun Modifier.liquidGlass(
     shape: Shape = GlassCardShape(),
     containerAlpha: Float = LocalGlassStyle.current.containerAlpha,
     borderAlpha: Float = LocalGlassStyle.current.borderAlpha,
     accentGlow: Boolean = LocalGlassStyle.current.accentGlow,
+    drawBorder: Boolean = true,
 ): Modifier {
     val style = LocalGlassStyle.current
     val blurFactor = (style.glassBlurPercent.coerceIn(0, 100)) / 100f
@@ -132,7 +268,7 @@ fun Modifier.liquidGlass(
             .clip(shape)
             .background(containerBase, shape)
             .let { base ->
-                if (flatBorder != Color.Transparent && clampedBorder > 0.005f) {
+                if (drawBorder && flatBorder != Color.Transparent && clampedBorder > 0.005f) {
                     base.border(1.dp, flatBorder, shape)
                 } else {
                     base
@@ -149,13 +285,13 @@ fun Modifier.liquidGlass(
     val frostAlpha = if (isLightSurface) {
         (0.18f + blurFactor * 0.16f).coerceIn(0f, 0.34f)
     } else {
-        (0.032f + blurFactor * 0.078f).coerceIn(0f, 0.13f)
+        (0.032f + blurFactor * 0.072f).coerceIn(0f, 0.12f)
     }
     val sheenColor = when {
-        accentGlow && isLightSurface -> primary.copy(alpha = (0.08f + blurFactor * 0.06f).coerceAtMost(0.15f))
-        accentGlow -> primary.copy(alpha = (0.075f + blurFactor * 0.075f).coerceAtMost(0.16f))
-        isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.24f).coerceAtMost(0.58f))
-        else -> Color.White.copy(alpha = (0.055f + blurFactor * 0.085f).coerceAtMost(0.15f))
+        accentGlow && isLightSurface -> primary.copy(alpha = (0.07f + blurFactor * 0.06f).coerceAtMost(0.14f))
+        accentGlow -> primary.copy(alpha = (0.068f + blurFactor * 0.068f).coerceAtMost(0.14f))
+        isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.22f).coerceAtMost(0.56f))
+        else -> Color.White.copy(alpha = (0.05f + blurFactor * 0.078f).coerceAtMost(0.135f))
     }
 
     return this
@@ -166,25 +302,25 @@ fun Modifier.liquidGlass(
                 Brush.verticalGradient(
                     colors = listOf(
                         sheenColor,
-                        Color.White.copy(alpha = frostAlpha * 0.45f),
+                        Color.White.copy(alpha = frostAlpha * 0.42f),
                         Color.Transparent,
                     ),
                     startY = 0f,
-                    endY = (size.height * (0.42f + blurFactor * 0.20f)).coerceAtLeast(28.dp.toPx()),
+                    endY = (size.height * (0.40f + blurFactor * 0.18f)).coerceAtLeast(24.dp.toPx()),
                 )
             } else {
                 null
             }
 
-            // Soft diagonal optical refraction wash across the curved surface
+            // Soft diagonal optical refraction wash across the curved glass plane
             val refractionBrush = if (blurFactor > 0.06f) {
                 val diagStart = when {
                     accentGlow || effectiveBorderStyle == "gradient" || effectiveBorderStyle == "glow" ->
-                        primary.copy(alpha = (0.055f * blurFactor).coerceAtMost(0.075f))
+                        primary.copy(alpha = (0.05f * blurFactor).coerceAtMost(0.07f))
                     isLightSurface -> Color.White.copy(alpha = (0.14f * blurFactor).coerceAtMost(0.18f))
-                    else -> Color.White.copy(alpha = (0.042f * blurFactor).coerceAtMost(0.058f))
+                    else -> Color.White.copy(alpha = (0.038f * blurFactor).coerceAtMost(0.055f))
                 }
-                val diagEnd = secondaryAccent.copy(alpha = (0.042f * blurFactor).coerceAtMost(0.06f))
+                val diagEnd = secondaryAccent.copy(alpha = (0.038f * blurFactor).coerceAtMost(0.056f))
                 Brush.linearGradient(
                     colors = listOf(
                         diagStart,
@@ -197,46 +333,67 @@ fun Modifier.liquidGlass(
             }
 
             val strokeWidthPx = when (effectiveBorderStyle) {
-                "neon" -> 1.35.dp.toPx()
-                "gradient", "glow" -> 1.15.dp.toPx()
-                else -> 1.dp.toPx()
+                "neon" -> 1.25.dp.toPx()
+                "gradient", "glow" -> 1.1.dp.toPx()
+                else -> 0.85.dp.toPx()
+            }
+            val halfStroke = strokeWidthPx / 2f
+            val outerStrokeOutline = if (size.width > strokeWidthPx * 2f && size.height > strokeWidthPx * 2f) {
+                shape.createOutline(
+                    Size(size.width - strokeWidthPx, size.height - strokeWidthPx),
+                    layoutDirection,
+                    this,
+                )
+            } else {
+                null
+            }
+            val innerInset = strokeWidthPx + 0.6.dp.toPx()
+            val innerMeniscusOutline = if (size.width > innerInset * 4f && size.height > innerInset * 4f) {
+                shape.createOutline(
+                    Size(size.width - innerInset * 2f, size.height - innerInset * 2f),
+                    layoutDirection,
+                    this,
+                )
+            } else {
+                null
             }
 
             val topRimHighlight = if (isLightSurface) {
-                Color.White.copy(alpha = (0.52f + blurFactor * 0.24f).coerceAtMost(0.78f))
+                Color.White.copy(alpha = (0.50f + blurFactor * 0.22f).coerceAtMost(0.74f))
             } else {
                 Color.White.copy(
-                    alpha = (clampedBorder * 1.10f + 0.09f + blurFactor * 0.11f).coerceAtMost(0.46f)
+                    alpha = (clampedBorder * 0.95f + 0.08f + blurFactor * 0.09f).coerceAtMost(0.38f)
                 )
             }
             val bottomBounceRim = if (accentGlow) {
-                primary.copy(alpha = (0.14f + blurFactor * 0.10f).coerceAtMost(0.28f))
+                primary.copy(alpha = (0.14f + blurFactor * 0.09f).coerceAtMost(0.26f))
             } else if (isLightSurface) {
-                onBackground.copy(alpha = (clampedBorder * 0.50f + 0.04f).coerceAtMost(0.18f))
+                onBackground.copy(alpha = (clampedBorder * 0.44f + 0.04f).coerceAtMost(0.16f))
             } else {
-                Color.White.copy(alpha = (0.03f + blurFactor * 0.05f).coerceAtMost(0.10f))
+                Color.White.copy(alpha = (0.028f + blurFactor * 0.042f).coerceAtMost(0.085f))
             }
 
             val borderBrush: Brush? = when {
+                !drawBorder -> null
                 effectiveBorderStyle == "none" -> null
                 effectiveBorderStyle == "gradient" -> Brush.linearGradient(
                     colors = listOf(
                         topRimHighlight,
-                        primary.copy(alpha = maxOf(0.45f, clampedBorder)),
-                        secondaryAccent.copy(alpha = maxOf(0.35f, clampedBorder * 0.9f)),
+                        primary.copy(alpha = maxOf(0.42f, clampedBorder)),
+                        secondaryAccent.copy(alpha = maxOf(0.34f, clampedBorder * 0.85f)),
                         bottomBounceRim,
                     )
                 )
 
                 effectiveBorderStyle == "neon" -> SolidColor(
-                    primary.copy(alpha = maxOf(0.65f, clampedBorder + 0.2f).coerceAtMost(0.92f))
+                    primary.copy(alpha = maxOf(0.62f, clampedBorder + 0.18f).coerceAtMost(0.88f))
                 )
 
                 effectiveBorderStyle == "glow" || accentGlow -> Brush.verticalGradient(
                     colors = listOf(
                         topRimHighlight,
-                        primary.copy(alpha = maxOf(0.36f, clampedBorder)),
-                        onBackground.copy(alpha = clampedBorder * 0.26f),
+                        primary.copy(alpha = maxOf(0.32f, clampedBorder)),
+                        onBackground.copy(alpha = clampedBorder * 0.24f),
                         bottomBounceRim,
                     ),
                     startY = 0f,
@@ -246,8 +403,8 @@ fun Modifier.liquidGlass(
                 clampedBorder > 0.005f -> Brush.verticalGradient(
                     colors = listOf(
                         topRimHighlight,
-                        onBackground.copy(alpha = clampedBorder * (if (isLightSurface) 0.48f else 0.52f)),
-                        onBackground.copy(alpha = clampedBorder * 0.20f),
+                        onBackground.copy(alpha = clampedBorder * (if (isLightSurface) 0.44f else 0.46f)),
+                        onBackground.copy(alpha = clampedBorder * 0.18f),
                         bottomBounceRim,
                     ),
                     startY = 0f,
@@ -257,21 +414,21 @@ fun Modifier.liquidGlass(
                 else -> null
             }
 
-            // Crisp top meniscus highlight simulating liquid glass edge thickness
-            val innerSpecularBrush = if (effectiveBorderStyle != "none" && blurFactor > 0.10f) {
+            // Recessed top-only meniscus highlight sitting cleanly inside the outer rim (never colliding)
+            val innerSpecularBrush = if (drawBorder && effectiveBorderStyle != "none" && blurFactor > 0.12f && innerMeniscusOutline != null) {
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.White.copy(
                             alpha = if (isLightSurface) {
-                                (0.36f + blurFactor * 0.26f).coerceAtMost(0.62f)
+                                (0.28f + blurFactor * 0.20f).coerceAtMost(0.48f)
                             } else {
-                                (0.12f + blurFactor * 0.15f).coerceAtMost(0.30f)
+                                (0.075f + blurFactor * 0.105f).coerceAtMost(0.19f)
                             }
                         ),
                         Color.Transparent,
                     ),
                     startY = 0f,
-                    endY = (size.height * 0.26f).coerceAtLeast(14.dp.toPx()),
+                    endY = (size.height * 0.24f).coerceAtLeast(12.dp.toPx()),
                 )
             } else {
                 null
@@ -285,19 +442,33 @@ fun Modifier.liquidGlass(
                 if (sheenBrush != null) {
                     drawOutline(outline = outline, brush = sheenBrush)
                 }
-                if (innerSpecularBrush != null) {
+                if (innerSpecularBrush != null && innerMeniscusOutline != null) {
+                    drawContext.canvas.save()
+                    drawContext.canvas.translate(innerInset, innerInset)
                     drawOutline(
-                        outline = outline,
+                        outline = innerMeniscusOutline,
                         brush = innerSpecularBrush,
-                        style = Stroke(width = 1.dp.toPx()),
+                        style = Stroke(width = 0.75.dp.toPx()),
                     )
+                    drawContext.canvas.restore()
                 }
                 if (borderBrush != null) {
-                    drawOutline(
-                        outline = outline,
-                        brush = borderBrush,
-                        style = Stroke(width = strokeWidthPx),
-                    )
+                    if (outerStrokeOutline != null) {
+                        drawContext.canvas.save()
+                        drawContext.canvas.translate(halfStroke, halfStroke)
+                        drawOutline(
+                            outline = outerStrokeOutline,
+                            brush = borderBrush,
+                            style = Stroke(width = strokeWidthPx),
+                        )
+                        drawContext.canvas.restore()
+                    } else {
+                        drawOutline(
+                            outline = outline,
+                            brush = borderBrush,
+                            style = Stroke(width = strokeWidthPx),
+                        )
+                    }
                 }
             }
         }

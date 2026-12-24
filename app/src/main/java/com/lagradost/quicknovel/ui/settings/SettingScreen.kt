@@ -98,6 +98,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -120,6 +121,7 @@ import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.circle
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.UIPreferences
@@ -501,14 +503,14 @@ object SettingScreen : SearchableSettings {
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                                     .border(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                        RoundedCornerShape(10.dp),
+                                        0.75.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                        CircleShape,
                                     )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = "v${BuildConfig.VERSION_NAME}",
@@ -627,12 +629,13 @@ object SettingScreen : SearchableSettings {
                                     Box(
                                         modifier = Modifier
                                             .liquidGlass(
-                                                shape = RoundedCornerShape(14.dp),
+                                                shape = CircleShape,
                                                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                                                 accentGlow = true,
                                             )
+                                            .interactiveFrostTouch(shape = CircleShape)
                                             .clickable(enabled = !clearingCache, onClick = onClearCache)
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
                                     ) {
                                         Text(
                                             text = if (clearingCache) "Clearing…" else "Clear Cache · ${formatByteSize(cacheBytes)}",
@@ -2472,7 +2475,7 @@ private fun AppearancePresetChip(
     Row(
         modifier = Modifier
             .liquidGlass(
-                shape = RoundedCornerShape(14.dp),
+                shape = CircleShape,
                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
             )
             .background(
@@ -2482,10 +2485,11 @@ private fun AppearancePresetChip(
                         Color.Transparent,
                     )
                 ),
-                RoundedCornerShape(14.dp),
+                CircleShape,
             )
+            .interactiveFrostTouch(spotlightColor = accentStart, shape = CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -2549,19 +2553,20 @@ private fun HeroControlCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(Color(0xFF17173A))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0D111A))
                     .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-                        shape = RoundedCornerShape(15.dp),
+                        width = 0.75.dp,
+                        color = Color(0xFFA5D8F3).copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(14.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    painter = painterResource(R.drawable.novel_intent_brand_mark),
                     contentDescription = "Novel Intent logo",
-                    modifier = Modifier.size(44.dp),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             Column(
@@ -2664,6 +2669,7 @@ private fun ChapterUpdatesQuickCard(
                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                 accentGlow = unreadCount > 0,
             )
+            .interactiveFrostTouch(shape = GlassCardShape())
             .clickable(onClick = onOpenUpdateCentre)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2792,7 +2798,8 @@ private fun CommunityFooterLinkButton(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CircleShape)
+            .interactiveFrostTouch(shape = CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -2826,13 +2833,14 @@ private fun HeroStatTile(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
             .border(
-                width = 0.8.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(12.dp),
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                shape = RoundedCornerShape(14.dp),
             )
+            .interactiveFrostTouch(shape = RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

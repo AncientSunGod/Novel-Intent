@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.colorResource
@@ -61,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.CommonActivity
 import com.lagradost.quicknovel.MainAPI
@@ -174,8 +176,17 @@ fun HomeScreenContent(
                                 shape = CircleShape,
                                 label = { Text("${stringResource(R.string.all)} (${apis.size})") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = effectiveSelectedLang == "all",
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                    borderWidth = 0.75.dp,
+                                    selectedBorderWidth = 0.85.dp,
                                 ),
                             )
                         }
@@ -190,8 +201,17 @@ fun HomeScreenContent(
                                 shape = CircleShape,
                                 label = { Text("$flag $label") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = effectiveSelectedLang == lang,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                    borderWidth = 0.75.dp,
+                                    selectedBorderWidth = 0.85.dp,
                                 ),
                             )
                         }
@@ -212,7 +232,8 @@ fun HomeScreenContent(
                     start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
                     end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                     top = innerPadding.calculateTopPadding(),
-                ),
+                )
+                .clipToBounds(),
         ) {
             if (filteredApis.isEmpty()) {
                 Column(
@@ -318,6 +339,7 @@ private fun HomeProviderCard(
                 shape = cardShape,
                 borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.16f),
             )
+            .interactiveFrostTouch(shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -327,7 +349,7 @@ private fun HomeProviderCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -361,6 +383,20 @@ private fun HomeProviderCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.arrow_forward_24px),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

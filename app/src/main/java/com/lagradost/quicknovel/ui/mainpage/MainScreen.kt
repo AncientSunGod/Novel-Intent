@@ -1,6 +1,7 @@
 package com.lagradost.quicknovel.ui.mainpage
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,12 +45,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -169,6 +172,7 @@ fun MainPageScreen(state: MainPageState, action: (MainPageAction) -> Unit) {
                     end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                     top = innerPadding.calculateTopPadding()
                 )
+                .clipToBounds()
         ) {
             val visibleItems = if (state.openQuery) state.query.items else state.filter.items
             val visibleError = if (state.openQuery) state.query.error else state.filter.error
@@ -195,14 +199,20 @@ fun MainPageScreen(state: MainPageState, action: (MainPageAction) -> Unit) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(24.dp),
+                            .padding(24.dp)
+                            .liquidGlass(
+                                shape = RoundedCornerShape(24.dp),
+                                accentGlow = true,
+                            )
+                            .padding(horizontal = 28.dp, vertical = 22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(strokeWidth = 2.5.dp)
                         Text(
                             text = "Loading novels…",
-                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -290,9 +300,14 @@ fun MainPageScreen(state: MainPageState, action: (MainPageAction) -> Unit) {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(8.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = MaterialTheme.shapes.medium,
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .liquidGlass(
+                            shape = RoundedCornerShape(22.dp),
+                            containerAlpha = 0.86f,
+                            borderAlpha = 0.36f,
+                        ),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.32f),
+                    shape = RoundedCornerShape(22.dp),
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -357,18 +372,26 @@ fun SearchResponseDialog(
     val scope = rememberCoroutineScope()
     ModalBottomSheet(
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         onDismissRequest = dismiss,
         modifier = Modifier.fillMaxSize(),
-        dragHandle = { },
-        shape = RectangleShape
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f))
+            )
+        },
     ) {
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
                 .clickable(
                     onClick = {
                         scope.launch {
@@ -378,18 +401,52 @@ fun SearchResponseDialog(
                         }
                     }
                 )
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Text(
-                text = dialog.name,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 20.sp,
-            )
-            Icon(
-                painter = painterResource(R.drawable.arrow_drop_down_24px),
-                tint = MaterialTheme.colorScheme.onBackground,
-                contentDescription = null,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = dialog.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (dialog.items.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                            .padding(horizontal = 9.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "${dialog.items.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.arrow_drop_down_24px),
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
 
         if (dialog.error != null) {

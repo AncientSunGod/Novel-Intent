@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -101,6 +102,7 @@ import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
 import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -310,6 +312,7 @@ fun DownloadScreen(
                         end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                         top = innerPadding.calculateTopPadding()
                     )
+                    .clipToBounds()
             ) { page ->
                 val category = state.categories.getOrNull(page)
                 DownloadRow(
@@ -345,21 +348,16 @@ fun DownloadScreen(
                         } else {
                             (glassStyle.containerAlpha * 0.90f).coerceIn(0.72f, 0.94f)
                         },
-                        borderAlpha = maxOf(glassStyle.borderAlpha * 1.4f, 0.34f),
+                        borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
                         accentGlow = true,
                     )
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
                             )
                         )
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
-                        shape = sortShape,
                     )
                     .clickable(
                         interactionSource = sortInteraction,
@@ -425,6 +423,7 @@ private fun LibraryHeaderActionPill(
                 borderAlpha = if (active) 0.55f else maxOf(glassStyle.borderAlpha, 0.16f),
                 accentGlow = active,
             )
+            .interactiveFrostTouch(shape = CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -442,9 +441,14 @@ private fun LibraryHeaderActionPill(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-5).dp, y = 5.dp)
-                    .size(7.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = CircleShape,
+                    )
             )
         }
     }
@@ -457,13 +461,15 @@ private fun ActiveLibraryFilterPill(
 ) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+        color = Color.Transparent,
         modifier = Modifier
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
+            .liquidGlass(
                 shape = CircleShape,
+                containerAlpha = 0.24f,
+                borderAlpha = 0.42f,
+                accentGlow = true,
             )
+            .interactiveFrostTouch(shape = CircleShape)
             .clickable(onClick = onClear),
     ) {
         Row(
@@ -1754,27 +1760,17 @@ private fun BulkMigrationEntryRow(
     onCycleCandidate: () -> Unit,
 ) {
     val candidate = entry.selectedCandidate
-    val cardColor = when (entry.status) {
-        BulkMigrationStatus.Migrated -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-        BulkMigrationStatus.Failed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
-        BulkMigrationStatus.Matched -> if (entry.includeInMigration) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        }
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
-    }
-
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = cardColor,
+    val entryShape = RoundedCornerShape(18.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(14.dp),
-            ),
+            .liquidGlass(
+                shape = entryShape,
+                accentGlow = entry.status == BulkMigrationStatus.Migrated ||
+                    (entry.status == BulkMigrationStatus.Matched && entry.includeInMigration),
+                borderAlpha = if (entry.status == BulkMigrationStatus.Failed) 0.36f else 0.16f,
+            )
+            .interactiveFrostTouch(shape = entryShape),
     ) {
         Row(
             modifier = Modifier

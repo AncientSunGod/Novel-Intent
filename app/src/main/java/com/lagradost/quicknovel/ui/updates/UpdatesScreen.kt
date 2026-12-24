@@ -4,9 +4,13 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateUtils
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,14 +62,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -75,6 +88,7 @@ import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.quicknovel.CommonActivity.showToast
@@ -187,12 +201,23 @@ object UpdatesScreen : Screen {
             containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
+                val topBarSurface = MaterialTheme.colorScheme.background
+                val dividerColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    topBarSurface.copy(alpha = if (hasWallpaper) 0.78f else 0.96f),
+                                    topBarSurface.copy(alpha = if (hasWallpaper) 0.64f else 0.92f),
+                                    topBarSurface.copy(alpha = if (hasWallpaper) 0.28f else 0.84f),
+                                )
+                            )
+                        )
                         .statusBarsPadding()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -212,12 +237,7 @@ object UpdatesScreen : Screen {
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                        .border(
-                                            width = 0.8.dp,
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                            shape = CircleShape,
-                                        )
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
                                         .padding(horizontal = 10.dp, vertical = 3.dp),
                                 ) {
                                     Text(
@@ -234,23 +254,18 @@ object UpdatesScreen : Screen {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val headerBtnBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                alpha = if (hasWallpaper) 0.48f else 0.72f
-                            )
-                            val headerBtnBorder = MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f)
-                            )
+                            val refreshInteraction = remember { MutableInteractionSource() }
                             IconButton(
                                 onClick = {
                                     UpdatesWorkScheduler.enqueueManualCheckNow(context)
                                     showToast("Checking followed novels for new chapters…")
                                 },
                                 enabled = !snapshot.status.isRunning,
+                                interactionSource = refreshInteraction,
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(headerBtnBg)
-                                    .border(1.dp, headerBtnBorder, CircleShape),
+                                    .glassPressScale(refreshInteraction, pressedScale = 0.92f)
+                                    .liquidGlass(shape = CircleShape),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.refresh),
@@ -261,13 +276,14 @@ object UpdatesScreen : Screen {
                             }
 
                             if (snapshot.unreadCount > 0) {
+                                val markAllInteraction = remember { MutableInteractionSource() }
                                 IconButton(
                                     onClick = { UpdateCenterStore.markAllRead(context) },
+                                    interactionSource = markAllInteraction,
                                     modifier = Modifier
                                         .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(headerBtnBg)
-                                        .border(1.dp, headerBtnBorder, CircleShape),
+                                        .glassPressScale(markAllInteraction, pressedScale = 0.92f)
+                                        .liquidGlass(shape = CircleShape),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.done_all),
@@ -279,13 +295,14 @@ object UpdatesScreen : Screen {
 
                             var sortMenuOpen by remember { mutableStateOf(false) }
                             Box {
+                                val sortInteraction = remember { MutableInteractionSource() }
                                 IconButton(
                                     onClick = { sortMenuOpen = true },
+                                    interactionSource = sortInteraction,
                                     modifier = Modifier
                                         .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(headerBtnBg)
-                                        .border(1.dp, headerBtnBorder, CircleShape),
+                                        .glassPressScale(sortInteraction, pressedScale = 0.92f)
+                                        .liquidGlass(shape = CircleShape),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_sort_24dp),
@@ -322,13 +339,14 @@ object UpdatesScreen : Screen {
                                 }
                             }
 
+                            val tuneInteraction = remember { MutableInteractionSource() }
                             IconButton(
                                 onClick = { showSettingsDialog = true },
+                                interactionSource = tuneInteraction,
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(headerBtnBg)
-                                    .border(1.dp, headerBtnBorder, CircleShape),
+                                    .glassPressScale(tuneInteraction, pressedScale = 0.92f)
+                                    .liquidGlass(shape = CircleShape),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_baseline_tune_24),
@@ -364,6 +382,14 @@ object UpdatesScreen : Screen {
                                 selected = activeTab == tab,
                                 onClick = { activeTab = tab },
                                 shape = CircleShape,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = activeTab == tab,
+                                    borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
+                                    borderWidth = 0.75.dp,
+                                    selectedBorderWidth = 0.85.dp,
+                                ),
                                 label = {
                                     Text(
                                         text = if (badge > 0) "${tab.label} ($badge)" else tab.label,
@@ -373,6 +399,7 @@ object UpdatesScreen : Screen {
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f),
                                 ),
                             )
                         }
@@ -385,6 +412,19 @@ object UpdatesScreen : Screen {
                                         selected = sourceFilter != null,
                                         onClick = { sourceMenuExpanded = true },
                                         shape = CircleShape,
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = sourceFilter != null,
+                                            borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
+                                            borderWidth = 0.75.dp,
+                                            selectedBorderWidth = 0.85.dp,
+                                        ),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f),
+                                        ),
                                         label = {
                                             Text(
                                                 text = sourceFilter ?: "All sources",
@@ -419,6 +459,16 @@ object UpdatesScreen : Screen {
                             }
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.75.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, dividerColor, Color.Transparent)
+                                )
+                            )
+                    )
                 }
             },
         ) { innerPadding ->
@@ -434,7 +484,8 @@ object UpdatesScreen : Screen {
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()),
+                    .padding(top = innerPadding.calculateTopPadding())
+                    .clipToBounds(),
             ) {
                 val showFollowedList = activeTab == UpdatesTab.Followed || activeTab == UpdatesTab.Errors
                 val isEmpty = if (showFollowedList) filteredFollowed.isEmpty() else filteredEntries.isEmpty()
@@ -555,14 +606,28 @@ private fun UpdateStatusBanner(
                     )
                 }
             }
-            TextButton(
-                onClick = onCheckNow,
-                enabled = !status.isRunning && followedCount > 0,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            val checkActionEnabled = !status.isRunning && followedCount > 0
+            Surface(
+                shape = CircleShape,
+                color = if (checkActionEnabled) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = checkActionEnabled, onClick = onCheckNow),
             ) {
                 Text(
                     text = if (status.isRunning) "Checking…" else stringResource(R.string.updates_check_now),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (checkActionEnabled) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
         }
@@ -601,41 +666,140 @@ private fun UpdateEntryCard(
         ).toString()
     }
 
-    val cardShape = OvalRowShape(32.dp)
+    val cardShape = OvalRowShape(26.dp)
+    val coverShape = RoundedCornerShape(12.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    Row(
+    val density = LocalDensity.current
+    val swipeScope = rememberCoroutineScope()
+    val offsetX = remember { Animatable(0f) }
+    val maxSwipePx = remember(density) { with(density) { 104.dp.toPx() } }
+    val thresholdPx = remember(density) { with(density) { 74.dp.toPx() } }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .glassPressScale(interactionSource, pressedScale = 0.976f)
-            .liquidGlass(
-                shape = cardShape,
-                borderAlpha = if (!entry.isRead) maxOf(LocalGlassStyle.current.borderAlpha * 1.3f, 0.24f)
-                else maxOf(LocalGlassStyle.current.borderAlpha, 0.14f),
-                accentGlow = !entry.isRead,
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onOpen,
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(cardShape),
     ) {
-        AsyncImage(
-            model = imageRequest,
-            contentDescription = entry.novelName,
-            contentScale = ContentScale.Crop,
+        // Frosted action rail revealed cleanly when swiping right (Mark Read) or left (Dismiss)
+        val dx = offsetX.value
+        if (abs(dx) > 4f) {
+            val revealFraction = (abs(dx) / thresholdPx).coerceIn(0f, 1f)
+            val isMarkRead = dx > 0f
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(cardShape)
+                    .background(
+                        if (isMarkRead) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f + 0.16f * revealFraction)
+                        else MaterialTheme.colorScheme.error.copy(alpha = 0.12f + 0.14f * revealFraction)
+                    )
+                    .padding(horizontal = 20.dp),
+                contentAlignment = if (isMarkRead) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.graphicsLayer {
+                        alpha = (0.35f + 0.65f * revealFraction)
+                        val s = 0.88f + 0.12f * revealFraction
+                        scaleX = s
+                        scaleY = s
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (isMarkRead) R.drawable.done_all else R.drawable.close_24px
+                        ),
+                        contentDescription = null,
+                        tint = if (isMarkRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = if (isMarkRead) (if (entry.isRead) "Read" else "Mark read") else "Dismiss",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isMarkRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        Row(
             modifier = Modifier
-                .width(52.dp)
-                .height(72.dp)
-                .clip(CircleShape)
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
-                    shape = CircleShape,
-                ),
-        )
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .graphicsLayer {
+                    val dragRatio = (offsetX.value / maxSwipePx).coerceIn(-1f, 1f)
+                    val lift = 1f + abs(dragRatio) * 0.016f
+                    scaleX = lift
+                    scaleY = lift
+                    rotationZ = dragRatio * 0.55f
+                }
+                .pointerInput(entry.id, entry.isRead) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val current = offsetX.value
+                            swipeScope.launch {
+                                when {
+                                    current >= thresholdPx -> {
+                                        if (!entry.isRead) onMarkRead()
+                                        offsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                    current <= -thresholdPx -> {
+                                        offsetX.animateTo(-maxSwipePx * 1.4f, spring(stiffness = Spring.StiffnessMedium))
+                                        onDismiss()
+                                        offsetX.snapTo(0f)
+                                    }
+                                    else -> {
+                                        offsetX.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium))
+                                    }
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            swipeScope.launch {
+                                offsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (offsetX.value + dragAmount * 0.85f)
+                                .coerceIn(-maxSwipePx * 1.15f, if (entry.isRead) maxSwipePx * 0.25f else maxSwipePx)
+                            swipeScope.launch { offsetX.snapTo(next) }
+                        },
+                    )
+                }
+                .glassPressScale(interactionSource, pressedScale = 0.976f)
+                .liquidGlass(
+                    shape = cardShape,
+                    borderAlpha = if (!entry.isRead) maxOf(LocalGlassStyle.current.borderAlpha * 1.25f, 0.22f)
+                    else maxOf(LocalGlassStyle.current.borderAlpha, 0.14f),
+                    accentGlow = !entry.isRead,
+                )
+                .interactiveFrostTouch(shape = cardShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    onClick = onOpen,
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = entry.novelName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(52.dp)
+                    .height(72.dp)
+                    .clip(coverShape)
+                    .border(
+                        width = 0.75.dp,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                        shape = coverShape,
+                    ),
+            )
 
         Column(
             modifier = Modifier.weight(1f),
@@ -731,6 +895,7 @@ private fun UpdateEntryCard(
                 )
             }
         }
+        }
     }
 }
 
@@ -751,15 +916,22 @@ private fun FollowedNovelCard(
             .build()
     }
 
-    val cardShape = PillShape()
+    val cardShape = OvalRowShape(24.dp)
+    val coverShape = RoundedCornerShape(12.dp)
+    val rowInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .glassPressScale(rowInteraction, pressedScale = 0.976f)
             .liquidGlass(
                 shape = cardShape,
-                borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.16f),
+                borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.15f),
             )
-            .clickable(onClick = onOpen)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = ripple(),
+                onClick = onOpen,
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -769,12 +941,13 @@ private fun FollowedNovelCard(
             contentDescription = novel.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(54.dp)
-                .clip(CircleShape)
+                .width(48.dp)
+                .height(66.dp)
+                .clip(coverShape)
                 .border(
-                    width = 1.dp,
+                    width = 0.75.dp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
-                    shape = CircleShape,
+                    shape = coverShape,
                 ),
         )
 
@@ -1000,11 +1173,12 @@ private fun UpdateScheduleDialog(
                         intervalOptions.forEach { hours ->
                             val selected = intervalHours == hours
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = PillShape(),
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .clip(PillShape())
                                     .clickable {
                                         settings.chapterUpdateIntervalHours.set(hours)
                                         UpdatesWorkScheduler.schedulePeriodicCheck(

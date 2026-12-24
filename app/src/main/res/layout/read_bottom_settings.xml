@@ -8,13 +8,21 @@
     android:background="@drawable/white_card"
     android:orientation="vertical">
 
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/sheet_drag_handle" />
+
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/read_settings_tabs"
         style="@style/Theme.Widget.Tabs"
         android:layout_width="match_parent"
         android:layout_height="40dp"
         android:layout_gravity="bottom"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="6dp"
         android:background="@color/transparent"
         android:descendantFocusability="blocksDescendants"
         android:focusable="false"

@@ -2,23 +2,25 @@ package com.lagradost.quicknovel.ui.history
 
 
 import android.annotation.SuppressLint
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,19 +33,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
+import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -103,38 +112,47 @@ fun HistoryScreen(
         containerColor = if (hasWallpaper) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            val sortInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(bottom = 86.dp)
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.44f),
+                    .glassPressScale(sortInteraction, pressedScale = 0.96f)
+                    .liquidGlass(
                         shape = CircleShape,
-                    ),
-                shape = CircleShape,
-                onClick = {
-                    action(ShowSorting)
-                },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 2.dp,
-                    pressedElevation = 4.dp,
-                    focusedElevation = 2.dp,
-                    hoveredElevation = 3.dp
-                ),
-                text = {
-                    Text(stringResource(R.string.filter_dialog_sort_by))
-                },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sort_24dp),
-                        contentDescription = stringResource(R.string.filter_dialog_sort_by)
+                        containerAlpha = 0.80f,
+                        borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha * 1.25f, 0.24f),
+                        accentGlow = true,
                     )
-                },
-                expanded = fabExpanded
-            )
+                    .interactiveFrostTouch(shape = CircleShape)
+                    .clickable(
+                        interactionSource = sortInteraction,
+                        indication = androidx.compose.material3.ripple(),
+                        onClick = { action(ShowSorting) },
+                    )
+                    .padding(
+                        horizontal = if (fabExpanded) 18.dp else 14.dp,
+                        vertical = 13.dp,
+                    ),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sort_24dp),
+                    contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                androidx.compose.animation.AnimatedVisibility(visible = fabExpanded) {
+                    Text(
+                        text = stringResource(R.string.filter_dialog_sort_by),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
         },
         topBar = {
             BaseSearchBar(
@@ -197,6 +215,7 @@ fun HistoryScreen(
                 end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                 top = innerPadding.calculateTopPadding()
             )
+            .clipToBounds()
 
         if (state.loading && state.history.sorted.isEmpty()) {
             androidx.compose.foundation.layout.Box(
@@ -214,19 +233,35 @@ fun HistoryScreen(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                     modifier = Modifier
-                        .liquidGlass(shape = RoundedCornerShape(22.dp))
+                        .liquidGlass(shape = RoundedCornerShape(26.dp), accentGlow = true)
+                        .interactiveFrostTouch(shape = RoundedCornerShape(26.dp))
                         .padding(horizontal = 32.dp, vertical = 28.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_baseline_history_24),
-                        contentDescription = null,
-                        modifier = Modifier.size(44.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_baseline_history_24),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.no_data),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Novels you open will appear here for quick resuming.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }
@@ -236,7 +271,54 @@ fun HistoryScreen(
                 lazyGridState = lazyGridState,
                 modifier = contentPaddingModifier,
                 state = state.history,
-                searchAction = searchAction
+                searchAction = searchAction,
+                header = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "RECENTLY READ",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.4.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                                .padding(horizontal = 9.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "${state.history.sorted.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                },
+                onSwipeOpen = { item ->
+                    action(
+                        ResultAction(
+                            SearchResponseAction(
+                                item,
+                                if (item.downloadState != null) SearchResponseOperation.Read else SearchResponseOperation.Open,
+                            )
+                        )
+                    )
+                },
+                onSwipeDelete = { item ->
+                    action(
+                        ResultAction(
+                            SearchResponseAction(item, SearchResponseOperation.Delete)
+                        )
+                    )
+                },
             )
         }
     }

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -306,6 +307,11 @@ fun HorizontalTextTab(
             contentAlignment = Alignment.CenterStart,
         ) {
             if (animatedWidthPx > 1f) {
+                val dragLift by animateFloatAsState(
+                    targetValue = if (isDragging && !glassStyle.performanceMode) 1.04f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "CategoryTabPillLift",
+                )
                 Box(
                     modifier = Modifier
                         .offset {
@@ -317,12 +323,16 @@ fun HorizontalTextTab(
                         .width(with(density) { animatedWidthPx.toDp() })
                         .height(34.dp)
                         .padding(horizontal = 2.dp)
+                        .graphicsLayer {
+                            scaleX = dragLift
+                            scaleY = dragLift
+                        }
                         .clip(CircleShape)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    activeColor.copy(alpha = if (isDragging) 0.36f else 0.26f),
-                                    activeColor.copy(alpha = if (isDragging) 0.16f else 0.11f),
+                                    activeColor.copy(alpha = if (isDragging) 0.40f else 0.26f),
+                                    activeColor.copy(alpha = if (isDragging) 0.18f else 0.11f),
                                 )
                             )
                         )

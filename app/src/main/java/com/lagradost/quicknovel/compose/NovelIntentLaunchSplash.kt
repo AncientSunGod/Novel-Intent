@@ -3,8 +3,6 @@ package com.lagradost.quicknovel.compose
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -16,12 +14,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,17 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,30 +51,28 @@ import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.quicknovel.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.sin
-import kotlin.random.Random
 
-private data class QiMote(
-    val xFrac: Float,
-    val yFrac: Float,
-    val radiusDp: Float,
-    val speed: Float,
-    val phase: Float,
-    val isGold: Boolean,
-)
+private val VoidObsidian = Color(0xFF07090F)
+private val BrandObsidian = Color(0xFF0D111A)
+private val MoonlightInk = Color(0xFFE8EEF5)
+private val GlacialBlue = Color(0xFFA5D8F3)
+private val MutedSlate = Color(0xFF8C99AB)
+private val ParchmentLight = Color(0xFFDDD8CA)
+private val ParchmentMid = Color(0xFFC3BFB1)
+private val ParchmentEdge = Color(0xFF939289)
+private val SumiCharcoal = Color(0xFF1F2630)
 
 /**
- * Full-screen Xianxia opening sequence rendered once per cold start:
- * 1. The Book of Cosmos awakens with counter-rotating sacred formation rings.
- * 2. A diagonal Sword Intent arc slashes upward from the book spine, releasing
- *    a luminous pillar of sword-qi and twin shockwave rings.
- * 3. Out of the parting starlight mist, the white-robed Xianxia Daoist materializes
- *    above the radiating Book of Cosmos.
- * 4. "Novel Intent · BOOK OF COSMOS" reveals cleanly, then glides into the live app.
+ * Akashic Records cold-start opening sequence in Murim ink-wash manhwa style:
+ * 1. The ancient celestial folio emerges quietly out of an obsidian ink void.
+ * 2. Its cover parts and layered deckle-edged pages genuinely flutter/turn in 3D perspective.
+ * 3. Beneath the turning leaves lies a single illustrated page holding the faceless Daoist.
+ * 4. A sharp dry-brush sumi-e Sword Intent slash cuts across the page with subtle recoil.
+ * 5. The sequence settles cleanly into the minimal 2D NOVEL INTENT brand mark and glides away.
  *
- * Tap anywhere to skip immediately; Performance Mode plays a fast minimal fade.
+ * Tap anywhere to skip immediately; Performance Mode plays a restrained fast fade.
  */
 @Composable
 fun NovelIntentLaunchSplash(
@@ -85,50 +81,48 @@ fun NovelIntentLaunchSplash(
 ) {
     val performanceMode = LocalGlassStyle.current.performanceMode
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current.density
 
     val overlayAlpha = remember { Animatable(1f) }
     val overlayScale = remember { Animatable(1f) }
 
-    // Stage 1: Book of Cosmos + formation rings
-    val emblemScale = remember { Animatable(0.66f) }
-    val emblemAlpha = remember { Animatable(0f) }
-    val ringRotation = remember { Animatable(0f) }
+    // Continuous subtle ink-mist atmosphere
+    val mistDrift = remember { Animatable(0f) }
 
-    // Stage 2: Sword intent slash + vertical beam + shockwaves
-    val slashProgress = remember { Animatable(0f) }
+    // Beat 1: Closed ancient folio
+    val folioAlpha = remember { Animatable(0f) }
+    val folioScale = remember { Animatable(0.90f) }
+    val folioOpenTilt = remember { Animatable(0f) }
+
+    // Beat 2: 6 genuinely turning parchment leaves (0f = resting right, 1f = turned left)
+    val leafCount = 6
+    val leafProgress = remember { List(leafCount) { Animatable(0f) } }
+    val deckAlpha = remember { Animatable(0f) }
+
+    // Beat 3: Faceless Daoist embedded manhwa page
+    val daoistPageAlpha = remember { Animatable(0f) }
+    val daoistPageScale = remember { Animatable(0.97f) }
+    val pageRecoilX = remember { Animatable(0f) }
+    val pageFlashAlpha = remember { Animatable(0f) }
+
+    // Beat 4: Dry-brush sumi-e Sword Intent slash plate
+    val slashReveal = remember { Animatable(0f) }
     val slashAlpha = remember { Animatable(0f) }
-    val beamProgress = remember { Animatable(0f) }
-    val shock1 = remember { Animatable(0f) }
-    val shock2 = remember { Animatable(0f) }
-    val sheenProgress = remember { Animatable(-0.45f) }
+    val slashFadeOut = remember { Animatable(1f) }
+    val slashHairline = remember { Animatable(0f) }
 
-    // Stage 3: White-robed Xianxia Daoist emergence
-    val daoistAlpha = remember { Animatable(0f) }
-    val daoistScale = remember { Animatable(1.08f) }
-    val daoistLiftPx = remember { Animatable(44f) }
+    // Beat 5: Final 2D brand identity
+    val brandAlpha = remember { Animatable(0f) }
+    val brandScale = remember { Animatable(0.92f) }
+    val wordmarkAlpha = remember { Animatable(0f) }
+    val wordmarkShiftY = remember { Animatable(14f) }
+    val dividerFraction = remember { Animatable(0f) }
 
-    // Stage 4: Ambient motes + wordmark
-    val ambientDrift = remember { Animatable(0f) }
-    val textAlpha = remember { Animatable(0f) }
-    val textOffsetY = remember { Animatable(24f) }
-    val accentBarFraction = remember { Animatable(0f) }
+    val calmEaseOut = remember { CubicBezierEasing(0.19f, 1f, 0.22f, 1f) }
+    val pageTurnEase = remember { CubicBezierEasing(0.42f, 0.0f, 0.20f, 1.0f) }
+    val bladeEase = remember { CubicBezierEasing(0.12f, 0.92f, 0.18f, 1.0f) }
 
-    val smoothOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     var isFinishing by remember { mutableStateOf(false) }
-
-    val motes = remember {
-        val rng = Random(2026)
-        List(28) { idx ->
-            QiMote(
-                xFrac = rng.nextFloat(),
-                yFrac = rng.nextFloat(),
-                radiusDp = 1.0f + rng.nextFloat() * 2.1f,
-                speed = 0.08f + rng.nextFloat() * 0.16f,
-                phase = rng.nextFloat() * (2f * PI.toFloat()),
-                isGold = idx % 3 == 0,
-            )
-        }
-    }
 
     val finishOnce: () -> Unit = remember(onFinished) {
         {
@@ -143,7 +137,7 @@ fun NovelIntentLaunchSplash(
         {
             if (!isFinishing) {
                 scope.launch {
-                    overlayAlpha.animateTo(0f, tween(180))
+                    overlayAlpha.animateTo(0f, tween(170))
                     finishOnce()
                 }
             }
@@ -152,120 +146,127 @@ fun NovelIntentLaunchSplash(
 
     LaunchedEffect(performanceMode) {
         if (performanceMode) {
-            emblemScale.snapTo(1f)
-            emblemAlpha.snapTo(1f)
-            daoistAlpha.snapTo(0.85f)
-            daoistScale.snapTo(1f)
-            daoistLiftPx.snapTo(0f)
-            textAlpha.snapTo(1f)
-            textOffsetY.snapTo(0f)
-            accentBarFraction.snapTo(1f)
-            delay(220)
-            overlayAlpha.animateTo(0f, tween(220))
+            brandAlpha.snapTo(1f)
+            brandScale.snapTo(1f)
+            wordmarkAlpha.snapTo(1f)
+            wordmarkShiftY.snapTo(0f)
+            dividerFraction.snapTo(1f)
+            delay(260)
+            overlayAlpha.animateTo(0f, tween(210))
             finishOnce()
             return@LaunchedEffect
         }
 
-        // Continuous slow celestial drift and formation rotation
+        // Ambient ink-mist drift across entire opening
         launch {
-            ringRotation.animateTo(360f, tween(6500, easing = LinearEasing))
-        }
-        launch {
-            ambientDrift.animateTo(1f, tween(2600, easing = LinearEasing))
+            mistDrift.animateTo(1f, tween(3900, easing = LinearEasing))
         }
 
-        // Stage 1: Book of Cosmos awakens
+        // Beat 1 (0 - 920ms): Ancient Akashic Records folio emerges from the obsidian void
+        launch { folioAlpha.animateTo(1f, tween(520, easing = calmEaseOut)) }
+        launch { folioScale.animateTo(1.0f, tween(980, easing = calmEaseOut)) }
+
+        // Beat 2 (660 - 1780ms): Folio yields as fluttering ancient leaves fan and turn over
         launch {
-            emblemAlpha.animateTo(1f, tween(340, easing = smoothOut))
+            delay(620)
+            folioOpenTilt.animateTo(1f, tween(640, easing = pageTurnEase))
         }
         launch {
-            emblemScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.70f,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-            )
+            delay(640)
+            folioAlpha.animateTo(0f, tween(460, easing = calmEaseOut))
+        }
+        launch {
+            delay(620)
+            deckAlpha.animateTo(1f, tween(260, easing = calmEaseOut))
+        }
+        for (i in 0 until leafCount) {
+            launch {
+                val startDelay = 700L + i * 135L
+                delay(startDelay)
+                leafProgress[i].animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 560 + (i % 2) * 55,
+                        easing = pageTurnEase,
+                    ),
+                )
+            }
         }
 
-        // Stage 2: Sword Intent slashes out from the Book of Cosmos
+        // Beat 3 (1260 - 2360ms): Underneath the last flutter sits the faceless Daoist page
         launch {
-            delay(260)
-            slashAlpha.animateTo(1f, tween(120, easing = smoothOut))
-            slashAlpha.animateTo(0f, tween(520, easing = smoothOut))
+            delay(1240)
+            daoistPageAlpha.animateTo(1f, tween(460, easing = calmEaseOut))
         }
         launch {
-            delay(260)
-            slashProgress.animateTo(1f, tween(460, easing = smoothOut))
+            delay(1240)
+            daoistPageScale.animateTo(1.0f, tween(1050, easing = calmEaseOut))
         }
         launch {
-            delay(300)
-            beamProgress.animateTo(1f, tween(380, easing = smoothOut))
-            beamProgress.animateTo(0f, tween(540, easing = smoothOut))
-        }
-        launch {
-            delay(300)
-            shock1.animateTo(1f, tween(840, easing = smoothOut))
-        }
-        launch {
-            delay(430)
-            shock2.animateTo(1f, tween(820, easing = smoothOut))
-        }
-        launch {
-            delay(360)
-            sheenProgress.animateTo(1.48f, tween(640, easing = smoothOut))
+            delay(1680)
+            deckAlpha.animateTo(0f, tween(260, easing = calmEaseOut))
         }
 
-        // Stage 3: White-robed Xianxia Daoist emerges from the parting sword-qi mist
+        // Beat 4 (2120 - 2780ms): Decisive sumi-e Sword Intent slash cuts across the page
         launch {
-            delay(380)
-            daoistAlpha.animateTo(1f, tween(680, easing = smoothOut))
+            delay(2120)
+            slashAlpha.animateTo(1f, tween(70, easing = LinearEasing))
+            delay(460)
+            slashFadeOut.animateTo(0f, tween(420, easing = calmEaseOut))
         }
         launch {
-            delay(380)
-            daoistScale.animateTo(1f, tween(920, easing = smoothOut))
+            delay(2120)
+            slashReveal.animateTo(1f, tween(270, easing = bladeEase))
         }
         launch {
-            delay(380)
-            daoistLiftPx.animateTo(0f, tween(860, easing = smoothOut))
+            delay(2200)
+            slashHairline.animateTo(1f, tween(420, easing = calmEaseOut))
+        }
+        launch {
+            delay(2190)
+            pageFlashAlpha.animateTo(0.16f, tween(60, easing = LinearEasing))
+            pageFlashAlpha.animateTo(0f, tween(280, easing = calmEaseOut))
+        }
+        launch {
+            delay(2190)
+            pageRecoilX.animateTo(-7f, tween(55, easing = LinearEasing))
+            pageRecoilX.animateTo(3f, tween(75, easing = calmEaseOut))
+            pageRecoilX.animateTo(0f, tween(180, easing = calmEaseOut))
         }
 
-        // Stage 4: Wordmark reveal
+        // Beat 5 (2660 - 3560ms): Transition cleanly into the minimal 2D NOVEL INTENT mark
         launch {
-            delay(680)
-            textAlpha.animateTo(1f, tween(440, easing = smoothOut))
+            delay(2600)
+            daoistPageAlpha.animateTo(0f, tween(420, easing = calmEaseOut))
         }
         launch {
-            delay(680)
-            textOffsetY.animateTo(0f, tween(480, easing = smoothOut))
+            delay(2700)
+            brandAlpha.animateTo(1f, tween(440, easing = calmEaseOut))
         }
         launch {
-            delay(760)
-            accentBarFraction.animateTo(1f, tween(460, easing = smoothOut))
+            delay(2700)
+            brandScale.animateTo(1f, tween(520, easing = calmEaseOut))
+        }
+        launch {
+            delay(2860)
+            wordmarkAlpha.animateTo(1f, tween(380, easing = calmEaseOut))
+        }
+        launch {
+            delay(2860)
+            wordmarkShiftY.animateTo(0f, tween(420, easing = calmEaseOut))
+        }
+        launch {
+            delay(2940)
+            dividerFraction.animateTo(1f, tween(380, easing = calmEaseOut))
         }
 
-        // Hold briefly so the Daoist + Book of Cosmos scene breathes, then glide into the app
-        delay(1920)
+        // Calm final hold before dissolving into the live app
+        delay(3580)
         launch {
-            overlayScale.animateTo(1.06f, tween(320, easing = smoothOut))
+            overlayScale.animateTo(1.035f, tween(310, easing = calmEaseOut))
         }
-        overlayAlpha.animateTo(0f, tween(320, easing = smoothOut))
+        overlayAlpha.animateTo(0f, tween(310, easing = calmEaseOut))
         finishOnce()
-    }
-
-    val cosmicVoid = Color(0xFF010510)
-    val iceCyan = Color(0xFF38BDF8)
-    val royalViolet = Color(0xFFA78BFA)
-    val celestialGold = Color(0xFFF6D37A)
-
-    val rimBrush = remember {
-        Brush.linearGradient(
-            colors = listOf(
-                iceCyan.copy(alpha = 0.90f),
-                celestialGold.copy(alpha = 0.72f),
-                royalViolet.copy(alpha = 0.85f),
-            )
-        )
     }
 
     Box(
@@ -276,7 +277,7 @@ fun NovelIntentLaunchSplash(
                 scaleX = overlayScale.value
                 scaleY = overlayScale.value
             }
-            .background(cosmicVoid)
+            .background(VoidObsidian)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -284,327 +285,365 @@ fun NovelIntentLaunchSplash(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // Layer 1: White-robed Xianxia Daoist & hovering celestial sword painting
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = daoistAlpha.value
-                    scaleX = daoistScale.value
-                    scaleY = daoistScale.value
-                    translationY = daoistLiftPx.value - 24f
-                },
-        ) {
-            Image(
-                painter = painterResource(R.drawable.xianxia_daoist_sword),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            // Seamless vignette fading all edges into #010510 so there are zero hard borders
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to cosmicVoid.copy(alpha = 0.86f),
-                            0.18f to cosmicVoid.copy(alpha = 0.16f),
-                            0.52f to Color.Transparent,
-                            0.74f to cosmicVoid.copy(alpha = 0.56f),
-                            0.90f to cosmicVoid.copy(alpha = 0.94f),
-                            1.0f to cosmicVoid,
-                        )
-                    )
-            )
-        }
-
-        // Layer 2: Drifting celestial qi motes & vertical sword-intent pillar beam
+        // Atmosphere Layer: restrained horizontal sumi-e ink-mist washes (no glowing orbs/sparkles)
         if (!performanceMode) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val drift = ambientDrift.value
+                val drift = mistDrift.value
 
-                // Ascending pillar of pure sword-qi linking the Book of Cosmos to the Daoist's blade
-                val beam = beamProgress.value
-                if (beam > 0.01f) {
-                    val beamWidth = (26.dp.toPx()) * (0.4f + beam * 0.8f)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                royalViolet.copy(alpha = 0.16f * beam),
-                                iceCyan.copy(alpha = 0.42f * beam),
-                                Color.White.copy(alpha = 0.58f * beam),
-                                iceCyan.copy(alpha = 0.42f * beam),
-                                royalViolet.copy(alpha = 0.16f * beam),
-                                Color.Transparent,
-                            ),
-                            startX = w * 0.5f - beamWidth,
-                            endX = w * 0.5f + beamWidth,
+                val mistY1 = h * (0.28f + sin(drift * 3.14f) * 0.018f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            GlacialBlue.copy(alpha = 0.045f),
+                            MoonlightInk.copy(alpha = 0.03f),
+                            Color.Transparent,
                         ),
-                        topLeft = Offset(w * 0.5f - beamWidth, h * 0.06f),
-                        size = Size(beamWidth * 2f, h * 0.72f),
-                    )
-                }
+                        startX = -w * 0.35f + drift * w * 0.55f,
+                        endX = w * 0.95f + drift * w * 0.45f,
+                    ),
+                    topLeft = Offset(0f, mistY1 - h * 0.14f),
+                    size = Size(w, h * 0.28f),
+                )
 
-                // Twinkling drifting starlight & golden qi particles
-                for (m in motes) {
-                    val y = ((m.yFrac - drift * m.speed) % 1f + 1f) % 1f
-                    val twinkle = (0.45f + 0.55f * sin(drift * 2f * PI.toFloat() * 1.4f + m.phase))
-                    val x = m.xFrac + sin(drift * 2f * PI.toFloat() + m.phase) * 0.012f
-                    val color = if (m.isGold) celestialGold else iceCyan
-                    val rPx = m.radiusDp.dp.toPx()
-                    drawCircle(
-                        color = color.copy(alpha = 0.45f * twinkle),
-                        radius = rPx * 2.4f,
-                        center = Offset(x * w, y * h),
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.78f * twinkle),
-                        radius = rPx * 0.75f,
-                        center = Offset(x * w, y * h),
+                val mistY2 = h * (0.72f - sin(drift * 2.4f) * 0.015f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MoonlightInk.copy(alpha = 0.032f),
+                            GlacialBlue.copy(alpha = 0.038f),
+                            Color.Transparent,
+                        ),
+                        startX = w * 0.15f - drift * w * 0.38f,
+                        endX = w * 1.25f - drift * w * 0.35f,
+                    ),
+                    topLeft = Offset(0f, mistY2 - h * 0.12f),
+                    size = Size(w, h * 0.24f),
+                )
+            }
+        }
+
+        // BEAT 3 (underneath fluttering pages): The Faceless Daoist embedded page
+        val pageA = daoistPageAlpha.value
+        if (pageA > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .aspectRatio(0.746f)
+                    .graphicsLayer {
+                        alpha = pageA
+                        scaleX = daoistPageScale.value
+                        scaleY = daoistPageScale.value
+                        translationX = pageRecoilX.value * density
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.akashic_daoist_page),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+                // Soft vignette edges blending the illustrated page gently into obsidian void
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                0.0f to Color.Transparent,
+                                0.62f to Color.Transparent,
+                                1.0f to VoidObsidian.copy(alpha = 0.88f),
+                            )
+                        )
+                )
+                // Subtle cool ink-mist wash drifting across the upper page atmosphere
+                val drift = mistDrift.value
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to VoidObsidian.copy(alpha = 0.30f),
+                                0.34f to GlacialBlue.copy(alpha = 0.06f * (0.6f + 0.4f * sin(drift * 4f))),
+                                0.56f to Color.Transparent,
+                                1.0f to VoidObsidian.copy(alpha = 0.58f),
+                            )
+                        )
+                )
+                // Brief cool moonlight impact flash when Sword Intent cuts the page
+                val flash = pageFlashAlpha.value
+                if (flash > 0.004f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MoonlightInk.copy(alpha = flash)),
                     )
                 }
             }
         }
 
-        // Layer 3: Lower-center focal anchor — Book of Cosmos emblem + Sword Intent slash + Wordmark
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 28.dp, vertical = 56.dp),
-        ) {
+        // BEAT 2: Genuinely fluttering & turning ancient parchment pages fanning across the spine
+        val dAlpha = deckAlpha.value
+        if (!performanceMode && dAlpha > 0.005f) {
             Box(
-                modifier = Modifier.size(182.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .aspectRatio(0.746f)
+                    .graphicsLayer { alpha = dAlpha },
                 contentAlignment = Alignment.Center,
             ) {
-                if (!performanceMode) {
-                    val dashedGold = remember {
-                        PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
+                // Draw back-to-front so earlier turning leaves sweep cleanly over later ones
+                for (i in leafCount - 1 downTo 0) {
+                    val p = leafProgress[i].value
+                    if (p >= 0.995f) continue
+                    val angle = -172f * p
+                    val leafOpacity = when {
+                        p < 0.72f -> 1f
+                        else -> (1f - (p - 0.72f) / 0.28f).coerceIn(0f, 1f)
                     }
-                    val dashedCyan = remember {
-                        PathEffect.dashPathEffect(floatArrayOf(6f, 12f), 0f)
-                    }
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val maxR = size.minDimension / 2f
-                        val rot = ringRotation.value
-                        val emAlpha = emblemAlpha.value
+                    val pageTint = if (i % 2 == 0) ParchmentLight else ParchmentMid
+                    val spineShadow = (0.14f + 0.34f * abs(sin(p * 3.14159f))).coerceIn(0f, 0.52f)
+                    val flutterWave = sin(p * 3.14159f) * (10f - i * 1.1f)
 
-                        // Sacred Daoist orbital formation rings around the Book of Cosmos
-                        rotate(degrees = rot, pivot = center) {
-                            drawCircle(
-                                color = celestialGold.copy(alpha = 0.34f * emAlpha),
-                                radius = maxR * 0.68f,
-                                center = center,
-                                style = Stroke(width = 1.2.dp.toPx(), pathEffect = dashedGold),
-                            )
-                        }
-                        rotate(degrees = -rot * 1.4f, pivot = center) {
-                            drawCircle(
-                                color = iceCyan.copy(alpha = 0.40f * emAlpha),
-                                radius = maxR * 0.56f,
-                                center = center,
-                                style = Stroke(width = 1.1.dp.toPx(), pathEffect = dashedCyan),
-                            )
-                        }
-
-                        // Expanding sword-qi shockwave rings
-                        val r1 = shock1.value
-                        if (r1 > 0f && r1 < 1f) {
-                            drawCircle(
-                                color = iceCyan.copy(alpha = (1f - r1) * 0.58f),
-                                radius = maxR * (0.44f + r1 * 0.56f),
-                                center = center,
-                                style = Stroke(width = (3.4f - r1 * 2.2f).coerceAtLeast(1f).dp.toPx()),
-                            )
-                        }
-                        val r2 = shock2.value
-                        if (r2 > 0f && r2 < 1f) {
-                            drawCircle(
-                                color = celestialGold.copy(alpha = (1f - r2) * 0.44f),
-                                radius = maxR * (0.42f + r2 * 0.58f),
-                                center = center,
-                                style = Stroke(width = (2.4f - r2 * 1.4f).coerceAtLeast(1f).dp.toPx()),
-                            )
-                        }
-
-                        // Sweeping diagonal crescent Sword Intent slash arc
-                        val sAlpha = slashAlpha.value
-                        val sProg = slashProgress.value
-                        if (sAlpha > 0.01f && sProg > 0.01f) {
-                            val arcDiameter = size.minDimension * 1.08f
-                            val arcTopLeft = Offset(
-                                (size.width - arcDiameter) / 2f,
-                                (size.height - arcDiameter) / 2f,
-                            )
-                            val arcSize = Size(arcDiameter, arcDiameter)
-                            rotate(degrees = -34f, pivot = center) {
-                                // Outer cyan/violet energy wake
-                                drawArc(
-                                    brush = Brush.sweepGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            royalViolet.copy(alpha = 0.65f * sAlpha),
-                                            iceCyan.copy(alpha = 0.90f * sAlpha),
-                                            Color.White.copy(alpha = 0.95f * sAlpha),
-                                        ),
-                                        center = center,
-                                    ),
-                                    startAngle = -140f + sProg * 36f,
-                                    sweepAngle = (155f * sProg).coerceAtLeast(4f),
-                                    useCenter = false,
-                                    topLeft = arcTopLeft,
-                                    size = arcSize,
-                                    style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                cameraDistance = 15f * density
+                                transformOrigin = TransformOrigin(0.06f, 0.5f)
+                                rotationY = angle
+                                rotationZ = flutterWave * 0.25f
+                                translationX = i * 1.8f * density
+                                translationY = -flutterWave * 0.6f * density
+                                alpha = leafOpacity
+                            }
+                            .clip(RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to SumiCharcoal.copy(alpha = 0.55f),
+                                    0.07f to ParchmentEdge.copy(alpha = 0.96f),
+                                    0.22f to pageTint.copy(alpha = 0.96f),
+                                    0.86f to pageTint.copy(alpha = 0.92f),
+                                    1.0f to ParchmentEdge.copy(alpha = 0.85f),
                                 )
-                                // Razor-sharp white-gold sword edge core
-                                drawArc(
-                                    color = Color.White.copy(alpha = 0.95f * sAlpha),
-                                    startAngle = -132f + sProg * 38f,
-                                    sweepAngle = (135f * sProg).coerceAtLeast(4f),
-                                    useCenter = false,
-                                    topLeft = arcTopLeft,
-                                    size = arcSize,
-                                    style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
+                            )
+                            .border(
+                                width = 0.6.dp,
+                                color = SumiCharcoal.copy(alpha = 0.28f),
+                                shape = RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp),
+                            ),
+                    ) {
+                        // Subtle painted ink-wash mountain contour & ruled margin lines on each leaf
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val ink = SumiCharcoal.copy(alpha = 0.14f)
+                            drawLine(ink, Offset(w * 0.14f, h * 0.10f), Offset(w * 0.14f, h * 0.90f), strokeWidth = 1.dp.toPx())
+                            drawLine(ink, Offset(w * 0.88f, h * 0.10f), Offset(w * 0.88f, h * 0.90f), strokeWidth = 0.8.dp.toPx())
+                            val lines = 7
+                            for (row in 0 until lines) {
+                                val ly = h * (0.19f + row * 0.095f)
+                                val lineStart = w * (0.22f + ((i + row) % 3) * 0.03f)
+                                val lineEnd = w * (0.78f - ((i * 2 + row) % 4) * 0.04f)
+                                drawLine(
+                                    color = SumiCharcoal.copy(alpha = 0.10f),
+                                    start = Offset(lineStart, ly),
+                                    end = Offset(lineEnd, ly),
+                                    strokeWidth = 0.9.dp.toPx(),
                                 )
                             }
-
-                            // Subtle traveling star glint at the tip of the sword intent
-                            val tipAngle = ((-132f + 173f * sProg - 34f) * PI / 180.0)
-                            val tipRadius = arcDiameter / 2f
-                            val tipPos = Offset(
-                                center.x + (cos(tipAngle) * tipRadius).toFloat(),
-                                center.y + (sin(tipAngle) * tipRadius).toFloat(),
-                            )
-                            drawCircle(
-                                color = celestialGold.copy(alpha = 0.72f * sAlpha),
-                                radius = 11.dp.toPx(),
-                                center = tipPos,
-                            )
-                            drawCircle(
-                                color = Color.White.copy(alpha = sAlpha),
-                                radius = 4.dp.toPx(),
-                                center = tipPos,
-                            )
-                        }
-                    }
-                }
-
-                // Soft radial halo glowing behind the Book of Cosmos
-                Box(
-                    modifier = Modifier
-                        .size(128.dp)
-                        .graphicsLayer {
-                            alpha = emblemAlpha.value * 0.78f
-                            scaleX = emblemScale.value * 1.14f
-                            scaleY = emblemScale.value * 1.14f
-                        }
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    iceCyan.copy(alpha = 0.42f),
-                                    royalViolet.copy(alpha = 0.22f),
-                                    Color.Transparent,
-                                )
-                            )
-                        )
-                )
-
-                // Book of Cosmos App Logo Medallion
-                Box(
-                    modifier = Modifier
-                        .size(94.dp)
-                        .graphicsLayer {
-                            alpha = emblemAlpha.value
-                            scaleX = emblemScale.value
-                            scaleY = emblemScale.value
-                        }
-                        .shadow(
-                            elevation = 24.dp,
-                            shape = CircleShape,
-                            ambientColor = iceCyan.copy(alpha = 0.72f),
-                            spotColor = royalViolet.copy(alpha = 0.65f),
-                        )
-                        .clip(CircleShape)
-                        .background(Color(0xFF030617))
-                        .border(width = 1.6.dp, brush = rimBrush, shape = CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.book_of_cosmos_logo),
-                        contentDescription = "Novel Intent",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-
-                    if (!performanceMode) {
-                        val sheen = sheenProgress.value
-                        if (sheen in -0.38f..1.40f) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val startX = size.width * sheen - size.width * 0.35f
-                                drawRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            Color.White.copy(alpha = 0.36f),
-                                            Color.Transparent,
-                                        ),
-                                        start = Offset(startX, 0f),
-                                        end = Offset(startX + size.width * 0.44f, size.height),
+                            // Turning crease shading cast across the leaf
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = spineShadow * 0.65f),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = spineShadow * 0.35f),
                                     )
                                 )
-                            }
+                            )
                         }
                     }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.graphicsLayer {
-                    alpha = textAlpha.value
-                    translationY = textOffsetY.value
-                },
+        // BEAT 1: Ancient Akashic Records floating folio emerging out of the obsidian void
+        val fAlpha = folioAlpha.value
+        if (fAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.74f)
+                    .aspectRatio(0.746f)
+                    .graphicsLayer {
+                        alpha = fAlpha
+                        cameraDistance = 14f * density
+                        transformOrigin = TransformOrigin(0.20f, 0.5f)
+                        rotationY = -26f * folioOpenTilt.value
+                        scaleX = folioScale.value
+                        scaleY = folioScale.value
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "Novel Intent",
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.9.sp,
+                Image(
+                    painter = painterResource(R.drawable.akashic_records_folio),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
-                        .width(86.dp * accentBarFraction.value.coerceIn(0f, 1f))
-                        .height(2.5.dp)
-                        .clip(RoundedCornerShape(99.dp))
+                        .fillMaxSize()
                         .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    iceCyan,
-                                    celestialGold,
-                                    royalViolet,
-                                    Color.Transparent,
-                                )
+                            Brush.radialGradient(
+                                0.0f to Color.Transparent,
+                                0.60f to Color.Transparent,
+                                1.0f to VoidObsidian.copy(alpha = 0.92f),
                             )
                         )
                 )
-                Spacer(modifier = Modifier.height(9.dp))
-                Text(
-                    text = "BOOK OF COSMOS",
-                    color = celestialGold.copy(alpha = 0.88f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 3.2.sp,
+            }
+        }
+
+        // BEAT 4: Sharp sumi-e dry-brush Sword Intent slash sweeping across the Daoist page
+        val sAlpha = slashAlpha.value * slashFadeOut.value
+        val sReveal = slashReveal.value
+        if (!performanceMode && sAlpha > 0.005f && sReveal > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .aspectRatio(0.77f)
+                    .graphicsLayer {
+                        alpha = sAlpha
+                        scaleX = 0.95f + 0.11f * sReveal
+                        scaleY = 0.95f + 0.11f * sReveal
+                        rotationZ = -6f + 6f * sReveal
+                    }
+                    .drawWithContent {
+                        // Sweep the brush slash diagonally from bottom-left to top-right
+                        val revealW = size.width * (0.15f + 0.85f * sReveal)
+                        val revealTop = size.height * (1f - sReveal).coerceIn(0f, 0.85f) * 0.6f
+                        clipRect(left = 0f, top = revealTop, right = revealW, bottom = size.height) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.akashic_sword_intent),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
                 )
+            }
+
+            // Ultra-thin horizontal ink-hairline shock trails radiating quietly outward
+            val lineProg = slashHairline.value
+            if (lineProg > 0.01f && lineProg < 1f) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cx = size.width * 0.50f
+                    val cy = size.height * 0.50f
+                    val reach = size.width * (0.18f + 0.36f * lineProg)
+                    val lineAlpha = (1f - lineProg) * 0.45f * slashFadeOut.value
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                GlacialBlue.copy(alpha = lineAlpha),
+                                MoonlightInk.copy(alpha = lineAlpha * 1.15f),
+                                GlacialBlue.copy(alpha = lineAlpha),
+                                Color.Transparent,
+                            ),
+                            startX = cx - reach,
+                            endX = cx + reach,
+                        ),
+                        start = Offset(cx - reach, cy + 28.dp.toPx() - lineProg * 14.dp.toPx()),
+                        end = Offset(cx + reach, cy - 28.dp.toPx() - lineProg * 14.dp.toPx()),
+                        strokeWidth = 1.2.dp.toPx(),
+                    )
+                }
+            }
+        }
+
+        // BEAT 5: Clean 2D NOVEL INTENT identity resolve
+        val bAlpha = brandAlpha.value
+        val wAlpha = wordmarkAlpha.value
+        if (bAlpha > 0.005f || wAlpha > 0.005f) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 32.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(104.dp)
+                        .graphicsLayer {
+                            alpha = bAlpha
+                            scaleX = brandScale.value
+                            scaleY = brandScale.value
+                        }
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(BrandObsidian)
+                        .border(
+                            width = 0.75.dp,
+                            color = GlacialBlue.copy(alpha = 0.24f),
+                            shape = RoundedCornerShape(26.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.novel_intent_brand_mark),
+                        contentDescription = "Novel Intent",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = wAlpha
+                        translationY = wordmarkShiftY.value * density
+                    },
+                ) {
+                    Text(
+                        text = "NOVEL INTENT",
+                        color = MoonlightInk,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 4.6.sp,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(64.dp * dividerFraction.value.coerceIn(0f, 1f))
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        GlacialBlue.copy(alpha = 0.80f),
+                                        Color.Transparent,
+                                    )
+                                )
+                            )
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "AKASHIC RECORDS",
+                        color = MutedSlate,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 3.8.sp,
+                    )
+                }
             }
         }
     }

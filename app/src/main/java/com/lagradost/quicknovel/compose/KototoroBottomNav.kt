@@ -274,6 +274,11 @@ fun KototoroBottomNav(
             ) {
                 if (isDragging || settledSlot >= 0) {
                     val horizontalInsetPx = with(density) { 5.dp.toPx() }
+                    val pillLiftScale by animateFloatAsState(
+                        targetValue = if (isDragging && !glassStyle.performanceMode) 1.045f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "KototoroNavPillLift",
+                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -285,12 +290,17 @@ fun KototoroBottomNav(
                             }
                             .width((slotWidthDp - 10.dp).coerceAtLeast(44.dp))
                             .height(52.dp)
+                            .graphicsLayer {
+                                scaleX = pillLiftScale
+                                scaleY = pillLiftScale
+                                translationY = if (isDragging && !glassStyle.performanceMode) -1.5.dp.toPx() else 0f
+                            }
                             .clip(pillShape)
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        activeColor.copy(alpha = if (isDragging) 0.36f else 0.28f),
-                                        activeColor.copy(alpha = if (isDragging) 0.16f else 0.11f),
+                                        activeColor.copy(alpha = if (isDragging) 0.40f else 0.28f),
+                                        activeColor.copy(alpha = if (isDragging) 0.18f else 0.11f),
                                     )
                                 )
                             )
@@ -359,7 +369,12 @@ fun KototoroBottomNav(
                                             .offset(x = 8.dp, y = (-4).dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.error)
-                                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                                            .border(
+                                                width = 1.dp,
+                                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                                shape = CircleShape,
+                                            )
+                                            .padding(horizontal = 4.5.dp, vertical = 1.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(

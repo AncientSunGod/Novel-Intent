@@ -143,6 +143,7 @@ import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.WhiteFilterChip
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -1191,6 +1192,10 @@ object ResultScreen {
                                 ),
                                 shape = heroPosterShape,
                             )
+                            .interactiveFrostTouch(
+                                spotlightColor = auraTint,
+                                shape = heroPosterShape,
+                            )
                             .indication(
                                 interactionSource = posterInteractionSource,
                                 indication = ripple()
@@ -1983,10 +1988,10 @@ object ResultScreen {
         val isRead = response.chaptersRead?.get(chapter.index) == true
         val rowShape = OvalRowShape(28.dp)
         val rowInteractionSource = remember { MutableInteractionSource() }
-        val backgroundColor = when {
-            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-            isRead -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.34f)
-            else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f)
+        val rowContainerAlpha = when {
+            isSelected -> 0.72f
+            isRead -> (glassStyle.containerAlpha * 0.62f).coerceAtLeast(0.28f)
+            else -> glassStyle.containerAlpha
         }
 
         val contentColor = MaterialTheme.colorScheme.onBackground
@@ -2000,11 +2005,15 @@ object ResultScreen {
                     .padding(horizontal = MaterialTheme.padding.small, vertical = 2.dp)
                     .glassPressScale(rowInteractionSource, pressedScale = 0.98f)
                     .clip(rowShape)
-                    .background(backgroundColor)
                     .liquidGlass(
                         shape = rowShape,
+                        containerAlpha = rowContainerAlpha,
                         accentGlow = isSelected,
                         borderAlpha = maxOf(glassStyle.borderAlpha * if (isRead) 0.55f else 1.0f, 0.08f),
+                    )
+                    .interactiveFrostTouch(
+                        spotlightColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                        shape = rowShape,
                     )
                     .combinedClickable(
                         interactionSource = rowInteractionSource,

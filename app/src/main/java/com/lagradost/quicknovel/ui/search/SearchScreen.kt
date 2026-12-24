@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -72,6 +74,7 @@ import com.lagradost.cloudstream4.compose.MultiSelectDialog
 import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.rememberAppSettings
@@ -269,7 +272,8 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                             start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
                             end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                             top = innerPadding.calculateTopPadding()
-                        ),
+                        )
+                        .clipToBounds(),
                     contentPadding = PaddingValues(bottom = 104.dp),
                 ) {
                     items(state.searchRows, key = { item -> item.name }) { row ->
@@ -296,11 +300,44 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                         start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
                         end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                         top = innerPadding.calculateTopPadding()
-                    ),
+                    )
+                    .clipToBounds(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 108.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (state.shownMainPageApis.isNotEmpty()) {
+                    item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "SEARCH SOURCES",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.4.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                                    .padding(horizontal = 9.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "${state.shownMainPageApis.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
+                }
                 items(state.shownMainPageApis, key = { item -> item.name }) { api ->
                     MainAPIItem(api = api, action = action)
                 }
@@ -384,6 +421,7 @@ fun MainAPIItem(
                 shape = cardShape,
                 borderAlpha = 0.16f,
             )
+            .interactiveFrostTouch(spotlightColor = subtleTint, shape = cardShape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
@@ -482,6 +520,7 @@ private fun SearchRow(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val headerShape = PillShape()
+        val headerInteraction = remember { MutableInteractionSource() }
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -489,14 +528,20 @@ private fun SearchRow(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .height(52.dp)
+                .glassPressScale(headerInteraction, pressedScale = 0.978f)
                 .liquidGlass(
                     shape = headerShape,
                     borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.14f),
                 )
-                .clickable(onClick = {
-                    action(HomeAction.OpenRow(row))
-                })
-                .padding(start = 10.dp, end = 10.dp)
+                .interactiveFrostTouch(spotlightColor = rowTint, shape = headerShape)
+                .clickable(
+                    interactionSource = headerInteraction,
+                    indication = ripple(),
+                    onClick = {
+                        action(HomeAction.OpenRow(row))
+                    },
+                )
+                .padding(start = 10.dp, end = 12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
