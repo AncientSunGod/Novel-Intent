@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -125,12 +126,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.BlackTextField
 import com.lagradost.cloudstream4.compose.Colors
 import com.lagradost.cloudstream4.compose.CoverAuraCache
+import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
+import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.OvalRowShape
@@ -142,6 +146,7 @@ import com.lagradost.cloudstream4.compose.SingleSelectDialog
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.WhiteFilterChip
 import com.lagradost.cloudstream4.compose.circle
+import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
@@ -274,82 +279,166 @@ object ResultScreen {
         val selectedSize = selection.cardinality()
         val isSingle = selectedSize == 1
 
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = MaterialTheme.colorScheme.onBackground
+        val glassStyle = LocalGlassStyle.current
+        val dockShape = OvalRowShape(28.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        top = MaterialTheme.padding.medium,
-                        start = MaterialTheme.padding.medium,
-                        end = MaterialTheme.padding.medium
-                    ),
+                    .clip(dockShape)
+                    .liquidGlass(
+                        shape = dockShape,
+                        containerAlpha = (glassStyle.containerAlpha + 0.12f).coerceIn(0.68f, 0.94f),
+                        borderAlpha = maxOf(glassStyle.borderAlpha * 1.25f, 0.18f),
+                        accentGlow = true,
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.selected_format, selectedSize),
-                    style = MaterialTheme.typography.titleLarge
-                )
-
-                BottomAppBar(
-                    contentColor = MaterialTheme.colorScheme.onBackground,
-                    containerColor = Color.Transparent,
-                    tonalElevation = 0.dp
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val modifier = Modifier.weight(1.0f)
-
-                    IconButton(modifier = modifier, onClick = {
-                        onAction(SelectChapters(BitSet()))
-                    }) {
-                        Icon(
-                            painter = painterResource(R.drawable.close_24px),
-                            contentDescription = stringResource(R.string.close)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                            .border(
+                                0.75.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
+                                CircleShape,
+                            )
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.selected_format, selectedSize),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
 
+                    val closeInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .glassPressScale(closeInteraction, pressedScale = 0.90f)
+                            .clip(CircleShape)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                            )
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = { onAction(SelectChapters(BitSet())) },
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.close_24px),
+                            contentDescription = stringResource(R.string.close),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                @Composable
+                fun SelectionDockAction(
+                    iconRes: Int,
+                    description: String?,
+                    accent: Boolean = false,
+                    onClick: () -> Unit,
+                ) {
+                    val itemInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .glassPressScale(itemInteraction, pressedScale = 0.90f)
+                            .clip(CircleShape)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = if (accent) {
+                                    0.78f
+                                } else {
+                                    (glassStyle.containerAlpha * 0.80f).coerceAtLeast(0.36f)
+                                },
+                                accentGlow = accent,
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
+                            )
+                            .interactiveFrostTouch(
+                                spotlightColor = if (accent) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                                shape = CircleShape,
+                            )
+                            .clickable(
+                                interactionSource = itemInteraction,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = onClick,
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = description,
+                            tint = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
                     if (isSingle) {
                         val index = selection.nextSetBit(0)
                         if (index > 0) {
-                            IconButton(modifier = modifier, onClick = {
-                                onAction(
-                                    SelectChapters(
-                                        newSelection = BitSet().apply { set(0, index + 1) },
+                            SelectionDockAction(
+                                iconRes = if (state.chapters.sortingMethod == ChapterSortingMethodType.RevAscending) {
+                                    R.drawable.move_selection_down
+                                } else {
+                                    R.drawable.move_selection_up
+                                },
+                                description = null,
+                                onClick = {
+                                    onAction(
+                                        SelectChapters(
+                                            newSelection = BitSet().apply { set(0, index + 1) },
+                                        )
                                     )
-                                )
-                            }) {
-                                Icon(
-                                    painter = if (state.chapters.sortingMethod == ChapterSortingMethodType.RevAscending) {
-                                        painterResource(R.drawable.move_selection_down)
-                                    } else {
-                                        painterResource(R.drawable.move_selection_up)
-                                    },
-                                    contentDescription = null
-                                )
-                            }
+                                },
+                            )
                         }
                         if (index + 1 < state.chapters.data.size) {
-                            IconButton(modifier = modifier, onClick = {
-                                onAction(
-                                    SelectChapters(
-                                        newSelection = BitSet().apply {
-                                            set(
-                                                index,
-                                                state.chapters.data.size
-                                            )
-                                        },
+                            SelectionDockAction(
+                                iconRes = if (state.chapters.sortingMethod != ChapterSortingMethodType.RevAscending) {
+                                    R.drawable.move_selection_down
+                                } else {
+                                    R.drawable.move_selection_up
+                                },
+                                description = null,
+                                onClick = {
+                                    onAction(
+                                        SelectChapters(
+                                            newSelection = BitSet().apply {
+                                                set(index, state.chapters.data.size)
+                                            },
+                                        )
                                     )
-                                )
-                            }) {
-                                Icon(
-                                    painter = if (state.chapters.sortingMethod != ChapterSortingMethodType.RevAscending) {
-                                        painterResource(R.drawable.move_selection_down)
-                                    } else {
-                                        painterResource(R.drawable.move_selection_up)
-                                    },
-                                    contentDescription = null
-                                )
-                            }
+                                },
+                            )
                         }
                     }
 
@@ -359,37 +448,36 @@ object ResultScreen {
                                 .cardinality()
 
                         if (intersection > 0) {
-                            IconButton(modifier = modifier, onClick = {
-                                onAction(
-                                    MarkSelection(
-                                        response = state.response,
-                                        selection = selection,
-                                        setToRead = false
+                            SelectionDockAction(
+                                iconRes = R.drawable.remove_done,
+                                description = stringResource(R.string.not_read),
+                                onClick = {
+                                    onAction(
+                                        MarkSelection(
+                                            response = state.response,
+                                            selection = selection,
+                                            setToRead = false
+                                        )
                                     )
-                                )
-                            }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.remove_done),
-                                    contentDescription = stringResource(R.string.not_read)
-                                )
-                            }
+                                },
+                            )
                         }
 
                         if (intersection != selectedSize) {
-                            IconButton(modifier = modifier, onClick = {
-                                onAction(
-                                    MarkSelection(
-                                        response = state.response,
-                                        selection = selection,
-                                        setToRead = true
+                            SelectionDockAction(
+                                iconRes = R.drawable.done_all,
+                                description = stringResource(R.string.has_read),
+                                accent = true,
+                                onClick = {
+                                    onAction(
+                                        MarkSelection(
+                                            response = state.response,
+                                            selection = selection,
+                                            setToRead = true
+                                        )
                                     )
-                                )
-                            }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.done_all),
-                                    contentDescription = stringResource(R.string.has_read)
-                                )
-                            }
+                                },
+                            )
                         }
                     }
 
@@ -397,19 +485,19 @@ object ResultScreen {
                             andNot(state.response.downloadState.downloadedChapters)
                         }.isEmpty
                     ) {
-                        IconButton(modifier = modifier, onClick = {
-                            onAction(
-                                DownloadSelection(
-                                    response = state.response,
-                                    selection = selection
+                        SelectionDockAction(
+                            iconRes = R.drawable.arrow_circle_down_24px,
+                            description = stringResource(R.string.download),
+                            accent = true,
+                            onClick = {
+                                onAction(
+                                    DownloadSelection(
+                                        response = state.response,
+                                        selection = selection
+                                    )
                                 )
-                            )
-                        }) {
-                            Icon(
-                                painter = painterResource(R.drawable.arrow_circle_down_24px),
-                                contentDescription = stringResource(R.string.download)
-                            )
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -427,64 +515,95 @@ object ResultScreen {
         val cfChallenge = remember(error) {
             com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error)
         }
-        Column(
+        val glassStyle = LocalGlassStyle.current
+        val cardShape = GlassCardShape()
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = MaterialTheme.padding.medium),
-            verticalArrangement = Arrangement.spacedBy(
-                space = MaterialTheme.padding.medium,
-                alignment = Alignment.CenterVertically
-            ),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                style = MaterialTheme.typography.titleLarge,
-                text = stringResource(R.string.error_loading_novel),
-            )
-
-            Text(
-                style = MaterialTheme.typography.bodyMedium,
-                text = throwableToMessage(error),
+            Column(
                 modifier = Modifier
-                    .sizeIn(maxHeight = 200.dp)
-                    .verticalScroll(rememberScrollState())
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .liquidGlass(
+                        shape = cardShape,
+                        borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                        accentGlow = true,
+                    )
+                    .padding(horizontal = 22.dp, vertical = 26.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                WhiteButton(text = stringResource(R.string.reload_error)) {
-                    onAction(Reload)
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                        .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.30f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.error_24px),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(26.dp),
+                    )
                 }
-                if (cfChallenge != null) {
-                    BlackButton(text = stringResource(R.string.open_verification)) {
-                        com.lagradost.quicknovel.network.CloudflareChallengeManager.launchVerification(
-                            context,
-                            cfChallenge.url,
-                        ) {
-                            onAction(Reload)
+
+                Text(
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    text = stringResource(R.string.error_loading_novel),
+                )
+
+                Text(
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    text = throwableToMessage(error),
+                    modifier = Modifier
+                        .sizeIn(maxHeight = 200.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WhiteButton(text = stringResource(R.string.reload_error)) {
+                        onAction(Reload)
+                    }
+                    if (cfChallenge != null) {
+                        BlackButton(text = stringResource(R.string.open_verification)) {
+                            com.lagradost.quicknovel.network.CloudflareChallengeManager.launchVerification(
+                                context,
+                                cfChallenge.url,
+                            ) {
+                                onAction(Reload)
+                            }
+                        }
+                    } else {
+                        BlackButton(text = stringResource(R.string.open_in_browser)) {
+                            openInBrowser(url)
                         }
                     }
-                } else {
-                    BlackButton(text = stringResource(R.string.open_in_browser)) {
-                        openInBrowser(url)
-                    }
                 }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            OutlinedButton(
-                onClick = { onAction(ResultPageAction.OpenMigrate) },
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
-                    contentDescription = "Migrate source",
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Migrate to another source")
+                OutlinedButton(
+                    onClick = { onAction(ResultPageAction.OpenMigrate) },
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                        contentDescription = "Migrate source",
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Migrate to another source")
+                }
             }
         }
     }
@@ -500,15 +619,15 @@ object ResultScreen {
                 var newFolderName by remember { mutableStateOf("") }
                 val glassStyle = LocalGlassStyle.current
                 val dialogShape = GlassCardShape()
+                EnableDialogWindowBlur()
                 AlertDialog(
                     onDismissRequest = { onAction(DismissDialog) },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                        alpha = glassStyle.containerAlpha.coerceIn(0.88f, 0.98f)
-                    ),
+                    containerColor = crystalDialogContainerColor(),
                     shape = dialogShape,
                     modifier = Modifier.liquidGlass(
                         shape = dialogShape,
-                        borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.14f),
+                        borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                        accentGlow = true,
                     ),
                     title = {
                         Row(
@@ -725,18 +844,21 @@ object ResultScreen {
             }
             is ResultDialog.Migrate -> {
                 var queryDraft by remember(dialog.sourceUrl) { mutableStateOf(dialog.query) }
+                val glassStyle = LocalGlassStyle.current
+                val dialogShape = GlassCardShape()
+                EnableDialogWindowBlur()
                 AlertDialog(
                     onDismissRequest = {
                         if (!dialog.isMigrating) onAction(DismissDialog)
                     },
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                    shape = RoundedCornerShape(24.dp),
+                    containerColor = crystalDialogContainerColor(),
+                    shape = dialogShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                            shape = RoundedCornerShape(24.dp),
+                        .liquidGlass(
+                            shape = dialogShape,
+                            borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                            accentGlow = true,
                         ),
                     title = {
                         Row(
@@ -784,16 +906,31 @@ object ResultScreen {
                                     singleLine = true,
                                     trailingIcon = {
                                         if (queryDraft.isNotEmpty()) {
-                                            IconButton(onClick = { queryDraft = "" }) {
+                                            val clearInteraction = remember { MutableInteractionSource() }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .padding(end = 6.dp)
+                                                    .size(30.dp)
+                                                    .glassPressScale(clearInteraction, pressedScale = 0.88f)
+                                                    .clip(CircleShape)
+                                                    .liquidGlass(shape = CircleShape)
+                                                    .interactiveFrostTouch(shape = CircleShape)
+                                                    .clickable(
+                                                        interactionSource = clearInteraction,
+                                                        indication = ripple(),
+                                                        onClick = { queryDraft = "" },
+                                                    ),
+                                            ) {
                                                 Icon(
                                                     painter = painterResource(R.drawable.close_24px),
                                                     contentDescription = "Clear",
-                                                    modifier = Modifier.size(18.dp),
+                                                    modifier = Modifier.size(16.dp),
                                                 )
                                             }
                                         }
                                     },
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = CircleShape,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Button(
@@ -806,7 +943,7 @@ object ResultScreen {
                                         )
                                     },
                                     enabled = !dialog.isSearching && !dialog.isMigrating && queryDraft.isNotBlank(),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = CircleShape,
                                 ) {
                                     Text("Search")
                                 }
@@ -1384,15 +1521,15 @@ object ResultScreen {
                             if (showFullTitleDialog) {
                                 val glassStyle = LocalGlassStyle.current
                                 val dialogShape = GlassCardShape()
+                                EnableDialogWindowBlur()
                                 AlertDialog(
                                     onDismissRequest = { showFullTitleDialog = false },
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                        alpha = glassStyle.containerAlpha.coerceIn(0.88f, 0.98f)
-                                    ),
+                                    containerColor = crystalDialogContainerColor(),
                                     shape = dialogShape,
                                     modifier = Modifier.liquidGlass(
                                         shape = dialogShape,
-                                        borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.14f),
+                                        borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                                        accentGlow = true,
                                     ),
                                     title = {
                                         Text(
@@ -1464,22 +1601,31 @@ object ResultScreen {
                                     },
                                 )
                             }
-                                IconButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                                            copyContext,
-                                            response.name,
-                                        )
-                                    },
+                                val copyInteraction = remember { MutableInteractionSource() }
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .size(38.dp)
+                                        .glassPressScale(copyInteraction, pressedScale = 0.90f)
                                         .clip(CircleShape)
                                         .liquidGlass(
                                             shape = CircleShape,
-                                            containerAlpha = 0.48f,
+                                            containerAlpha = 0.56f,
                                             borderAlpha = 0.24f,
+                                        )
+                                        .interactiveFrostTouch(shape = CircleShape)
+                                        .clickable(
+                                            interactionSource = copyInteraction,
+                                            indication = ripple(),
+                                            role = Role.Button,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                                                    copyContext,
+                                                    response.name,
+                                                )
+                                            },
                                         ),
                                 ) {
                                     Icon(
@@ -1796,14 +1942,31 @@ object ResultScreen {
                     )
                 },
                 trailingIcon = {
-                    IconButton(onClick = {
-                        selectSortingMethodDialog = true
-                    }) {
+                    val sortInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .glassPressScale(sortInteraction, pressedScale = 0.90f)
+                            .clip(CircleShape)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
+                            )
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = sortInteraction,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = { selectSortingMethodDialog = true },
+                            ),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_sort_24dp),
                             tint = MaterialTheme.colorScheme.onBackground,
                             contentDescription = stringResource(R.string.mainpage_sort_by_button_text),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 },
@@ -2103,35 +2266,52 @@ object ResultScreen {
                     isDownloaded == false -> R.drawable.arrow_circle_down_24px to ChapterOperation.Download
                     else -> null
                 }?.let { (icon, action) ->
-                    IconButton(
-                        onClick = {
-                            if (action != null) {
-                                onAction(
-                                    ChapterAction(
-                                        response,
-                                        chapter,
-                                        action
-                                    )
-                                )
-                            }
-                        },
+                    val dlInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(36.dp)
+                            .glassPressScale(dlInteraction, pressedScale = 0.90f)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = if (isDownloaded == true) {
+                                    0.46f
+                                } else {
+                                    (glassStyle.containerAlpha * 0.74f).coerceAtLeast(0.28f)
+                                },
+                                accentGlow = isDownloaded == true,
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
+                            )
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                enabled = action != null,
+                                interactionSource = dlInteraction,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = {
+                                    if (action != null) {
+                                        onAction(
+                                            ChapterAction(
+                                                response,
+                                                chapter,
+                                                action
+                                            )
+                                        )
+                                    }
+                                },
+                            ),
                     ) {
                         if (icon != null) {
                             Icon(
                                 painter = painterResource(icon),
                                 contentDescription = null,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(18.dp),
                                 tint = if (isDownloaded == true) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                             )
                         } else {
                             CircularProgressIndicator(
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .size(20.dp),
+                                modifier = Modifier.size(19.dp),
                                 color = LocalContentColor.current,
                                 strokeWidth = 2.5.dp
                             )
@@ -2292,8 +2472,16 @@ object ResultScreen {
         val expanded = rememberSaveable { mutableStateOf(false) }
         val showSpoiler = rememberSaveable { mutableStateOf(false) }
 
+        val glassStyle = LocalGlassStyle.current
+        val reviewShape = OvalRowShape(24.dp)
         Column(
             modifier = modifier
+                .padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp)
+                .clip(reviewShape)
+                .liquidGlass(
+                    shape = reviewShape,
+                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
+                )
                 .padding(vertical = MaterialTheme.padding.medium),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)
         ) {
@@ -2417,14 +2605,29 @@ object ResultScreen {
     fun RatingChip(text: String, isWhite: Boolean) {
         Text(
             modifier = Modifier
+                .clip(CircleShape)
                 .background(
-                    color = if (isWhite) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = CircleShape
+                    color = if (isWhite) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    } else {
+                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.07f)
+                    },
+                    shape = CircleShape,
                 )
-                .padding(MaterialTheme.padding.small),
-            color = if (isWhite) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onBackground,
+                .border(
+                    width = 0.75.dp,
+                    color = if (isWhite) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+                    } else {
+                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+                    },
+                    shape = CircleShape,
+                )
+                .padding(horizontal = 11.dp, vertical = 5.dp),
+            color = if (isWhite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
         )
     }
 
@@ -2484,22 +2687,54 @@ object ResultScreen {
 
             if (!response.synopsis.isNullOrBlank()) {
                 item(key = "synopsis") {
+                    val glassStyle = LocalGlassStyle.current
+                    val synopsisShape = OvalRowShape(22.dp)
+                    val synopsisInteraction = remember { MutableInteractionSource() }
                     Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
-                    Text(
+                    Column(
                         modifier = Modifier
                             .padding(horizontal = MaterialTheme.padding.medium)
-                            .rounded()
+                            .fillMaxWidth()
+                            .glassPressScale(synopsisInteraction, pressedScale = 0.99f)
+                            .clip(synopsisShape)
+                            .liquidGlass(
+                                shape = synopsisShape,
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
+                            )
                             .clickable(
-                                onClick = {
-                                    expanded.value = !expanded.value
-                                })
-                            .padding(MaterialTheme.padding.small),
-                        text = response.synopsis.html(),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (expanded.value) Int.MAX_VALUE else 8,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                                interactionSource = synopsisInteraction,
+                                indication = ripple(),
+                                onClick = { expanded.value = !expanded.value },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "SYNOPSIS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.2.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = if (expanded.value) "Tap to collapse" else "Tap to expand",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = response.synopsis.html(),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = if (expanded.value) Int.MAX_VALUE else 8,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
                 }
             }
@@ -2642,11 +2877,23 @@ object ResultScreen {
         }
 
         var localOffset by remember { mutableIntStateOf(downloadState.downloadOffset) }
+        val glassStyle = LocalGlassStyle.current
+        val dialogShape = GlassCardShape()
+        EnableDialogWindowBlur()
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = crystalDialogContainerColor(),
+            shape = dialogShape,
+            modifier = Modifier.liquidGlass(
+                shape = dialogShape,
+                borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                accentGlow = true,
+            ),
             onDismissRequest = onDismissRequest,
             title = {
-                Text(text = stringResource(R.string.download_from_chapter))
+                Text(
+                    text = stringResource(R.string.download_from_chapter),
+                    fontWeight = FontWeight.Bold,
+                )
             },
             text = {
                 var text by remember {
@@ -2730,9 +2977,10 @@ object ResultScreen {
                     )
                 }
 
-                DropdownMenu(expanded = dropdown.isNotEmpty(), onDismissRequest = {
-                    dropdown = persistentListOf()
-                }) {
+                CrystalDropdownMenu(
+                    expanded = dropdown.isNotEmpty(),
+                    onDismissRequest = { dropdown = persistentListOf() },
+                ) {
                     dropdown.forEach { item ->
                         DropdownMenuItem(text = {
                             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
@@ -2866,7 +3114,7 @@ object ResultScreen {
                     )*/
                 },
                 content = {
-                    DropdownMenu(
+                    CrystalDropdownMenu(
                         expanded = downloadPopupEnabled,
                         onDismissRequest = { downloadPopupEnabled = false }
                     ) {
@@ -3159,22 +3407,26 @@ object ResultScreen {
         }
 
         var expandedTags by rememberSaveable { mutableStateOf(false) }
+        val glassStyle = LocalGlassStyle.current
         FlowRow(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MaterialTheme.padding.medium)
                 .animateItem(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             contentWarnings.forEach { tag ->
                 Text(
                     text = tag,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.background,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
                     modifier = Modifier
-                        .padding(MaterialTheme.padding.extraSmall)
-                        .rounded()
-                        .background(color = MaterialTheme.colorScheme.onBackground)
-                        .padding(7.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                        .border(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.34f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
 
@@ -3185,36 +3437,66 @@ object ResultScreen {
             }.forEach { tag ->
                 Text(
                     text = tag,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier
-                        .padding(MaterialTheme.padding.extraSmall)
-                        .rounded()
-                        .clickable {
-                            onTagClicked(tag)
-                        }
-                        .background(color = MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(7.dp)
+                        .clip(CircleShape)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            containerAlpha = (glassStyle.containerAlpha * 0.72f).coerceAtLeast(0.26f),
+                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
+                        )
+                        .clickable { onTagClicked(tag) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }
         if (tags.size > maxTags) {
-            IconButton(
-                onClick = {
-                    expandedTags = !expandedTags
-                },
+            val expandInteraction = remember { MutableInteractionSource() }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.medium)
-                    .animateItem()
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = 6.dp)
+                    .animateItem(),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = if (expandedTags) {
-                        painterResource(R.drawable.keyboard_arrow_up)
-                    } else {
-                        painterResource(R.drawable.keyboard_arrow_down)
-                    },
-                    contentDescription = stringResource(R.string.tags)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .glassPressScale(expandInteraction, pressedScale = 0.94f)
+                        .clip(CircleShape)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
+                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
+                        )
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = expandInteraction,
+                            indication = ripple(),
+                            role = Role.Button,
+                            onClick = { expandedTags = !expandedTags },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = if (expandedTags) "Show fewer" else "Show all ${tags.size} tags",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Icon(
+                        painter = if (expandedTags) {
+                            painterResource(R.drawable.keyboard_arrow_up)
+                        } else {
+                            painterResource(R.drawable.keyboard_arrow_down)
+                        },
+                        contentDescription = stringResource(R.string.tags),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }

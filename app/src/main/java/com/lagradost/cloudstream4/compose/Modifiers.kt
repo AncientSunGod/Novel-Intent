@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream4.compose
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -7,11 +9,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
@@ -20,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -37,8 +43,14 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.PopupProperties
+import kotlin.math.roundToInt
 
 @Immutable
 data class GlassStyleConfig(
@@ -535,3 +547,162 @@ fun Modifier.whiteOutline(hasFocus: Boolean, shape: Shape = RoundedShape()): Mod
         this
     }
 }
+
+/**
+ * Enables genuine hardware background blur behind Compose Dialog / AlertDialog / ModalBottomSheet
+ * windows on Android 12+ (API 31+) when blur is enabled and Performance Mode is off.
+ */
+@Composable
+fun EnableDialogWindowBlur(
+    blurDp: Int = 26,
+    dimAmount: Float = 0.44f,
+) {
+    val style = LocalGlassStyle.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val blurPx = remember(blurDp, style.glassBlurPercent, style.performanceMode, density) {
+        if (style.performanceMode || style.glassBlurPercent <= 0) 0
+        else with(density) { (blurDp * (0.55f + 0.45f * (style.glassBlurPercent / 100f))).dp.toPx().roundToInt().coerceIn(8, 120) }
+    }
+
+    DisposableEffect(view, blurPx, dimAmount) {
+        val window = (view.parent as? DialogWindowProvider)?.window
+        if (window != null) {
+            runCatching {
+                window.setDimAmount(dimAmount)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val params = window.attributes
+                    params.blurBehindRadius = blurPx
+                    window.attributes = params
+                    window.setBackgroundBlurRadius(blurPx)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.setBackgroundBlurRadius(0)
+                }
+            }
+        }
+        onDispose { }
+    }
+}
+
+/**
+ * Applies genuine RenderEffect Compose blur on API 31+ while cleanly degrading on API 23-30
+ * or when Performance Mode is enabled.
+ */
+@Composable
+fun Modifier.applyBlurCompat(
+    radiusDp: Dp,
+    enabled: Boolean = true,
+): Modifier {
+    val style = LocalGlassStyle.current
+    if (!enabled || style.performanceMode || style.glassBlurPercent <= 0 || radiusDp <= 0.dp) {
+        return this
+    }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val scaled = radiusDp * (0.5f + 0.5f * (style.glassBlurPercent.coerceIn(0, 100) / 100f))
+        this.blur(scaled)
+    } else {
+        this
+    }
+}
+
+/**
+ * Dynamic frosted refraction & luminous glass-edge glow during horizontal/vertical row drag
+ * so Library, History, and Updates rows feel like sliding suspended crystal panes.
+ */
+@Composable
+fun Modifier.crystalDragHighlight(
+    dragProgress: Float,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    shape: Shape = OvalRowShape(26.dp),
+): Modifier {
+    val style = LocalGlassStyle.current
+    val p = dragProgress.coerceIn(0f, 1f)
+    if (p <= 0.01f || style.performanceMode) return this
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+
+    return this.drawWithContent {
+        drawContent()
+        val strokePx = (1.15f + 0.65f * p).dp.toPx()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        // Translucent frosted refraction sheen sweeping across the sliding pane
+        drawOutline(
+            outline = outline,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = (if (isLight) 0.24f else 0.11f) * p),
+                    accentColor.copy(alpha = 0.08f * p),
+                    Color.Transparent,
+                )
+            )
+        )
+        // Crisp luminous rim bevel while lifted
+        drawOutline(
+            outline = outline,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = (if (isLight) 0.55f else 0.34f) * p),
+                    accentColor.copy(alpha = 0.52f * p),
+                    accentColor.copy(alpha = 0.18f * p),
+                )
+            ),
+            style = Stroke(width = strokePx),
+        )
+    }
+}
+
+@Composable
+fun crystalDialogContainerColor(alpha: Float? = null): Color {
+    val style = LocalGlassStyle.current
+    val blurFactor = (style.glassBlurPercent.coerceIn(0, 100)) / 100f
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val raw = MaterialTheme.colorScheme.surfaceContainerHigh
+    val lifted = if (!isLight && raw.luminance() < 0.09f) {
+        lerp(raw, Color(0xFFB8C9E8), (0.07f + blurFactor * 0.05f).coerceIn(0.05f, 0.12f))
+    } else {
+        raw
+    }
+    val resolvedAlpha = alpha ?: if (style.performanceMode) {
+        0.96f
+    } else {
+        style.containerAlpha.coerceIn(0.84f, 0.96f)
+    }
+    return lifted.copy(alpha = resolvedAlpha)
+}
+
+/**
+ * Rounded frosted-glass dropdown menu wrapper compatible across Material3 versions.
+ */
+@Composable
+fun CrystalDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    offset: DpOffset = DpOffset(0.dp, 4.dp),
+    properties: PopupProperties = PopupProperties(focusable = true),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val menuContainer = crystalDialogContainerColor(alpha = 0.95f)
+    MaterialTheme(
+        shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(20.dp)),
+        colorScheme = MaterialTheme.colorScheme.copy(
+            surfaceContainer = menuContainer,
+            surface = menuContainer,
+        ),
+    ) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier.border(
+                width = 0.85.dp,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(20.dp),
+            ),
+            offset = offset,
+            properties = properties,
+            content = content,
+        )
+    }
+}
+

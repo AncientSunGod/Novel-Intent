@@ -1,31 +1,47 @@
 package com.mihon.material
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.ripple
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
+import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.R
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun AppBar(
@@ -94,24 +110,67 @@ fun AppBar(
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+    val glassStyle = LocalGlassStyle.current
     Column(
         modifier = modifier,
     ) {
         TopAppBar(
-            // @WindowInsets remove this when we have converted everything to compose
-            //windowInsets = WindowInsets(0, 0, 0, 0),
             navigationIcon = {
                 if (isActionMode) {
-                    IconButton(onClick = onCancelActionMode) {
+                    val cancelInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(start = 8.dp, end = 4.dp)
+                            .size(38.dp)
+                            .glassPressScale(cancelInteraction, pressedScale = 0.90f)
+                            .clip(CircleShape)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
+                            )
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = cancelInteraction,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = onCancelActionMode,
+                            ),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.close_24px),
                             contentDescription = stringResource(R.string.cancel),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 } else {
-                    navigateUp?.let {
-                        IconButton(onClick = it) {
-                            UpIcon(navigationIcon = navigationIcon)
+                    navigateUp?.let { onBack ->
+                        val backInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(start = 8.dp, end = 4.dp)
+                                .size(38.dp)
+                                .glassPressScale(backInteraction, pressedScale = 0.90f)
+                                .clip(CircleShape)
+                                .liquidGlass(
+                                    shape = CircleShape,
+                                    containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
+                                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
+                                )
+                                .interactiveFrostTouch(shape = CircleShape)
+                                .clickable(
+                                    interactionSource = backInteraction,
+                                    indication = ripple(),
+                                    role = Role.Button,
+                                    onClick = onBack,
+                                ),
+                        ) {
+                            UpIcon(
+                                navigationIcon = navigationIcon,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
@@ -124,6 +183,20 @@ fun AppBar(
                 ),
             ),
             scrollBehavior = scrollBehavior,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f),
+                            Color.Transparent,
+                        )
+                    )
+                ),
         )
     }
 }

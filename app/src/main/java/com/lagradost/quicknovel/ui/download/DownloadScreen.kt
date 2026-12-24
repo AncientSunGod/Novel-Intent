@@ -94,13 +94,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream4.compose.ActionDialog
+import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.CoverAuraCache
+import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
+import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
+import com.lagradost.cloudstream4.compose.WhiteButton
+import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
@@ -572,7 +577,7 @@ private fun LibraryHeaderControls(
                     contentDescription = stringResource(R.string.import_epub),
                     onClick = { addMenuExpanded = true },
                 )
-                DropdownMenu(
+                CrystalDropdownMenu(
                     expanded = addMenuExpanded,
                     onDismissRequest = { addMenuExpanded = false },
                 ) {
@@ -609,7 +614,7 @@ private fun LibraryHeaderControls(
                     showBadgeDot = hasActiveFilter,
                     onClick = { filterMenuExpanded = true },
                 )
-                DropdownMenu(
+                CrystalDropdownMenu(
                     expanded = filterMenuExpanded,
                     onDismissRequest = { filterMenuExpanded = false },
                 ) {
@@ -727,36 +732,89 @@ private fun LibrarySelectionActionBar(
     selectedIds: List<Int>,
     onAction: (DownloadPageAction) -> Unit,
 ) {
+    val dockShape = OvalRowShape(26.dp)
+    val itemsEnabled = selectedIds.isNotEmpty()
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .liquidGlass(
+                shape = dockShape,
+                borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha * 1.25f, 0.24f),
+                accentGlow = true,
+            )
+            .interactiveFrostTouch(shape = dockShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = "$selectedCount selected",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onAction(DownloadPageAction.SelectAllOnCurrentPage) }) {
-                    Text("Select All", style = MaterialTheme.typography.labelMedium)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                    .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = "$selectedCount selected",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val selectAllInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .glassPressScale(selectAllInteraction, pressedScale = 0.94f)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            borderAlpha = 0.24f,
+                        )
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = selectAllInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = { onAction(DownloadPageAction.SelectAllOnCurrentPage) },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "Select All",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
-                IconButton(
-                    onClick = { onAction(DownloadPageAction.ExitSelectionMode) },
-                    modifier = Modifier.size(38.dp),
+                val closeInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .glassPressScale(closeInteraction, pressedScale = 0.90f)
+                        .liquidGlass(shape = CircleShape)
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = closeInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = { onAction(DownloadPageAction.ExitSelectionMode) },
+                        ),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.close_24px),
                         contentDescription = "Exit selection",
-                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -766,57 +824,64 @@ private fun LibrarySelectionActionBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            IconButton(
-                onClick = { onAction(DownloadPageAction.ShowAssignCategories(selectedIds)) },
-                enabled = selectedIds.isNotEmpty(),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.folder_24px),
-                    contentDescription = "Assign categories",
-                )
-            }
-            IconButton(
-                onClick = { onAction(DownloadPageAction.ShowBatchSetStatus(selectedIds)) },
-                enabled = selectedIds.isNotEmpty(),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_baseline_bookmark_24),
-                    contentDescription = "Set reading status",
-                )
-            }
-            IconButton(
-                onClick = { onAction(DownloadPageAction.OpenBulkMigrate(selectedIds)) },
-                enabled = selectedIds.isNotEmpty(),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
-                    contentDescription = "Migrate selected novels",
-                    tint = if (selectedIds.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                )
-            }
-            IconButton(
-                onClick = { onAction(DownloadPageAction.BatchRefreshDownloads(selectedIds)) },
-                enabled = selectedIds.isNotEmpty(),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.refresh),
-                    contentDescription = "Refresh selected downloads",
-                )
-            }
-            IconButton(
-                onClick = { onAction(DownloadPageAction.AskBatchDelete(selectedIds)) },
-                enabled = selectedIds.isNotEmpty(),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.delete_24px),
-                    contentDescription = "Delete selected",
-                    tint = MaterialTheme.colorScheme.error,
-                )
+            val selectionActions = listOf(
+                Triple(R.drawable.folder_24px, "Assign categories") {
+                    onAction(DownloadPageAction.ShowAssignCategories(selectedIds))
+                },
+                Triple(R.drawable.ic_baseline_bookmark_24, "Set reading status") {
+                    onAction(DownloadPageAction.ShowBatchSetStatus(selectedIds))
+                },
+                Triple(R.drawable.ic_baseline_swap_horiz_24, "Migrate selected novels") {
+                    onAction(DownloadPageAction.OpenBulkMigrate(selectedIds))
+                },
+                Triple(R.drawable.refresh, "Refresh selected downloads") {
+                    onAction(DownloadPageAction.BatchRefreshDownloads(selectedIds))
+                },
+                Triple(R.drawable.delete_24px, "Delete selected") {
+                    onAction(DownloadPageAction.AskBatchDelete(selectedIds))
+                },
+            )
+            selectionActions.forEachIndexed { index, (iconRes, desc, onClick) ->
+                val itemInteraction = remember(index) { MutableInteractionSource() }
+                val isPrimary = index == 2
+                val isDanger = index == 4
+                val tintColor = when {
+                    !itemsEnabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
+                    isDanger -> MaterialTheme.colorScheme.error
+                    isPrimary -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                val bgTint = when {
+                    !itemsEnabled -> Color.Transparent
+                    isDanger -> MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                    isPrimary -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    else -> Color.Transparent
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .glassPressScale(itemInteraction, pressedScale = 0.90f)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            tint = bgTint,
+                            borderAlpha = if (itemsEnabled && (isPrimary || isDanger)) 0.30f else 0.18f,
+                        )
+                        .interactiveFrostTouch(enabled = itemsEnabled, shape = CircleShape)
+                        .clickable(
+                            enabled = itemsEnabled,
+                            interactionSource = itemInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = onClick,
+                        ),
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = desc,
+                        tint = tintColor,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }
@@ -1003,11 +1068,10 @@ private fun ManageCategoriesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-            alpha = glassStyle.containerAlpha.coerceIn(0.85f, 0.98f)
-        ),
+        containerColor = crystalDialogContainerColor(0.92f),
         shape = GlassCardShape(),
         title = {
+            EnableDialogWindowBlur()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Library Categories",
@@ -1142,68 +1206,129 @@ private fun ManageCategoriesDialog(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    if (cat.id != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) {
-                                        IconButton(
-                                            enabled = count > 0,
-                                            onClick = { onExport(cat.id) },
-                                            modifier = Modifier.size(32.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_outline_share_24),
-                                                contentDescription = "Export & share category",
-                                                tint = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                                modifier = Modifier.size(16.dp),
-                                            )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        if (cat.id != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) {
+                                            val exportInteraction = remember(cat.id) { MutableInteractionSource() }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .glassPressScale(exportInteraction, pressedScale = 0.90f)
+                                                    .liquidGlass(shape = CircleShape)
+                                                    .interactiveFrostTouch(enabled = count > 0, shape = CircleShape)
+                                                    .clickable(
+                                                        enabled = count > 0,
+                                                        interactionSource = exportInteraction,
+                                                        indication = ripple(bounded = true),
+                                                        onClick = { onExport(cat.id) },
+                                                    ),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_outline_share_24),
+                                                    contentDescription = "Export & share category",
+                                                    tint = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                            }
                                         }
-                                    }
-                                    if (index > 0) {
-                                        IconButton(
-                                            enabled = index > 1,
-                                            onClick = { onMove(cat.id, -1) },
-                                            modifier = Modifier.size(30.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_baseline_arrow_upward_24),
-                                                contentDescription = "Move up",
-                                                modifier = Modifier.size(15.dp),
-                                            )
+                                        if (index > 0) {
+                                            val upInteraction = remember(cat.id) { MutableInteractionSource() }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .glassPressScale(upInteraction, pressedScale = 0.90f)
+                                                    .liquidGlass(shape = CircleShape)
+                                                    .interactiveFrostTouch(enabled = index > 1, shape = CircleShape)
+                                                    .clickable(
+                                                        enabled = index > 1,
+                                                        interactionSource = upInteraction,
+                                                        indication = ripple(bounded = true),
+                                                        onClick = { onMove(cat.id, -1) },
+                                                    ),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_baseline_arrow_upward_24),
+                                                    contentDescription = "Move up",
+                                                    tint = if (index > 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                            val downInteraction = remember(cat.id) { MutableInteractionSource() }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .glassPressScale(downInteraction, pressedScale = 0.90f)
+                                                    .liquidGlass(shape = CircleShape)
+                                                    .interactiveFrostTouch(enabled = index < categories.lastIndex, shape = CircleShape)
+                                                    .clickable(
+                                                        enabled = index < categories.lastIndex,
+                                                        interactionSource = downInteraction,
+                                                        indication = ripple(bounded = true),
+                                                        onClick = { onMove(cat.id, 1) },
+                                                    ),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_baseline_arrow_downward_24),
+                                                    contentDescription = "Move down",
+                                                    tint = if (index < categories.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
                                         }
-                                        IconButton(
-                                            enabled = index < categories.lastIndex,
-                                            onClick = { onMove(cat.id, 1) },
-                                            modifier = Modifier.size(30.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_baseline_arrow_downward_24),
-                                                contentDescription = "Move down",
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                        }
-                                    }
-                                    if (!cat.isSystem) {
-                                        IconButton(
-                                            onClick = {
-                                                editingId = cat.id
-                                                editingName = cat.name
-                                            },
-                                            modifier = Modifier.size(30.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_baseline_edit_24),
-                                                contentDescription = "Rename",
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onDelete(cat.id) },
-                                            modifier = Modifier.size(30.dp),
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.delete_24px),
-                                                contentDescription = "Delete category",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(15.dp),
-                                            )
+                                        if (!cat.isSystem) {
+                                            val editInteraction = remember(cat.id) { MutableInteractionSource() }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .glassPressScale(editInteraction, pressedScale = 0.90f)
+                                                    .liquidGlass(shape = CircleShape)
+                                                    .interactiveFrostTouch(shape = CircleShape)
+                                                    .clickable(
+                                                        interactionSource = editInteraction,
+                                                        indication = ripple(bounded = true),
+                                                        onClick = {
+                                                            editingId = cat.id
+                                                            editingName = cat.name
+                                                        },
+                                                    ),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_baseline_edit_24),
+                                                    contentDescription = "Rename",
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                            val deleteInteraction = remember(cat.id) { MutableInteractionSource() }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .glassPressScale(deleteInteraction, pressedScale = 0.90f)
+                                                    .liquidGlass(
+                                                        shape = CircleShape,
+                                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                                                        borderAlpha = 0.24f,
+                                                    )
+                                                    .interactiveFrostTouch(shape = CircleShape)
+                                                    .clickable(
+                                                        interactionSource = deleteInteraction,
+                                                        indication = ripple(bounded = true),
+                                                        onClick = { onDelete(cat.id) },
+                                                    ),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.delete_24px),
+                                                    contentDescription = "Delete category",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1214,10 +1339,7 @@ private fun ManageCategoriesDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Done") }
+            WhiteButton(onClick = onDismiss) { Text("Done") }
         },
     )
 }
@@ -1236,11 +1358,10 @@ private fun AssignCategoriesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-            alpha = glassStyle.containerAlpha.coerceIn(0.85f, 0.98f)
-        ),
+        containerColor = crystalDialogContainerColor(0.92f),
         shape = GlassCardShape(),
         title = {
+            EnableDialogWindowBlur()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Assign Folders (${novelIds.size})",
@@ -1338,10 +1459,7 @@ private fun AssignCategoriesDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Done") }
+            WhiteButton(onClick = onDismiss) { Text("Done") }
         },
     )
 }
@@ -1360,30 +1478,73 @@ private fun BatchSetStatusDialog(
         ReadType.DROPPED to R.string.type_dropped,
         ReadType.NONE to R.string.remove,
     )
+    val rowShape = OvalRowShape(22.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Set Reading Status ($count)") },
+        shape = GlassCardShape(),
+        containerColor = crystalDialogContainerColor(0.92f),
+        title = {
+            EnableDialogWindowBlur()
+            Text(
+                text = "Set Reading Status ($count)",
+                fontWeight = FontWeight.Bold,
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { (readType, labelRes) ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    val isRemove = readType == ReadType.NONE
+                    val rowInteraction = remember(readType) { MutableInteractionSource() }
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelect(readType) },
+                            .glassPressScale(rowInteraction, pressedScale = 0.97f)
+                            .liquidGlass(
+                                shape = rowShape,
+                                tint = if (isRemove) MaterialTheme.colorScheme.error.copy(alpha = 0.12f) else Color.Transparent,
+                                borderAlpha = if (isRemove) 0.26f else 0.18f,
+                            )
+                            .interactiveFrostTouch(shape = rowShape)
+                            .clickable(
+                                interactionSource = rowInteraction,
+                                indication = ripple(),
+                                onClick = { onSelect(readType) },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isRemove) MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                ),
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isRemove) R.drawable.delete_24px else R.drawable.ic_baseline_bookmark_24
+                                ),
+                                contentDescription = null,
+                                tint = if (isRemove) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
                         Text(
                             text = stringResource(labelRes),
                             style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            fontWeight = FontWeight.Medium,
+                            color = if (isRemove) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            BlackButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -1409,11 +1570,10 @@ private fun BulkMigrateDialog(
         onDismissRequest = {
             if (!isBusy) onAction(DownloadPageAction.DismissDialog)
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-            alpha = glassStyle.containerAlpha.coerceIn(0.88f, 0.98f)
-        ),
+        containerColor = crystalDialogContainerColor(0.93f),
         shape = GlassCardShape(),
         title = {
+            EnableDialogWindowBlur()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2010,18 +2170,30 @@ fun DownloadRow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
-                        .liquidGlass(shape = RoundedCornerShape(22.dp))
+                        .liquidGlass(shape = GlassCardShape(), accentGlow = true)
+                        .interactiveFrostTouch(shape = GlassCardShape())
                         .padding(horizontal = 32.dp, vertical = 28.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(
-                            if (isDownloadsTab) R.drawable.ic_baseline_menu_book_24
-                            else R.drawable.ic_baseline_bookmark_24
-                        ),
-                        contentDescription = null,
-                        modifier = Modifier.size(44.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                borderAlpha = 0.28f,
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isDownloadsTab) R.drawable.ic_baseline_menu_book_24
+                                else R.drawable.ic_baseline_bookmark_24
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Text(
                         text = if (isDownloadsTab) {
                             stringResource(R.string.downloads_empty_title)
@@ -2042,7 +2214,7 @@ fun DownloadRow(
                         )
                         Button(
                             onClick = { MainActivity.importEpub() },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = CircleShape,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_baseline_add_24),

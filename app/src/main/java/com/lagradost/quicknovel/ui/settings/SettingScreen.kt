@@ -24,6 +24,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -78,6 +79,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -105,6 +107,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -117,10 +120,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import com.lagradost.cloudstream4.compose.BlackButton
+import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.circle
+import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
+import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
@@ -489,15 +495,27 @@ object SettingScreen : SearchableSettings {
                             )
                         }
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { onSearchQueryChange("") },
-                                modifier = Modifier.size(28.dp),
+                            val clearInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .glassPressScale(clearInteraction, pressedScale = 0.88f)
+                                    .clip(CircleShape)
+                                    .liquidGlass(shape = CircleShape)
+                                    .interactiveFrostTouch(shape = CircleShape)
+                                    .clickable(
+                                        interactionSource = clearInteraction,
+                                        indication = ripple(),
+                                        role = Role.Button,
+                                        onClick = { onSearchQueryChange("") },
+                                    ),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.close_24px),
                                     contentDescription = stringResource(R.string.clear_history),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         } else {
@@ -833,6 +851,7 @@ object SettingScreen : SearchableSettings {
             val summary = pendingRestoreSummary!!
             val targetUri = pendingRestoreUri!!
             val glassStyle = LocalGlassStyle.current
+            val dialogShape = GlassCardShape()
             val formattedDate = remember(summary.createdAt) {
                 if (summary.createdAt > 0L) {
                     SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()).format(Date(summary.createdAt))
@@ -840,15 +859,19 @@ object SettingScreen : SearchableSettings {
                     "Unknown date"
                 }
             }
+            EnableDialogWindowBlur()
             AlertDialog(
                 onDismissRequest = {
                     pendingRestoreUri = null
                     pendingRestoreSummary = null
                 },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                    alpha = glassStyle.containerAlpha.coerceIn(0.86f, 0.98f)
+                containerColor = crystalDialogContainerColor(),
+                shape = dialogShape,
+                modifier = Modifier.liquidGlass(
+                    shape = dialogShape,
+                    borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                    accentGlow = true,
                 ),
-                shape = GlassCardShape(),
                 title = {
                     Text(
                         text = "Restore Backup Preview",
@@ -1398,11 +1421,21 @@ object SettingScreen : SearchableSettings {
                             }
                             if (pendingExtensionSettings != null) {
                                 val settingsExtension = pendingExtensionSettings!!
+                                val dialogStyle = LocalGlassStyle.current
+                                val dialogShape = GlassCardShape()
+                                EnableDialogWindowBlur()
                                 AlertDialog(
                                     onDismissRequest = {
                                         if (!pluginSettingsSaving) pendingExtensionSettings = null
                                     },
-                                    title = { Text("${settingsExtension.name} settings") },
+                                    containerColor = crystalDialogContainerColor(),
+                                    shape = dialogShape,
+                                    modifier = Modifier.liquidGlass(
+                                        shape = dialogShape,
+                                        borderAlpha = (dialogStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                                        accentGlow = true,
+                                    ),
+                                    title = { Text("${settingsExtension.name} settings", fontWeight = FontWeight.Bold) },
                                     text = {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             when {
@@ -1524,9 +1557,19 @@ object SettingScreen : SearchableSettings {
                             if (pendingExtensionInstall != null) {
                                 val entry = pendingExtensionInstall!!
                                 val isUpdate = installedExtensions.any { it.id == entry.id }
+                                val dialogStyle = LocalGlassStyle.current
+                                val dialogShape = GlassCardShape()
+                                EnableDialogWindowBlur()
                                 AlertDialog(
                                     onDismissRequest = { pendingExtensionInstall = null },
-                                    title = { Text(if (isUpdate) "Update ${entry.name}?" else "Install ${entry.name}?") },
+                                    containerColor = crystalDialogContainerColor(),
+                                    shape = dialogShape,
+                                    modifier = Modifier.liquidGlass(
+                                        shape = dialogShape,
+                                        borderAlpha = (dialogStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                                        accentGlow = true,
+                                    ),
+                                    title = { Text(if (isUpdate) "Update ${entry.name}?" else "Install ${entry.name}?", fontWeight = FontWeight.Bold) },
                                     text = {
                                         Text(
                                             "Extensions are third-party JavaScript. This compatibility runtime is partial and currently executes extension code inside Novel Intent's app process. Only install from a source you trust."
@@ -1565,9 +1608,19 @@ object SettingScreen : SearchableSettings {
                             }
                             if (pendingExtensionUpdateAll != null) {
                                 val targets = pendingExtensionUpdateAll!!
+                                val dialogStyle = LocalGlassStyle.current
+                                val dialogShape = GlassCardShape()
+                                EnableDialogWindowBlur()
                                 AlertDialog(
                                     onDismissRequest = { pendingExtensionUpdateAll = null },
-                                    title = { Text("Update ${targets.size} extension(s)?") },
+                                    containerColor = crystalDialogContainerColor(),
+                                    shape = dialogShape,
+                                    modifier = Modifier.liquidGlass(
+                                        shape = dialogShape,
+                                        borderAlpha = (dialogStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                                        accentGlow = true,
+                                    ),
+                                    title = { Text("Update ${targets.size} extension(s)?", fontWeight = FontWeight.Bold) },
                                     text = {
                                         Text(
                                             "Updates will download the latest extension bundles (${targets.joinToString { it.name }}). Extensions execute JavaScript inside Novel Intent's process."
@@ -3116,11 +3169,25 @@ fun LogcatDialog(dismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val crashReport = remember { CrashLog.latestReport(context)?.readText().orEmpty() }
+    val glassStyle = LocalGlassStyle.current
+    val dialogShape = GlassCardShape()
+    EnableDialogWindowBlur()
     AlertDialog(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = crystalDialogContainerColor(),
+        shape = dialogShape,
+        modifier = Modifier
+            .padding(12.dp)
+            .liquidGlass(
+                shape = dialogShape,
+                borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                accentGlow = true,
+            ),
         onDismissRequest = dismiss,
         title = {
-            Text(text = stringResource(R.string.log_cat))
+            Text(
+                text = stringResource(R.string.log_cat),
+                fontWeight = FontWeight.Bold,
+            )
         },
         text = {
             LazyColumn {
@@ -3367,27 +3434,60 @@ private fun ExtensionsManagerDialog(
                             )
                         },
                         navigationIcon = {
-                            IconButton(onClick = onDismiss) {
+                            val backInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .padding(start = 8.dp, end = 4.dp)
+                                    .size(38.dp)
+                                    .glassPressScale(backInteraction, pressedScale = 0.90f)
+                                    .clip(CircleShape)
+                                    .liquidGlass(shape = CircleShape)
+                                    .interactiveFrostTouch(shape = CircleShape)
+                                    .clickable(
+                                        interactionSource = backInteraction,
+                                        indication = ripple(),
+                                        role = Role.Button,
+                                        onClick = onDismiss,
+                                    ),
+                            ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_baseline_arrow_back_24),
                                     contentDescription = stringResource(R.string.close),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         },
                         actions = {
-                            IconButton(
-                                onClick = onRefreshCatalog,
-                                enabled = !repositoryRefreshing && !updatingAllExtensions && extensionRepositories.isNotEmpty(),
+                            val refreshEnabled = !repositoryRefreshing && !updatingAllExtensions && extensionRepositories.isNotEmpty()
+                            val refreshInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .size(38.dp)
+                                    .glassPressScale(refreshInteraction, pressedScale = 0.90f)
+                                    .clip(CircleShape)
+                                    .liquidGlass(shape = CircleShape)
+                                    .interactiveFrostTouch(shape = CircleShape)
+                                    .clickable(
+                                        enabled = refreshEnabled,
+                                        interactionSource = refreshInteraction,
+                                        indication = ripple(),
+                                        role = Role.Button,
+                                        onClick = onRefreshCatalog,
+                                    ),
                             ) {
                                 if (repositoryRefreshing || updatingAllExtensions) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
                                     )
                                 } else {
                                     Icon(
                                         painter = painterResource(R.drawable.refresh),
                                         contentDescription = "Refresh repositories",
+                                        modifier = Modifier.size(19.dp),
                                     )
                                 }
                             }
@@ -3897,10 +3997,26 @@ private fun ExtensionsManagerDialog(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    IconButton(onClick = { onRemoveRepo(repository) }) {
+                                    val removeInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .glassPressScale(removeInteraction, pressedScale = 0.90f)
+                                            .clip(CircleShape)
+                                            .liquidGlass(shape = CircleShape)
+                                            .interactiveFrostTouch(shape = CircleShape)
+                                            .clickable(
+                                                interactionSource = removeInteraction,
+                                                indication = ripple(),
+                                                role = Role.Button,
+                                                onClick = { onRemoveRepo(repository) },
+                                            ),
+                                    ) {
                                         Icon(
                                             painter = painterResource(R.drawable.delete_24px),
                                             contentDescription = "Remove repository",
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
@@ -4974,12 +5090,17 @@ private fun TelegramBackupCrystalCard(
     }
 
     if (showGuide) {
+        val dialogShape = GlassCardShape()
+        EnableDialogWindowBlur()
         AlertDialog(
             onDismissRequest = { showGuide = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                alpha = glassStyle.containerAlpha.coerceIn(0.86f, 0.98f)
+            containerColor = crystalDialogContainerColor(),
+            shape = dialogShape,
+            modifier = Modifier.liquidGlass(
+                shape = dialogShape,
+                borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                accentGlow = true,
             ),
-            shape = GlassCardShape(),
             title = { Text("Telegram Setup Guide", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4990,10 +5111,10 @@ private fun TelegramBackupCrystalCard(
                 }
             },
             confirmButton = {
-                Button(
+                WhiteButton(
+                    text = "Got it",
                     onClick = { showGuide = false },
-                    shape = RoundedCornerShape(14.dp),
-                ) { Text("Got it") }
+                )
             },
         )
     }

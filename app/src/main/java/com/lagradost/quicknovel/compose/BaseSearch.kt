@@ -58,6 +58,10 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.R
@@ -206,17 +210,28 @@ fun RootBaseSearchBar(
                     {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (currentQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        textFieldState.edit { replace(0, length, "") }
-                                        onQueryChange("")
-                                    },
-                                    modifier = Modifier.size(36.dp),
+                                val clearInteraction = remember { MutableInteractionSource() }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .padding(end = 4.dp)
+                                        .size(32.dp)
+                                        .glassPressScale(clearInteraction, pressedScale = 0.90f)
+                                        .liquidGlass(shape = CircleShape)
+                                        .interactiveFrostTouch(shape = CircleShape)
+                                        .clickable(
+                                            interactionSource = clearInteraction,
+                                            indication = ripple(bounded = true),
+                                            onClick = {
+                                                textFieldState.edit { replace(0, length, "") }
+                                                onQueryChange("")
+                                            },
+                                        ),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.close_24px),
                                         contentDescription = "Clear search",
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(16.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }

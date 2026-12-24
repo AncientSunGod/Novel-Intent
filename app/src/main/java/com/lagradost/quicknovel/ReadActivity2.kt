@@ -1061,6 +1061,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
     private var topFrostedDrawable: FrostedPanelDrawable? = null
     private var bottomFrostedDrawable: FrostedPanelDrawable? = null
+    private var ttsFollowFrostedDrawable: FrostedPanelDrawable? = null
     private var lastBackdropCaptureMs: Long = 0L
 
     private fun refreshLiquidGlassBackdrops(force: Boolean = false) {
@@ -1074,6 +1075,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         lastBackdropCaptureMs = now
         topFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readToolbarHolder)
         bottomFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readerBottomViewHolder)
+        if (binding.ttsResumeFollowButton.isVisible) {
+            ttsFollowFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.ttsResumeFollowButton)
+        }
     }
 
     private fun applyLiquidGlassChrome(bgColor: Int = viewModel.backgroundColor) {
@@ -1180,6 +1184,29 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             blurEnabled = blurEnabled,
         )
 
+        val ttsFollowDrawable = (ttsFollowFrostedDrawable ?: FrostedPanelDrawable(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = 20.toPx.toFloat(),
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        ).also { ttsFollowFrostedDrawable = it })
+        ttsFollowDrawable.updateStyle(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = 20.toPx.toFloat(),
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        )
+
         binding.readToolbarHolder.apply {
             background = topDrawable
             elevation = 0f
@@ -1191,6 +1218,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             background = bottomDrawable
             elevation = 0f
             clipToOutline = true
+        }
+
+        binding.ttsResumeFollowButton.apply {
+            background = ttsFollowDrawable
+            elevation = 0f
+            clipToOutline = true
+            setTextColor(if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE)
+            iconTint = ColorStateList.valueOf(accentTint)
         }
 
         val foregroundTint = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
@@ -1323,6 +1358,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
     private fun styleCrystalGlassDialog(dialog: AlertDialog, palette: ReaderDialogPalette) {
         val window = dialog.window ?: return
+        val uiPrefs = com.lagradost.cloudstream4.AppSettings(this).ui
+        val blurPercent = uiPrefs.glassBlurPercent.get().coerceIn(0, 100)
+        val blurEnabled = !uiPrefs.performanceMode.get() && blurPercent > 0
         val insetH = 16.toPx
         val insetV = 28.toPx
         val panelDrawable = GradientDrawable().apply {
@@ -1334,7 +1372,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         window.setBackgroundDrawable(
             android.graphics.drawable.InsetDrawable(panelDrawable, insetH, insetV, insetH, insetV)
         )
-        window.setDimAmount(0.62f)
+        window.setDimAmount(if (blurEnabled) 0.46f else 0.62f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurEnabled) {
+            runCatching {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply {
+                    blurBehindRadius = (18 + (blurPercent / 100f) * 14f).roundToInt().toPx
+                }
+            }
+        }
         window.setLayout(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2455,11 +2501,46 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         binding.readActionSettings.setOnClickListener {
             val bottomSheetDialog = BottomSheetDialog(this)
-            bottomSheetDialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            val uiPrefs = com.lagradost.cloudstream4.AppSettings(this).ui
+            val blurPercent = uiPrefs.glassBlurPercent.get().coerceIn(0, 100)
+            val blurEnabled = !uiPrefs.performanceMode.get() && blurPercent > 0
+            val sheetPalette = buildReaderDialogPalette()
+
+            bottomSheetDialog.window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                setDimAmount(if (blurEnabled) 0.42f else 0.56f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurEnabled) {
+                    runCatching {
+                        addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                        attributes = attributes.apply {
+                            blurBehindRadius = (18 + (blurPercent / 100f) * 14f).roundToInt().toPx
+                        }
+                    }
+                }
+            }
 
             val binding = ReadBottomSettingsBinding.inflate(layoutInflater, null, false)
             bottomSheetDialog.setContentView(binding.root)
             (binding.root.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+
+            val sheetCorner = 28.toPx.toFloat()
+            val sheetFill = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                sheetPalette.surfaceColor,
+                if (blurEnabled) 226 else 246,
+            )
+            binding.readSettingsRoot.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(sheetCorner, sheetCorner, sheetCorner, sheetCorner, 0f, 0f, 0f, 0f)
+                setColor(sheetFill)
+                setStroke(1.toPx, sheetPalette.borderColor)
+            }
+            val selectedTabTextColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(sheetPalette.accentColor) > 0.55) {
+                0xFF0F172A.toInt()
+            } else {
+                Color.WHITE
+            }
+            binding.readSettingsTabs.setSelectedTabIndicatorColor(sheetPalette.accentColor)
+            binding.readSettingsTabs.setTabTextColors(sheetPalette.mutedTextColor, selectedTabTextColor)
 
             //Create and Order tabs
             val tabsToViews = listOf(

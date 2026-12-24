@@ -191,15 +191,33 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                 trailingIcon = {
                     if (state.isLoading && state.isQueryOpen) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.onBackground
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(24.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.5.dp,
                         )
                     } else {
-                        IconButton(onClick = { action(HomeAction.ConfigureApis) }) {
+                        val tuneInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(34.dp)
+                                .glassPressScale(tuneInteraction, pressedScale = 0.90f)
+                                .liquidGlass(shape = CircleShape)
+                                .interactiveFrostTouch(shape = CircleShape)
+                                .clickable(
+                                    interactionSource = tuneInteraction,
+                                    indication = ripple(bounded = true),
+                                    onClick = { action(HomeAction.ConfigureApis) },
+                                ),
+                        ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_baseline_tune_24),
                                 contentDescription = stringResource(R.string.search_providers),
-                                tint = MaterialTheme.colorScheme.onBackground
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
@@ -207,20 +225,31 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                 scrollBehavior = scrollBehavior,
                 leadingIcon = {
                     if (state.isQueryOpen) {
-                        IconButton(onClick = {
-                            action(HomeAction.CloseQuery)
-                        }) {
+                        val backInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .glassPressScale(backInteraction, pressedScale = 0.90f)
+                                .liquidGlass(shape = CircleShape)
+                                .interactiveFrostTouch(shape = CircleShape)
+                                .clickable(
+                                    interactionSource = backInteraction,
+                                    indication = ripple(bounded = true),
+                                    onClick = { action(HomeAction.CloseQuery) },
+                                ),
+                        ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_baseline_arrow_back_24),
                                 contentDescription = stringResource(R.string.back_to_search),
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     } else {
                         Icon(
                             painter = painterResource(R.drawable.search_icon),
                             contentDescription = stringResource(R.string.search),
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 },
@@ -415,7 +444,7 @@ fun MainAPIItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(114.dp)
+            .height(118.dp)
             .glassPressScale(interactionSource, pressedScale = 0.95f)
             .liquidGlass(
                 shape = cardShape,
@@ -439,6 +468,22 @@ fun MainAPIItem(
                 },
             ),
     ) {
+        if (api.lang.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 7.dp, end = 7.dp)
+                    .clip(CircleShape)
+                    .background(subtleTint.copy(alpha = 0.16f))
+                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
+            ) {
+                Text(
+                    text = api.lang.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                )
+            }
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,

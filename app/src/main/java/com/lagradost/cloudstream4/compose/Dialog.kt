@@ -1,18 +1,27 @@
 package com.lagradost.cloudstream4.compose
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.component1
 import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.component2
@@ -30,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -48,17 +59,39 @@ fun ActionDialog(
     dismiss: () -> Unit,
     confirm: () -> Unit
 ) {
+    val dialogShape = GlassCardShape()
+    val glassStyle = LocalGlassStyle.current
+    EnableDialogWindowBlur()
     AlertDialog(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = crystalDialogContainerColor(),
+        shape = dialogShape,
+        modifier = Modifier.liquidGlass(
+            shape = dialogShape,
+            borderAlpha = maxOf(glassStyle.borderAlpha * 1.15f, 0.16f),
+            accentGlow = true,
+        ),
         onDismissRequest = dismiss,
         title = {
             if (icon == null) {
-                Text(text = title)
+                Text(text = title, fontWeight = FontWeight.Bold)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painter = icon, modifier = Modifier.size(36.dp), contentDescription = null)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = icon,
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                            contentDescription = null,
+                        )
+                    }
                     Spacer(modifier = Modifier.size(MaterialTheme.padding.medium))
-                    Text(text = title)
+                    Text(text = title, fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -76,10 +109,10 @@ fun ActionDialog(
 @Composable
 fun SingleSelectDialog(
     modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    shape: Shape = GlassCardShape(),
+    containerColor: Color = crystalDialogContainerColor(),
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
-    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    tonalElevation: Dp = 0.dp,
     icon: @Composable (() -> Unit)? = null,
     title: String? = null,
     properties: DialogProperties = DialogProperties(),
@@ -114,10 +147,10 @@ fun SingleSelectDialog(
 @Composable
 fun <T> SingleSelectDialog(
     modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    shape: Shape = GlassCardShape(),
+    containerColor: Color = crystalDialogContainerColor(),
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
-    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    tonalElevation: Dp = 0.dp,
     icon: @Composable (() -> Unit)? = null,
     title: String? = null,
     properties: DialogProperties = DialogProperties(),
@@ -134,19 +167,28 @@ fun <T> SingleSelectDialog(
     var selected by remember { mutableStateOf(selectedKey) }
     val selectedPainter = painterResource(R.drawable.check_24px)
     val (dismissFocus, confirmFocus) = remember { FocusRequester.createRefs() }
+    val glassStyle = LocalGlassStyle.current
 
+    EnableDialogWindowBlur()
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier,
+        modifier = modifier.liquidGlass(
+            shape = shape,
+            borderAlpha = maxOf(glassStyle.borderAlpha * 1.15f, 0.16f),
+            accentGlow = true,
+        ),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
         containerColor = containerColor,
         onDismissRequest = dismiss,
-        title = title?.let { { Text(text = it) } },
+        title = title?.let { { Text(text = it, fontWeight = FontWeight.Bold) } },
         text = {
-            LazyColumn {
+            LazyColumn(
+                contentPadding = PaddingValues(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 entries.forEach { (key, value) ->
                     item(key = key) {
                         val isSelected = selected == key
@@ -196,10 +238,10 @@ fun <T> SingleSelectDialog(
 @Composable
 fun <T> SinglePairSelectDialog(
     modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    shape: Shape = GlassCardShape(),
+    containerColor: Color = crystalDialogContainerColor(),
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
-    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    tonalElevation: Dp = 0.dp,
     icon: @Composable (() -> Unit)? = null,
     title: String? = null,
     properties: DialogProperties = DialogProperties(),
@@ -214,27 +256,36 @@ fun <T> SinglePairSelectDialog(
     iconProvider: (@Composable (key: T, value: String) -> Unit)? = null
 ) {
     val selected = remember { mutableStateOf(selectedKey) }
+    val glassStyle = LocalGlassStyle.current
 
+    EnableDialogWindowBlur()
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier,
+        modifier = modifier.liquidGlass(
+            shape = shape,
+            borderAlpha = maxOf(glassStyle.borderAlpha * 1.15f, 0.16f),
+            accentGlow = true,
+        ),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
         containerColor = containerColor,
         onDismissRequest = dismiss,
-        title = title?.let { { Text(text = it) } },
+        title = title?.let { { Text(text = it, fontWeight = FontWeight.Bold) } },
         text = {
-            LazyColumn {
+            LazyColumn(
+                contentPadding = PaddingValues(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 entries.forEach { (keyPair, value) ->
                     item(key = keyPair) {
                         val (a, b) = keyPair
                         val isSelected = selected.value == a || selected.value == b
 
-                        val painter = if (a == b)  {
+                        val painter = if (a == b) {
                             R.drawable.ic_baseline_check_24_listview
-                        } else if(selected.value == a) {
+                        } else if (selected.value == a) {
                             R.drawable.ic_baseline_arrow_downward_24
                         } else {
                             R.drawable.ic_baseline_arrow_upward_24
@@ -289,39 +340,69 @@ fun <T> SingleSelectionItem(
     selectedPainter: Painter,
     onClick: () -> Unit,
 ) {
+    val pillShape = OvalRowShape(22.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .rounded()
+            .glassPressScale(interactionSource, pressedScale = 0.975f)
+            .liquidGlass(
+                shape = pillShape,
+                containerAlpha = if (isSelected) 0.28f else 0.56f,
+                borderAlpha = if (isSelected) 0.42f else maxOf(LocalGlassStyle.current.borderAlpha, 0.12f),
+                accentGlow = isSelected,
+            )
+            .background(
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                } else {
+                    Color.Transparent
+                },
+                shape = pillShape,
+            )
+            .interactiveFrostTouch(shape = pillShape)
             .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
                 onClick = onClick,
-            ),
+            )
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (isSelected) {
-            Icon(
-                painter = selectedPainter,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.onBackground
-            )
-            iconProvider?.invoke(key, text)
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(15.dp)
-            )
-        } else {
-            Spacer(modifier = Modifier.size(24.dp))
-            iconProvider?.invoke(key, text)
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(15.dp)
-            )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)
+                )
+                .border(
+                    width = 0.75.dp,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isSelected) {
+                Icon(
+                    painter = selectedPainter,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
+        Spacer(modifier = Modifier.width(10.dp))
+        iconProvider?.invoke(key, text)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -329,10 +410,10 @@ fun <T> SingleSelectionItem(
 @Composable
 fun <T> MultiSelectDialog(
     modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    shape: Shape = GlassCardShape(),
+    containerColor: Color = crystalDialogContainerColor(),
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
-    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    tonalElevation: Dp = 0.dp,
     icon: @Composable (() -> Unit)? = null,
     title: String? = null,
     properties: DialogProperties = DialogProperties(),
@@ -354,11 +435,17 @@ fun <T> MultiSelectDialog(
 
     val selectedPainter = painterResource(R.drawable.check_24px)
     val (dismissFocus, confirmFocus) = remember { FocusRequester.createRefs() }
+    val glassStyle = LocalGlassStyle.current
 
+    EnableDialogWindowBlur()
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier,
+        modifier = modifier.liquidGlass(
+            shape = shape,
+            borderAlpha = maxOf(glassStyle.borderAlpha * 1.15f, 0.16f),
+            accentGlow = true,
+        ),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
@@ -370,9 +457,12 @@ fun <T> MultiSelectDialog(
                 dismiss()
             }
         },
-        title = title?.let { { Text(text = it) } },
+        title = title?.let { { Text(text = it, fontWeight = FontWeight.Bold) } },
         text = {
-            LazyColumn {
+            LazyColumn(
+                contentPadding = PaddingValues(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 entries.forEach { (key, value) ->
                     item(key = key) {
                         val isSelected = selected.contains(key)

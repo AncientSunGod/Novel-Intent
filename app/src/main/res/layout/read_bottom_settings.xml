@@ -9,30 +9,30 @@
     android:orientation="vertical">
 
     <View
-        android:layout_width="40dp"
+        android:layout_width="44dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="2dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="4dp"
         android:background="@drawable/sheet_drag_handle" />
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/read_settings_tabs"
         style="@style/Theme.Widget.Tabs"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="44dp"
         android:layout_gravity="bottom"
         android:layout_marginTop="6dp"
         android:background="@color/transparent"
         android:descendantFocusability="blocksDescendants"
         android:focusable="false"
-        android:paddingHorizontal="5dp"
+        android:paddingHorizontal="10dp"
         app:layout_scrollFlags="noScroll"
         app:tabGravity="start"
         app:tabIndicator="@drawable/indicator_background"
         app:tabIndicatorColor="?attr/white"
         app:tabIndicatorGravity="center"
-        app:tabIndicatorHeight="30dp"
+        app:tabIndicatorHeight="34dp"
         app:tabMode="scrollable"
         app:tabSelectedTextColor="?attr/primaryBlackBackground"
         app:tabTextAppearance="@style/TabNoCaps"
@@ -61,8 +61,9 @@
                     android:id="@+id/hard_reset_stream"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:text="@string/reload_chapter"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_autorenew_24" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
@@ -82,6 +83,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="4dp"
                     android:visibility="visible"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="TTS scroll mode: Top-Anchored Lock" />
 
@@ -142,6 +144,7 @@
                         android:layout_width="match_parent"
                         android:layout_marginTop="4dp"
                         android:text="@string/progress_bar_color"
+                        app:cornerRadius="22dp"
                         app:icon="@drawable/ic_outline_settings_24" />
                 </LinearLayout>
 
@@ -209,6 +212,7 @@
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
                     android:layout_marginTop="10dp"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="@string/inf_scroll" />
             </LinearLayout>
@@ -248,6 +252,7 @@
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:maxLines="1"
+                        app:cornerRadius="22dp"
                         app:icon="@drawable/ic_baseline_menu_book_24"
                         tools:text="English" />
 
@@ -268,6 +273,7 @@
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:maxLines="1"
+                        app:cornerRadius="22dp"
                         app:icon="@drawable/fiber_new_24px"
                         tools:text="Spanish" />
                 </LinearLayout>
@@ -278,9 +284,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="0dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="10dp"
                     android:layout_marginEnd="0dp"
                     android:text="@string/sort_apply"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/translate_24px" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
@@ -306,6 +313,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/translate_24px"
                     tools:text="Mode 1: Original (Classic Fast)" />
             </LinearLayout>
@@ -340,6 +348,7 @@
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:text="@string/tts_locale"
+                        app:cornerRadius="22dp"
                         app:icon="@drawable/ic_baseline_language_24" />
 
                     <com.google.android.material.button.MaterialButton
@@ -348,6 +357,7 @@
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:text="@string/tts_voice"
+                        app:cornerRadius="22dp"
                         app:icon="@drawable/ic_baseline_volume_up_24" />
 
                     <com.google.android.material.button.MaterialButton
@@ -356,6 +366,7 @@
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:text="@string/sleep_timer"
+                        app:cornerRadius="22dp"
                         app:icon="@drawable/nights_stay_24px" />
                 </LinearLayout>
 
@@ -365,6 +376,7 @@
                     android:layout_width="match_parent"
                     android:layout_marginTop="10dp"
                     android:visibility="visible"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="TTS scroll mode: Top-Anchored Lock" />
 
@@ -488,22 +500,25 @@
                     android:layout_width="match_parent"
                     android:layout_marginTop="10dp"
                     android:text="@string/reader_font"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_font_download_24" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/read_import_font"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
                     android:text="@string/import_custom_font"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_font_download_24" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/read_text_replacements"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
                     android:text="@string/custom_text_replacements"
+                    app:cornerRadius="22dp"
                     app:icon="@drawable/ic_outline_settings_24" />
 
                 <TextView

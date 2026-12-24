@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.quicknovel.R
@@ -188,7 +189,8 @@ fun KototoroBottomNav(
                     containerAlpha = dockAlpha,
                     borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
                     accentGlow = true,
-                ),
+                )
+                .interactiveFrostTouch(shape = dockShape),
         ) {
             val totalWidthPx = with(density) { maxWidth.toPx() }
             val slotWidthDp = maxWidth / items.size

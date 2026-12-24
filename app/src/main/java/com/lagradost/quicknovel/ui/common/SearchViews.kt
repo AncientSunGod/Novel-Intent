@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.indication
@@ -80,6 +81,7 @@ import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.circle
+import com.lagradost.cloudstream4.compose.crystalDragHighlight
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
@@ -304,46 +306,71 @@ fun SearchResponseRow(
             if (abs(dx) > 4f) {
                 val reveal = (abs(dx) / thresholdPx).coerceIn(0f, 1f)
                 val isOpen = dx > 0f
+                val railColor = if (isOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .clip(rowShape)
                         .background(
-                            if (isOpen) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f + 0.16f * reveal)
-                            else MaterialTheme.colorScheme.error.copy(alpha = 0.12f + 0.14f * reveal)
+                            Brush.horizontalGradient(
+                                colors = if (isOpen) {
+                                    listOf(
+                                        railColor.copy(alpha = 0.22f + 0.18f * reveal),
+                                        railColor.copy(alpha = 0.08f + 0.08f * reveal),
+                                    )
+                                } else {
+                                    listOf(
+                                        railColor.copy(alpha = 0.08f + 0.08f * reveal),
+                                        railColor.copy(alpha = 0.22f + 0.18f * reveal),
+                                    )
+                                }
+                            )
                         )
-                        .padding(horizontal = 20.dp),
+                        .border(
+                            width = 0.85.dp,
+                            color = railColor.copy(alpha = 0.22f + 0.30f * reveal),
+                            shape = rowShape,
+                        )
+                        .padding(horizontal = 16.dp),
                     contentAlignment = if (isOpen) Alignment.CenterStart else Alignment.CenterEnd,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.graphicsLayer {
-                            alpha = 0.35f + 0.65f * reveal
-                            val over = if (abs(dx) >= thresholdPx) 1.08f else 1f
-                            val s = (0.86f + 0.14f * reveal) * over
-                            scaleX = s
-                            scaleY = s
-                        },
+                        modifier = Modifier
+                            .graphicsLayer {
+                                alpha = 0.42f + 0.58f * reveal
+                                val over = if (abs(dx) >= thresholdPx) 1.08f else 1f
+                                val s = (0.88f + 0.12f * reveal) * over
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .clip(CircleShape)
+                            .background(railColor.copy(alpha = 0.18f))
+                            .border(0.75.dp, railColor.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                     ) {
                         Icon(
                             painter = painterResource(
                                 if (isOpen) R.drawable.ic_baseline_play_arrow_24 else R.drawable.close_24px
                             ),
                             contentDescription = null,
-                            tint = if (isOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp),
+                            tint = railColor,
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = if (isOpen) "Read" else "Remove",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            color = railColor,
                         )
                     }
                 }
             }
         }
+
+    val activeSwipeProgress = if (enableSwipe) (abs(swipeOffsetX.value) / thresholdPx).coerceIn(0f, 1f) else 0f
+    val activeSwipeAccent = if (swipeOffsetX.value >= 0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -356,10 +383,13 @@ fun SearchResponseRow(
                         .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
                         .graphicsLayer {
                             val dragRatio = (swipeOffsetX.value / maxSwipePx).coerceIn(-1f, 1f)
-                            val lift = 1f + abs(dragRatio) * 0.016f
+                            val lift = 1f + abs(dragRatio) * 0.018f
                             scaleX = lift
                             scaleY = lift
                             rotationZ = dragRatio * 0.55f
+                            shadowElevation = abs(dragRatio) * 16f
+                            ambientShadowColor = Color.Black.copy(alpha = 0.45f)
+                            spotShadowColor = activeSwipeAccent.copy(alpha = 0.35f)
                         }
                         .pointerInput(response.id, response.url, onSwipeOpen, onSwipeDelete) {
                             detectHorizontalDragGestures(
@@ -410,8 +440,13 @@ fun SearchResponseRow(
             .glassPressScale(rowInteractionSource, pressedScale = 0.976f)
             .liquidGlass(
                 shape = rowShape,
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.15f),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                 drawBorder = !hasStatusRing,
+            )
+            .crystalDragHighlight(
+                dragProgress = activeSwipeProgress,
+                accentColor = activeSwipeAccent,
+                shape = rowShape,
             )
             .interactiveFrostTouch(shape = rowShape)
             .combinedClickable(
@@ -576,12 +611,22 @@ fun SearchResponseRow(
                 .weight(1.0f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            if (response.apiName.isNotBlank()) {
+                Text(
+                    text = response.apiName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 response.name,
                 maxLines = 2,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleSmall,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -632,14 +677,17 @@ fun SearchResponseRow(
                 Text(
                     text = text,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             response.downloadState?.estimateDownloadTimeFormat?.let { text ->
                 Text(
                     text = text,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
                 )
             }
             val rowProgress = remember(response.downloadPercentage, response.chapters, response.lastChaptersRead, response.id, response.downloadState) {
@@ -652,19 +700,32 @@ fun SearchResponseRow(
                 raw?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
             }
             if (rowProgress != null && rowProgress > 0f) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(rowProgress)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary)
+                            .weight(1f)
+                            .height(3.5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(rowProgress)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                    Text(
+                        text = "${(rowProgress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
@@ -697,22 +758,33 @@ fun SearchResponseRow(
             }
         }
 
-        // Clean circular glass action cluster on the trailing curve of the oval row
+        // Exact frosted circular Box pills (eliminating 48dp IconButton hitbox/border overlap)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            IconButton(
-                onClick = {
-                    com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                        copyContext,
-                        response.name,
-                    )
-                },
+            val copyInteraction = remember { MutableInteractionSource() }
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                    .glassPressScale(copyInteraction, pressedScale = 0.90f)
+                    .liquidGlass(
+                        shape = CircleShape,
+                        containerAlpha = 0.52f,
+                        borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                    )
+                    .interactiveFrostTouch(shape = CircleShape)
+                    .clickable(
+                        interactionSource = copyInteraction,
+                        indication = ripple(bounded = true),
+                        onClick = {
+                            com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                                copyContext,
+                                response.name,
+                            )
+                        },
+                    ),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_baseline_content_copy_24),
@@ -726,40 +798,59 @@ fun SearchResponseRow(
                 RefreshButton(response, action)
             } else {
                 if (response.id != null) {
-                    IconButton(
-                        onClick = {
-                            action(
-                                SearchResponseAction(
-                                    response, SearchResponseOperation.AskDelete
-                                )
-                            )
-                        },
+                    val deleteInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                            .glassPressScale(deleteInteraction, pressedScale = 0.90f)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = 0.52f,
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                            )
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = deleteInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = {
+                                    action(
+                                        SearchResponseAction(
+                                            response, SearchResponseOperation.AskDelete
+                                        )
+                                    )
+                                },
+                            ),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.delete_24px),
                             contentDescription = stringResource(R.string.remove_history),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(17.dp),
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = {
-                        action(SearchResponseAction(response, SearchResponseOperation.Stream))
-                    },
+                val streamInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
+                        .glassPressScale(streamInteraction, pressedScale = 0.90f)
+                        .liquidGlass(
                             shape = CircleShape,
+                            containerAlpha = 0.24f,
+                            borderAlpha = 0.44f,
+                            accentGlow = true,
+                        )
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape)
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = streamInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = {
+                                action(SearchResponseAction(response, SearchResponseOperation.Stream))
+                            },
                         ),
                 ) {
                     Icon(
@@ -785,32 +876,35 @@ fun RefreshButton(
         return
     }
 
-    /*if (response.downloadState.downloadStatus == BookDownloadStatus.Pending) {
-        Spacer(Modifier.width(54.dp))
-        return
-    }*/
+    val dlAction = response.downloadState.action
+    val interactionSource = remember { MutableInteractionSource() }
 
-    val action = response.downloadState.action
-
-    IconButton(
-        onClick = {
-            action(
-                SearchResponseAction(
-                    response, action.operation
-                )
-            )
-        },
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(38.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+            .glassPressScale(interactionSource, pressedScale = 0.90f)
+            .liquidGlass(
                 shape = CircleShape,
+                containerAlpha = 0.24f,
+                borderAlpha = 0.42f,
+                accentGlow = true,
+            )
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape)
+            .interactiveFrostTouch(shape = CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = {
+                    action(
+                        SearchResponseAction(
+                            response, dlAction.operation
+                        )
+                    )
+                },
             ),
     ) {
-        action.icon?.let { icon ->
+        dlAction.icon?.let { icon ->
             Icon(
                 painter = painterResource(icon),
                 contentDescription = stringResource(R.string.download),
@@ -1083,23 +1177,30 @@ fun SearchResponseItem(
                         }
                     }
                 } else if (!compact) {
-                    IconButton(
-                        onClick = {
-                            com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                                copyContext,
-                                response.name,
-                            )
-                        },
+                    val gridCopyInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(5.dp)
-                            .size(32.dp)
+                            .size(30.dp)
+                            .glassPressScale(gridCopyInteraction, pressedScale = 0.90f)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.56f))
                             .border(
-                                width = 0.8.dp,
-                                color = Color.White.copy(alpha = 0.24f),
+                                width = 0.85.dp,
+                                color = Color.White.copy(alpha = 0.28f),
                                 shape = CircleShape,
+                            )
+                            .clickable(
+                                interactionSource = gridCopyInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = {
+                                    com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                                        copyContext,
+                                        response.name,
+                                    )
+                                },
                             ),
                     ) {
                         Icon(

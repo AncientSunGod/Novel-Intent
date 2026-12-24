@@ -58,8 +58,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import com.lagradost.cloudstream4.compose.Colors
 import com.lagradost.cloudstream4.compose.SingleSelectDialog
+import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
+import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -372,7 +378,7 @@ fun SearchResponseDialog(
     val scope = rememberCoroutineScope()
     ModalBottomSheet(
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = crystalDialogContainerColor(0.94f),
         onDismissRequest = dismiss,
         modifier = Modifier.fillMaxSize(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -433,11 +439,24 @@ fun SearchResponseDialog(
                     }
                 }
             }
+            val closeInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)),
+                    .glassPressScale(closeInteraction, pressedScale = 0.90f)
+                    .liquidGlass(shape = CircleShape)
+                    .interactiveFrostTouch(shape = CircleShape)
+                    .clickable(
+                        interactionSource = closeInteraction,
+                        indication = ripple(bounded = true),
+                        onClick = {
+                            scope.launch {
+                                sheetState.hide()
+                            }.invokeOnCompletion {
+                                dismiss()
+                            }
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -535,26 +554,41 @@ fun MainPageSearchBar(
         },
         leadingIcon = {
             if (openQuery) {
-                IconButton(onClick = {
-                    action(MainPageAction.Back)
-                }) {
+                val backInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .glassPressScale(backInteraction, pressedScale = 0.90f)
+                        .liquidGlass(shape = CircleShape)
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = backInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = { action(MainPageAction.Back) },
+                        ),
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_baseline_arrow_back_24),
                         contentDescription = stringResource(R.string.back_to_search),
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             } else {
                 Icon(
                     painter = painterResource(R.drawable.search_icon),
                     contentDescription = stringResource(R.string.search),
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(24.dp),
                 )
             }
         },
         scrollBehavior = scrollBehavior,
         trailingIcon = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
                 if (loading) {
                     CircularProgressIndicator(
                         modifier = Modifier
@@ -563,43 +597,80 @@ fun MainPageSearchBar(
                         color = MaterialTheme.colorScheme.onBackground, strokeWidth = 3.0.dp
                     )
                 } else if (!openQuery) {
-                    IconButton(onClick = {
-                        action(MainPageAction.OpenInBrowser(url))
-                    }) {
+                    val webInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .glassPressScale(webInteraction, pressedScale = 0.90f)
+                            .liquidGlass(shape = CircleShape)
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = webInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = { action(MainPageAction.OpenInBrowser(url)) },
+                            ),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_baseline_public_24),
                             contentDescription = stringResource(R.string.open_in_browser),
-                            tint = MaterialTheme.colorScheme.onBackground
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
 
                 if (!openQuery) {
-                    IconButton(
-                        onClick = { action(MainPageAction.Refresh) },
-                        enabled = !loading,
+                    val refreshInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .glassPressScale(refreshInteraction, pressedScale = 0.90f)
+                            .liquidGlass(shape = CircleShape)
+                            .interactiveFrostTouch(enabled = !loading, shape = CircleShape)
+                            .clickable(
+                                enabled = !loading,
+                                interactionSource = refreshInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = { action(MainPageAction.Refresh) },
+                            ),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.refresh),
                             contentDescription = stringResource(R.string.refresh),
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (!loading) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.38f),
                         )
                     }
                 }
 
-                IconButton(onClick = {
-                    searchIsRow.set(!searchIsRowState)
-                }) {
+                val viewModeInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .glassPressScale(viewModeInteraction, pressedScale = 0.90f)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            borderAlpha = 0.24f,
+                        )
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = viewModeInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = { searchIsRow.set(!searchIsRowState) },
+                        ),
+                ) {
                     Icon(
                         painter = painterResource(if (searchIsRowState) R.drawable.ic_baseline_grid_view_24 else R.drawable.ic_baseline_list_24),
                         contentDescription = stringResource(if (searchIsRowState) R.string.grid_view else R.string.list_view),
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onBackground
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onBackground,
                     )
                 }
             }
-
         },
     ) {
         if (!openQuery) {
@@ -632,37 +703,52 @@ fun MainPageSearchBar(
 
 @Composable
 fun RowScope.SelectButton(text: String, onClick: () -> Unit) {
-    FilterChip(
-        selected = true,
-        onClick = onClick,
-        modifier = Modifier.weight(1.0f),
-        shape = CircleShape,
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = true,
-            borderColor = MaterialTheme.colorScheme.outline,
-            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-        ),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
-            selectedLabelColor = MaterialTheme.colorScheme.onBackground,
-            selectedTrailingIconColor = MaterialTheme.colorScheme.primary,
-        ),
-        label = {
-            Text(
-                text = text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .weight(1.0f)
+            .height(38.dp)
+            .glassPressScale(interactionSource, pressedScale = 0.96f)
+            .liquidGlass(
+                shape = CircleShape,
+                tint = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.48f),
+                borderAlpha = 0.24f,
+                accentGlow = true,
             )
-        },
-        trailingIcon = {
+            .interactiveFrostTouch(shape = CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+            )
+            .padding(start = 12.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+        ) {
             Icon(
                 painter = painterResource(R.drawable.arrow_drop_down_24px),
                 contentDescription = text,
-                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
             )
-        },
-    )
+        }
+    }
 }
 
 @PreviewLightDark

@@ -3,7 +3,9 @@ package com.lagradost.quicknovel.ui.history
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.ripple
 import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
@@ -166,26 +169,58 @@ fun HistoryScreen(
                     action(Search(query))
                 },
                 trailingIcon = {
-                    Row {
-                        IconButton(onClick = { action(AskDeleteAll) }) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(end = 6.dp),
+                    ) {
+                        val clearAllInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .glassPressScale(clearAllInteraction, pressedScale = 0.90f)
+                                .liquidGlass(shape = CircleShape)
+                                .interactiveFrostTouch(shape = CircleShape)
+                                .clickable(
+                                    interactionSource = clearAllInteraction,
+                                    indication = ripple(bounded = true),
+                                    onClick = { action(AskDeleteAll) },
+                                ),
+                        ) {
                             Icon(
                                 painter = painterResource(R.drawable.clear_all_24px),
                                 contentDescription = stringResource(R.string.history_more_options),
-                                tint = MaterialTheme.colorScheme.onBackground
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                        IconButton(onClick = {
-                            historyIsRow.set(!historyIsRowState)
-                        }) {
+                        val layoutInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .glassPressScale(layoutInteraction, pressedScale = 0.90f)
+                                .liquidGlass(
+                                    shape = CircleShape,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    borderAlpha = 0.24f,
+                                )
+                                .interactiveFrostTouch(shape = CircleShape)
+                                .clickable(
+                                    interactionSource = layoutInteraction,
+                                    indication = ripple(bounded = true),
+                                    onClick = { historyIsRow.set(!historyIsRowState) },
+                                ),
+                        ) {
                             Icon(
                                 painter = painterResource(if (historyIsRowState) R.drawable.ic_baseline_grid_view_24 else R.drawable.ic_baseline_list_24),
                                 contentDescription = stringResource(if (historyIsRowState) R.string.grid_view else R.string.list_view),
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.onBackground
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onBackground,
                             )
                         }
                     }
-
                 },
                 scrollBehavior = scrollBehavior,
                 leadingIcon = {
@@ -276,29 +311,60 @@ fun HistoryScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                            .liquidGlass(shape = CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "RECENTLY READ",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 1.4.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
-                                .padding(horizontal = 9.dp, vertical = 2.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_baseline_history_24),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                            Text(
+                                text = "RECENTLY READ",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "${state.history.sorted.size}",
+                                text = if (historyIsRowState) "List" else "Grid",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
+                                    .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "${state.history.sorted.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
                         }
                     }
                 },

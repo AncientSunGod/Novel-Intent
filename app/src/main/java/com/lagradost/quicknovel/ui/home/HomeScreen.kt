@@ -59,6 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.glassPressScale
@@ -109,6 +113,7 @@ fun HomeScreenContent(
 ) {
     var filterQuery by rememberSaveable { mutableStateOf("") }
     var selectedLang by rememberSaveable { mutableStateOf("all") }
+    var selectedKind by rememberSaveable { mutableStateOf("all") }
 
     val availableLangs = remember(apis) {
         apis.map { it.lang.lowercase() }
@@ -122,15 +127,21 @@ fun HomeScreenContent(
         selectedLang
     }
 
-    val filteredApis = remember(apis, filterQuery, effectiveSelectedLang) {
+    val hasExtensions = remember(apis) { apis.any { it is ExtensionMainAPI } }
+    val filteredApis = remember(apis, filterQuery, effectiveSelectedLang, selectedKind) {
         val q = filterQuery.trim()
         apis.filter { api ->
             val matchesLang = effectiveSelectedLang == "all" ||
                 api.lang.equals(effectiveSelectedLang, ignoreCase = true)
+            val matchesKind = when (selectedKind) {
+                "builtin" -> api !is ExtensionMainAPI
+                "extension" -> api is ExtensionMainAPI
+                else -> true
+            }
             val matchesQuery = q.isBlank() ||
                 api.name.contains(q, ignoreCase = true) ||
                 api.lang.contains(q, ignoreCase = true)
-            matchesLang && matchesQuery
+            matchesLang && matchesKind && matchesQuery
         }
     }
 
@@ -154,66 +165,112 @@ fun HomeScreenContent(
                     )
                 },
                 trailingIcon = {
-                    IconButton(onClick = onOpenSettings) {
+                    val extInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(34.dp)
+                            .glassPressScale(extInteraction, pressedScale = 0.90f)
+                            .liquidGlass(shape = CircleShape)
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = extInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = onOpenSettings,
+                            ),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.extension_24px),
                             contentDescription = stringResource(R.string.title_settings),
                             tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 },
             ) {
-                if (availableLangs.size > 1) {
+                if (availableLangs.size > 1 || hasExtensions) {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        item(key = "all") {
-                            FilterChip(
-                                selected = effectiveSelectedLang == "all",
-                                onClick = { selectedLang = "all" },
-                                shape = CircleShape,
-                                label = { Text("${stringResource(R.string.all)} (${apis.size})") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = effectiveSelectedLang == "all",
-                                    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                    borderWidth = 0.75.dp,
-                                    selectedBorderWidth = 0.85.dp,
-                                ),
+                        if (hasExtensions) {
+                            val kindItems = listOf(
+                                "all" to "All (${apis.size})",
+                                "builtin" to "Built-in",
+                                "extension" to "Extensions",
                             )
+                            items(kindItems, key = { "kind_${it.first}" }) { (kindKey, kindLabel) ->
+                                val selected = selectedKind == kindKey
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { selectedKind = kindKey },
+                                    shape = CircleShape,
+                                    label = { Text(kindLabel) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                        borderWidth = 0.75.dp,
+                                        selectedBorderWidth = 0.85.dp,
+                                    ),
+                                )
+                            }
                         }
-                        items(availableLangs, key = { it }) { lang ->
-                            val flag = SubtitleHelper.getFlagFromIso(lang) ?: "🌐"
-                            val label = SubtitleHelper.fromTwoLettersToLanguage(lang) ?: lang.uppercase()
-                            FilterChip(
-                                selected = effectiveSelectedLang == lang,
-                                onClick = {
-                                    selectedLang = if (effectiveSelectedLang == lang) "all" else lang
-                                },
-                                shape = CircleShape,
-                                label = { Text("$flag $label") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
+                        if (availableLangs.size > 1) {
+                            item(key = "all") {
+                                FilterChip(
+                                    selected = effectiveSelectedLang == "all",
+                                    onClick = { selectedLang = "all" },
+                                    shape = CircleShape,
+                                    label = { Text("All langs") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = effectiveSelectedLang == "all",
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                        borderWidth = 0.75.dp,
+                                        selectedBorderWidth = 0.85.dp,
+                                    ),
+                                )
+                            }
+                            items(availableLangs, key = { it }) { lang ->
+                                val flag = SubtitleHelper.getFlagFromIso(lang) ?: "🌐"
+                                val label = SubtitleHelper.fromTwoLettersToLanguage(lang) ?: lang.uppercase()
+                                FilterChip(
                                     selected = effectiveSelectedLang == lang,
-                                    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                    borderWidth = 0.75.dp,
-                                    selectedBorderWidth = 0.85.dp,
-                                ),
-                            )
+                                    onClick = {
+                                        selectedLang = if (effectiveSelectedLang == lang) "all" else lang
+                                    },
+                                    shape = CircleShape,
+                                    label = { Text("$flag $label") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = effectiveSelectedLang == lang,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                        borderWidth = 0.75.dp,
+                                        selectedBorderWidth = 0.85.dp,
+                                    ),
+                                )
+                            }
                         }
                     }
                 } else {
@@ -240,36 +297,55 @@ fun HomeScreenContent(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(24.dp)
-                        .liquidGlass(shape = RoundedCornerShape(22.dp))
+                        .liquidGlass(shape = GlassCardShape(), accentGlow = true)
+                        .interactiveFrostTouch(shape = GlassCardShape())
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.extension_24px),
-                        contentDescription = null,
-                        modifier = Modifier.size(44.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(60.dp)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                borderAlpha = 0.28f,
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.extension_24px),
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Text(
                         text = if (apis.isEmpty()) {
                             "No sources enabled for the selected languages."
                         } else {
-                            "No sources match \"$filterQuery\"."
+                            "No sources match the active filters."
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (filterQuery.isNotBlank() || effectiveSelectedLang != "all") {
-                            Button(onClick = {
-                                filterQuery = ""
-                                selectedLang = "all"
-                            }) {
+                        if (filterQuery.isNotBlank() || effectiveSelectedLang != "all" || selectedKind != "all") {
+                            Button(
+                                shape = CircleShape,
+                                onClick = {
+                                    filterQuery = ""
+                                    selectedLang = "all"
+                                    selectedKind = "all"
+                                },
+                            ) {
                                 Text("Reset filters")
                             }
                         } else {
-                            Button(onClick = onOpenSettings) {
+                            Button(
+                                shape = CircleShape,
+                                onClick = onOpenSettings,
+                            ) {
                                 Text("Manage sources")
                             }
                         }
@@ -331,6 +407,21 @@ private fun HomeProviderCard(
 ) {
     val cardShape = PillShape()
     val interactionSource = remember { MutableInteractionSource() }
+    val accent = MaterialTheme.colorScheme.primary
+    val subtleTint = remember(api.name, accent) {
+        val huePalette = listOf(
+            Color(0xFF60A5FA),
+            Color(0xFF38BDF8),
+            Color(0xFF2DD4BF),
+            Color(0xFFA78BFA),
+            Color(0xFFF472B6),
+            Color(0xFF34D399),
+            Color(0xFFFBBF24),
+            Color(0xFF818CF8),
+        )
+        val pick = huePalette[(api.name.hashCode() and Int.MAX_VALUE) % huePalette.size]
+        lerp(pick, accent, 0.38f)
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -339,7 +430,16 @@ private fun HomeProviderCard(
                 shape = cardShape,
                 borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.16f),
             )
-            .interactiveFrostTouch(shape = cardShape)
+            .interactiveFrostTouch(spotlightColor = subtleTint, shape = cardShape)
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        subtleTint.copy(alpha = 0.11f),
+                        Color.Transparent,
+                    )
+                ),
+                cardShape,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),

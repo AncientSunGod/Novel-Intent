@@ -55,13 +55,22 @@ fun BaseButton(
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val canHaveFocus = LocalFocusOutlineDefault.current
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Button(
         onClick = onClick,
         colors = buttonColors,
-        modifier = modifier.onFocusChanged { newFocus ->
-            hasFocus = canHaveFocus && newFocus.hasFocus
-        },
-        border = if (hasFocus) BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground) else null
+        shape = PillShape(),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .glassPressScale(interactionSource, pressedScale = 0.955f)
+            .onFocusChanged { newFocus ->
+                hasFocus = canHaveFocus && newFocus.hasFocus
+            },
+        border = if (hasFocus) {
+            BorderStroke(1.25.dp, MaterialTheme.colorScheme.onBackground)
+        } else {
+            BorderStroke(0.75.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
+        }
     ) {
         AnimatedVisibility(hasFocus) {
             Icon(
