@@ -107,13 +107,11 @@ fun HorizontalTextTab(
     } else {
         MaterialTheme.colorScheme.primary
     }
-    val tabShape = RoundedCornerShape(
-        (glassStyle.cornerRadiusDp + 2).coerceIn(14, 24).dp
-    )
+    val tabShape = CircleShape
     val glassAlpha = if (containerColor == Color.Transparent || glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.48f).coerceIn(0.20f, 0.50f)
+        (glassStyle.containerAlpha * 0.46f).coerceIn(0.20f, 0.48f)
     } else {
-        (glassStyle.containerAlpha * 0.82f).coerceIn(0.45f, 0.85f)
+        (glassStyle.containerAlpha * 0.80f).coerceIn(0.44f, 0.84f)
     }
 
     // Track each tab's rendered (leftPx, widthPx) relative to the fixed-order Row
@@ -323,8 +321,8 @@ fun HorizontalTextTab(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    activeColor.copy(alpha = if (isDragging) 0.34f else 0.24f),
-                                    activeColor.copy(alpha = if (isDragging) 0.16f else 0.12f),
+                                    activeColor.copy(alpha = if (isDragging) 0.36f else 0.26f),
+                                    activeColor.copy(alpha = if (isDragging) 0.16f else 0.11f),
                                 )
                             )
                         )
@@ -332,9 +330,9 @@ fun HorizontalTextTab(
                             width = 1.dp,
                             brush = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = if (isDragging) 0.32f else 0.20f),
-                                    activeColor.copy(alpha = if (isDragging) 0.72f else 0.50f),
-                                    activeColor.copy(alpha = 0.20f),
+                                    Color.White.copy(alpha = if (isDragging) 0.42f else 0.28f),
+                                    activeColor.copy(alpha = if (isDragging) 0.74f else 0.52f),
+                                    activeColor.copy(alpha = 0.22f),
                                 )
                             ),
                             shape = CircleShape,

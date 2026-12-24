@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -104,8 +106,13 @@ fun HistoryScreen(
             ExtendedFloatingActionButton(
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .padding(bottom = 86.dp),
-                shape = RoundedCornerShape(16.dp),
+                    .padding(bottom = 86.dp)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.44f),
+                        shape = CircleShape,
+                    ),
+                shape = CircleShape,
                 onClick = {
                     action(ShowSorting)
                 },

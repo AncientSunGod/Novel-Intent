@@ -130,6 +130,8 @@ import com.lagradost.cloudstream4.compose.BlackTextField
 import com.lagradost.cloudstream4.compose.Colors
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.OvalRowShape
+import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
@@ -137,6 +139,7 @@ import com.lagradost.cloudstream4.compose.SingleSelectDialog
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.WhiteFilterChip
 import com.lagradost.cloudstream4.compose.circle
+import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -1836,10 +1839,11 @@ object ResultScreen {
 
         val glassStyle = LocalGlassStyle.current
         val isRead = response.chaptersRead?.get(chapter.index) == true
-        val rowShape = RoundedCornerShape(14.dp)
+        val rowShape = OvalRowShape(28.dp)
+        val rowInteractionSource = remember { MutableInteractionSource() }
         val backgroundColor = when {
             isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-            isRead -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.36f)
+            isRead -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.34f)
             else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f)
         }
 
@@ -1851,15 +1855,18 @@ object ResultScreen {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.small)
+                    .padding(horizontal = MaterialTheme.padding.small, vertical = 2.dp)
+                    .glassPressScale(rowInteractionSource, pressedScale = 0.98f)
                     .clip(rowShape)
                     .background(backgroundColor)
                     .liquidGlass(
                         shape = rowShape,
                         accentGlow = isSelected,
-                        borderAlpha = (glassStyle.borderAlpha * if (isRead) 0.55f else 0.90f).coerceAtLeast(0.06f),
+                        borderAlpha = maxOf(glassStyle.borderAlpha * if (isRead) 0.55f else 1.0f, 0.08f),
                     )
                     .combinedClickable(
+                        interactionSource = rowInteractionSource,
+                        indication = ripple(),
                         role = Role.Button,
                         onClick = if (isSelectingChapters) {
                             toggleClick
@@ -1882,19 +1889,28 @@ object ResultScreen {
                         onLongClick = toggleClick,
                         onLongClickLabel = stringResource(R.string.select_chapter)
                     )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 11.dp)
             ) {
                 AnimatedVisibility(isRead) {
-                    Icon(
-                        painter = painterResource(R.drawable.check_24px),
-                        contentDescription = stringResource(R.string.has_read),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.check_24px),
+                            contentDescription = stringResource(R.string.has_read),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
 
                 Spacer(
                     Modifier
-                        .width(MaterialTheme.padding.small)
+                        .width(if (isRead) 10.dp else 4.dp)
                 )
 
                 Column(modifier = Modifier.weight(1.0f)) {
@@ -1936,26 +1952,37 @@ object ResultScreen {
                     isDownloaded == false -> R.drawable.arrow_circle_down_24px to ChapterOperation.Download
                     else -> null
                 }?.let { (icon, action) ->
-                    IconButton(onClick = {
-                        if (action != null) {
-                            onAction(
-                                ChapterAction(
-                                    response,
-                                    chapter,
-                                    action
+                    IconButton(
+                        onClick = {
+                            if (action != null) {
+                                onAction(
+                                    ChapterAction(
+                                        response,
+                                        chapter,
+                                        action
+                                    )
                                 )
-                            )
-                        }
-                    }) {
+                            }
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                    ) {
                         if (icon != null) {
-                            Icon(painter = painterResource(icon), contentDescription = null)
+                            Icon(
+                                painter = painterResource(icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp),
+                                tint = if (isDownloaded == true) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                            )
                         } else {
                             CircularProgressIndicator(
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
-                                    .size(24.dp),
+                                    .size(20.dp),
                                 color = LocalContentColor.current,
-                                strokeWidth = 3.0.dp
+                                strokeWidth = 2.5.dp
                             )
                         }
                     }
@@ -2866,32 +2893,62 @@ object ResultScreen {
         text: String,
         loading: Boolean = false,
     ) {
+        val pillShape = PillShape()
+        val interactionSource = remember { MutableInteractionSource() }
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .rounded()
+                .padding(vertical = 3.dp)
+                .glassPressScale(interactionSource, pressedScale = 0.975f)
+                .liquidGlass(
+                    shape = pillShape,
+                    borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f),
+                )
                 .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
                     onClick = onClick,
                 )
-                .padding(horizontal = MaterialTheme.padding.small),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .padding(2.dp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    strokeWidth = 3.0.dp
-                )
-            } else {
-                Icon(painter = icon, contentDescription = null)
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.5.dp
+                    )
+                } else {
+                    Icon(
+                        painter = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(MaterialTheme.padding.medium)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_baseline_arrow_forward_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(16.dp),
             )
         }
 

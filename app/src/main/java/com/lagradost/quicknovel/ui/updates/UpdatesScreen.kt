@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -67,6 +69,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.error
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.OvalRowShape
+import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
@@ -204,9 +208,14 @@ object UpdatesScreen : Screen {
                             if (snapshot.unreadCount > 0) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.primaryContainer)
-                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                            shape = CircleShape,
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
                                 ) {
                                     Text(
                                         text = "${snapshot.unreadCount} new",
@@ -218,38 +227,67 @@ object UpdatesScreen : Screen {
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val headerBtnBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                alpha = if (hasWallpaper) 0.48f else 0.72f
+                            )
+                            val headerBtnBorder = MaterialTheme.colorScheme.onBackground.copy(
+                                alpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f)
+                            )
                             IconButton(
                                 onClick = {
                                     UpdatesWorkScheduler.enqueueManualCheckNow(context)
                                     showToast("Checking followed novels for new chapters…")
                                 },
                                 enabled = !snapshot.status.isRunning,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(headerBtnBg)
+                                    .border(1.dp, headerBtnBorder, CircleShape),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.refresh),
                                     contentDescription = stringResource(R.string.updates_check_now),
                                     tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
 
                             if (snapshot.unreadCount > 0) {
                                 IconButton(
                                     onClick = { UpdateCenterStore.markAllRead(context) },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(headerBtnBg)
+                                        .border(1.dp, headerBtnBorder, CircleShape),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.done_all),
                                         contentDescription = stringResource(R.string.updates_mark_all_read),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
 
                             var sortMenuOpen by remember { mutableStateOf(false) }
                             Box {
-                                IconButton(onClick = { sortMenuOpen = true }) {
+                                IconButton(
+                                    onClick = { sortMenuOpen = true },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(headerBtnBg)
+                                        .border(1.dp, headerBtnBorder, CircleShape),
+                                ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_sort_24dp),
                                         contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                                 DropdownMenu(
@@ -281,10 +319,18 @@ object UpdatesScreen : Screen {
                                 }
                             }
 
-                            IconButton(onClick = { showSettingsDialog = true }) {
+                            IconButton(
+                                onClick = { showSettingsDialog = true },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(headerBtnBg)
+                                    .border(1.dp, headerBtnBorder, CircleShape),
+                            ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_baseline_tune_24),
                                     contentDescription = "Update schedule & notification settings",
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -314,6 +360,7 @@ object UpdatesScreen : Screen {
                             FilterChip(
                                 selected = activeTab == tab,
                                 onClick = { activeTab = tab },
+                                shape = CircleShape,
                                 label = {
                                     Text(
                                         text = if (badge > 0) "${tab.label} ($badge)" else tab.label,
@@ -334,6 +381,7 @@ object UpdatesScreen : Screen {
                                     FilterChip(
                                         selected = sourceFilter != null,
                                         onClick = { sourceMenuExpanded = true },
+                                        shape = CircleShape,
                                         label = {
                                             Text(
                                                 text = sourceFilter ?: "All sources",
@@ -467,8 +515,8 @@ private fun UpdateStatusBanner(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .liquidGlass(shape = RoundedCornerShape(24.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -550,12 +598,16 @@ private fun UpdateEntryCard(
         ).toString()
     }
 
+    val cardShape = OvalRowShape(32.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = RoundedCornerShape(16.dp))
+            .liquidGlass(
+                shape = cardShape,
+                borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.16f),
+            )
             .clickable(onClick = onOpen)
-            .padding(10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -564,9 +616,14 @@ private fun UpdateEntryCard(
             contentDescription = entry.novelName,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .width(56.dp)
-                .height(80.dp)
-                .clip(RoundedCornerShape(10.dp)),
+                .width(52.dp)
+                .height(72.dp)
+                .clip(CircleShape)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                    shape = CircleShape,
+                ),
         )
 
         Column(
@@ -579,12 +636,12 @@ private fun UpdateEntryCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(CircleShape)
                         .background(
                             if (entry.isRead) MaterialTheme.colorScheme.surfaceVariant
                             else MaterialTheme.colorScheme.primaryContainer
                         )
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = "+${entry.addedCount} ch · Total ${entry.newCount}",
@@ -628,29 +685,38 @@ private fun UpdateEntryCard(
             )
         }
 
-        Column(horizontalAlignment = Alignment.End) {
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             if (!entry.isRead) {
                 IconButton(
                     onClick = onMarkRead,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_baseline_check_24),
                         contentDescription = "Mark as read",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
             }
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.close_24px),
                     contentDescription = "Dismiss update",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }
@@ -674,12 +740,16 @@ private fun FollowedNovelCard(
             .build()
     }
 
+    val cardShape = PillShape()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = RoundedCornerShape(16.dp))
+            .liquidGlass(
+                shape = cardShape,
+                borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.16f),
+            )
             .clickable(onClick = onOpen)
-            .padding(10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -688,9 +758,13 @@ private fun FollowedNovelCard(
             contentDescription = novel.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .width(50.dp)
-                .height(72.dp)
-                .clip(RoundedCornerShape(10.dp)),
+                .size(54.dp)
+                .clip(CircleShape)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                    shape = CircleShape,
+                ),
         )
 
         Column(
@@ -730,10 +804,19 @@ private fun FollowedNovelCard(
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             IconButton(
                 onClick = onToggleMute,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (novel.isMuted) MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    ),
             ) {
                 Icon(
                     painter = painterResource(
@@ -743,18 +826,21 @@ private fun FollowedNovelCard(
                     contentDescription = if (novel.isMuted) "Unmute updates" else "Mute updates",
                     tint = if (novel.isMuted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                     else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             IconButton(
                 onClick = onUnfollow,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.close_24px),
                     contentDescription = "Stop following",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }

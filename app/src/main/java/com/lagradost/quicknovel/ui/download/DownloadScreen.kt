@@ -96,6 +96,7 @@ import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
+import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -259,8 +260,14 @@ fun DownloadScreen(
                             .fillMaxWidth()
                             .height(1.dp)
                             .background(
-                                MaterialTheme.colorScheme.onBackground.copy(
-                                    alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.85f, 0.12f) else 0.12f
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        MaterialTheme.colorScheme.onBackground.copy(
+                                            alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.70f, 0.10f) else 0.10f
+                                        ),
+                                        Color.Transparent,
+                                    )
                                 )
                             )
                     )
@@ -315,15 +322,17 @@ fun DownloadScreen(
                 )
             }
 
-            // Single NeoQN-style floating Sort By button right above the sliding category tab bar
-            val sortShape = RoundedCornerShape(17.dp)
+            // Single NeoQN-style floating Sort By crystal-glass circle right above the sliding category capsule
+            val sortShape = CircleShape
+            val sortInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 16.dp, bottom = 148.dp)
-                    .size(52.dp)
+                    .size(54.dp)
+                    .glassPressScale(sortInteraction, pressedScale = 0.92f)
                     .clip(sortShape)
                     .liquidGlass(
                         shape = sortShape,
@@ -345,10 +354,13 @@ fun DownloadScreen(
                     )
                     .border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
                         shape = sortShape,
                     )
-                    .clickable {
+                    .clickable(
+                        interactionSource = sortInteraction,
+                        indication = ripple(),
+                    ) {
                         if (glassStyle.tactileResponse) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
@@ -390,25 +402,31 @@ private fun LibraryHeaderActionPill(
     onClick: () -> Unit,
 ) {
     val glassStyle = LocalGlassStyle.current
-    val pillShape = RoundedCornerShape(12.dp)
+    val pillShape = CircleShape
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(36.dp)
+            .glassPressScale(interactionSource, pressedScale = 0.90f)
             .clip(pillShape)
             .background(
                 if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                 else MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                    alpha = if (glassStyle.hasWallpaper) 0.46f else 0.72f
+                    alpha = if (glassStyle.hasWallpaper) 0.48f else 0.74f
                 )
             )
             .border(
                 width = 1.dp,
                 color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                else MaterialTheme.colorScheme.onBackground.copy(alpha = maxOf(glassStyle.borderAlpha, 0.12f)),
+                else MaterialTheme.colorScheme.onBackground.copy(alpha = maxOf(glassStyle.borderAlpha, 0.14f)),
                 shape = pillShape,
             )
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+            ),
     ) {
         Icon(
             painter = painterResource(iconRes),
@@ -435,18 +453,18 @@ private fun ActiveLibraryFilterPill(
     onClear: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
         modifier = Modifier
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
-                shape = RoundedCornerShape(10.dp),
+                shape = CircleShape,
             )
             .clickable(onClick = onClear),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

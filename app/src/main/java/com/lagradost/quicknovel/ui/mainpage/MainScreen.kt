@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -521,10 +522,11 @@ fun MainPageSearchBar(
                         onClick = { action(MainPageAction.Refresh) },
                         enabled = !loading,
                     ) {
-                        Text(
-                            text = "↻",
-                            fontSize = 24.sp,
-                            color = MaterialTheme.colorScheme.onBackground,
+                        Icon(
+                            painter = painterResource(R.drawable.refresh),
+                            contentDescription = stringResource(R.string.refresh),
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.onBackground,
                         )
                     }
                 }
@@ -577,7 +579,7 @@ fun RowScope.SelectButton(text: String, onClick: () -> Unit) {
         selected = true,
         onClick = onClick,
         modifier = Modifier.weight(1.0f),
-        shape = RoundedCornerShape(14.dp),
+        shape = CircleShape,
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = true,

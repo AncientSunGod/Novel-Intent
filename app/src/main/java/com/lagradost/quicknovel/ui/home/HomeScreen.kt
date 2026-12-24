@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -33,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
+import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.CommonActivity
 import com.lagradost.quicknovel.MainAPI
@@ -164,6 +169,7 @@ fun HomeScreenContent(
                             FilterChip(
                                 selected = effectiveSelectedLang == "all",
                                 onClick = { selectedLang = "all" },
+                                shape = CircleShape,
                                 label = { Text("${stringResource(R.string.all)} (${apis.size})") },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -179,6 +185,7 @@ fun HomeScreenContent(
                                 onClick = {
                                     selectedLang = if (effectiveSelectedLang == lang) "all" else lang
                                 },
+                                shape = CircleShape,
                                 label = { Text("$flag $label") },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -270,17 +277,26 @@ private fun HomeProviderCard(
     api: MainAPI,
     onClick: () -> Unit,
 ) {
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = PillShape()
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = cardShape)
-            .clickable(onClick = onClick),
+            .glassPressScale(interactionSource, pressedScale = 0.962f)
+            .liquidGlass(
+                shape = cardShape,
+                borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.16f),
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+            ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 11.dp, vertical = 12.dp),
+                .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -290,8 +306,9 @@ private fun HomeProviderCard(
                 iconBackgroundId = api.iconBackgroundId,
                 contentDescription = api.name,
                 containerSize = 44.dp,
-                iconSize = 32.dp,
-                cornerRadius = 12.dp,
+                iconSize = 30.dp,
+                cornerRadius = 22.dp,
+                circular = true,
             )
 
             Column(

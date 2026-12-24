@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -41,12 +42,13 @@ fun ProviderIcon(
     modifier: Modifier = Modifier,
     highlightBorder: Boolean = false,
     highlightColor: Color? = null,
+    circular: Boolean = false,
 ) {
     val fallbackRes = iconId ?: R.drawable.extension_24px
     val fallbackPainter = painterResource(fallbackRes)
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = if (circular) CircleShape else RoundedCornerShape(cornerRadius)
     val accent = highlightColor ?: MaterialTheme.colorScheme.primary
-    val outerShape = RoundedCornerShape(cornerRadius + 2.dp)
+    val outerShape = if (circular) CircleShape else RoundedCornerShape(cornerRadius + 2.dp)
 
     val containerModifier = if (highlightBorder) {
         modifier
@@ -109,7 +111,7 @@ fun ProviderIcon(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(4.dp)
-                        .clip(RoundedCornerShape((cornerRadius - 3.dp).coerceAtLeast(4.dp))),
+                        .clip(if (circular) CircleShape else RoundedCornerShape((cornerRadius - 3.dp).coerceAtLeast(4.dp))),
                 )
             } else {
                 Image(

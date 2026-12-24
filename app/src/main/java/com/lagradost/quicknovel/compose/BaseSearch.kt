@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -46,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
@@ -109,8 +111,14 @@ fun BaseSearchBar(
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(
-                        MaterialTheme.colorScheme.onBackground.copy(
-                            alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.85f, 0.12f) else 0.14f
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.onBackground.copy(
+                                    alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.70f, 0.10f) else 0.10f
+                                ),
+                                Color.Transparent,
+                            )
                         )
                     )
             )
@@ -132,12 +140,12 @@ fun RootBaseSearchBar(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
-    val searchShape = RoundedCornerShape(glassStyle.cornerRadiusDp.coerceIn(14, 24).dp)
+    val searchShape = CircleShape
     val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
     val glassAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.54f + blurBoost).coerceIn(0.24f, 0.62f)
+        (glassStyle.containerAlpha * 0.52f + blurBoost).coerceIn(0.24f, 0.60f)
     } else {
-        (glassStyle.containerAlpha * 0.84f + blurBoost * 0.5f).coerceIn(0.48f, 0.88f)
+        (glassStyle.containerAlpha * 0.82f + blurBoost * 0.5f).coerceIn(0.46f, 0.86f)
     }
     SearchBar(
         windowInsets = windowInsets,

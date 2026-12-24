@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,11 +58,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.compose.GlassCardShape
+import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.circle
+import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -161,8 +166,8 @@ fun SearchListRow(
         columns = GridCells.Fixed(if (isLandscape) 2 else 1),
         state = lazyState,
         modifier = modifier,
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(
             items = items, key = { item ->
@@ -193,8 +198,8 @@ fun SearchListRow(
         columns = GridCells.Fixed(if (isLandscape) 2 else 1),
         state = lazyState,
         modifier = modifier,
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(
             state.sorted, key = { id -> id }) { id ->
@@ -231,42 +236,55 @@ fun SearchResponseRow(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
 
+    val rowShape = PillShape()
+    val rowInteractionSource = remember { MutableInteractionSource() }
+    val coverShape = CircleShape
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
         modifier = modifier
             .fillMaxWidth()
-            .height(if (glassStyle.compactDensity) 88.dp else 100.dp)
-            .liquidGlass(shape = GlassCardShape())
-            .combinedClickable(onClick = {
-                if (selectionMode && onToggleSelect != null) {
-                    onToggleSelect(response)
-                } else {
-                    action(
-                        SearchResponseAction(
-                            response, if (response.downloadState != null) {
-                                SearchResponseOperation.Read
-                            } else {
-                                SearchResponseOperation.Open
-                            }
+            .heightIn(min = if (glassStyle.compactDensity) 86.dp else 96.dp)
+            .glassPressScale(rowInteractionSource, pressedScale = 0.976f)
+            .liquidGlass(
+                shape = rowShape,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+            )
+            .combinedClickable(
+                interactionSource = rowInteractionSource,
+                indication = ripple(),
+                onClick = {
+                    if (selectionMode && onToggleSelect != null) {
+                        onToggleSelect(response)
+                    } else {
+                        action(
+                            SearchResponseAction(
+                                response, if (response.downloadState != null) {
+                                    SearchResponseOperation.Read
+                                } else {
+                                    SearchResponseOperation.Open
+                                }
+                            )
                         )
-                    )
-                }
-            }, onLongClick = {
-                if (glassStyle.tactileResponse) {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                }
-                if (onLongPressSelect != null) {
-                    onLongPressSelect(response)
-                } else {
-                    action(SearchResponseAction(response, SearchResponseOperation.Metadata))
-                }
-            }).let { baseMod ->
+                    }
+                },
+                onLongClick = {
+                    if (glassStyle.tactileResponse) {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    }
+                    if (onLongPressSelect != null) {
+                        onLongPressSelect(response)
+                    } else {
+                        action(SearchResponseAction(response, SearchResponseOperation.Metadata))
+                    }
+                },
+            ).let { baseMod ->
                 when {
                     isSelected -> baseMod.border(
                         width = 2.dp,
                         color = MaterialTheme.colorScheme.primary,
-                        shape = GlassCardShape()
+                        shape = rowShape
                     )
                     !response.generating
                         && response.downloadState != null
@@ -275,21 +293,29 @@ fun SearchResponseRow(
                         baseMod.border(
                             width = 1.5.dp,
                             color = MaterialTheme.colorScheme.primary,
-                            shape = GlassCardShape()
+                            shape = rowShape
                         )
                     }
                     else -> {
                         baseMod.downloadOutline(
                             downloadState = if (response.generating) BookDownloadStatus.Downloading else response.downloadState?.downloadStatus,
-                            shape = GlassCardShape()
+                            shape = rowShape
                         )
                     }
                 }
             }
+            .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
     ) {
         Box(
             contentAlignment = Alignment.TopStart, modifier = Modifier
-                .clip(PosterShape())
+                .width(if (glassStyle.compactDensity) 50.dp else 56.dp)
+                .height(if (glassStyle.compactDensity) 68.dp else 76.dp)
+                .clip(coverShape)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                    shape = coverShape,
+                )
                 .combinedClickable(
                     onClick = {
                         action(SearchResponseAction(response, SearchResponseOperation.Open))
@@ -302,9 +328,7 @@ fun SearchResponseRow(
                 contentScale = ContentScale.Crop,
                 model = imageRequest,
                 contentDescription = response.name,
-                modifier = Modifier
-                    .width(67.5.dp)
-                    .fillMaxHeight()
+                modifier = Modifier.fillMaxSize()
             )
             when (response.slopStatus) {
                 SlopStatus.AiAssisted, SlopStatus.AiGenerated -> {
@@ -360,39 +384,19 @@ fun SearchResponseRow(
             modifier = Modifier
                 .wrapContentHeight()
                 .align(Alignment.CenterVertically)
-                .padding(10.dp)
-                .weight(1.0f)
+                .padding(horizontal = 12.dp)
+                .weight(1.0f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    response.name,
-                    maxLines = 2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    style = MaterialTheme.typography.bodyMedium,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                            copyContext,
-                            response.name,
-                        )
-                    },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_baseline_content_copy_24),
-                        contentDescription = stringResource(R.string.copy_novel_name),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+            Text(
+                response.name,
+                maxLines = 2,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.bodyMedium,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             val chaptersEnding = stringResource(
                 if (response.chapters == 1) {
@@ -490,10 +494,10 @@ fun SearchResponseRow(
             if (added > 0) {
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 5.dp)
-                        .rounded()
+                        .padding(end = 6.dp)
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
-                        .padding(vertical = 4.dp, horizontal = 10.dp)
+                        .padding(vertical = 3.dp, horizontal = 9.dp)
                 ) {
                     Text(
                         text = "+$added",
@@ -505,41 +509,80 @@ fun SearchResponseRow(
             }
         }
 
-        if (response.downloadState != null) {
-            RefreshButton(response, action)
-        } else {
-            if (response.id != null) {
+        // Clean circular glass action cluster on the trailing curve of the oval row
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconButton(
+                onClick = {
+                    com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                        copyContext,
+                        response.name,
+                    )
+                },
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_content_copy_24),
+                    contentDescription = stringResource(R.string.copy_novel_name),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+
+            if (response.downloadState != null) {
+                RefreshButton(response, action)
+            } else {
+                if (response.id != null) {
+                    IconButton(
+                        onClick = {
+                            action(
+                                SearchResponseAction(
+                                    response, SearchResponseOperation.AskDelete
+                                )
+                            )
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.delete_24px),
+                            contentDescription = stringResource(R.string.remove_history),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
                 IconButton(
                     onClick = {
-                        action(
-                            SearchResponseAction(
-                                response, SearchResponseOperation.AskDelete
-                            )
-                        )
+                        action(SearchResponseAction(response, SearchResponseOperation.Stream))
                     },
-                    modifier = Modifier.size(54.dp)
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
+                            shape = CircleShape,
+                        ),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.delete_24px),
-                        contentDescription = stringResource(R.string.remove_history),
+                        painter = painterResource(R.drawable.play_arrow_24px),
+                        contentDescription = stringResource(R.string.stream_read),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
-
-            IconButton(
-                onClick = {
-                    action(SearchResponseAction(response, SearchResponseOperation.Stream))
-                },
-                modifier = Modifier.size(54.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.play_arrow_24px),
-                    contentDescription = stringResource(R.string.stream_read),
-                )
-            }
         }
-
-        Spacer(Modifier.width(10.dp))
     }
 }
 
@@ -568,12 +611,22 @@ fun RefreshButton(
                 )
             )
         },
-        modifier = Modifier.size(54.dp)
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                shape = CircleShape,
+            ),
     ) {
         action.icon?.let { icon ->
             Icon(
                 painter = painterResource(icon),
                 contentDescription = stringResource(R.string.download),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -829,16 +882,21 @@ fun SearchResponseItem(
                         },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(34.dp)
-                            .rounded()
-                            .background(Color.Black.copy(alpha = 0.62f)),
+                            .padding(5.dp)
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .border(
+                                width = 0.8.dp,
+                                color = Color.White.copy(alpha = 0.24f),
+                                shape = CircleShape,
+                            ),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_baseline_content_copy_24),
                             contentDescription = stringResource(R.string.copy_novel_name),
                             tint = Color.White,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
@@ -869,9 +927,14 @@ fun SearchResponseItem(
                         if (chapters != null && chapters > 1) {
                             Box(
                                 modifier = Modifier
-                                    .rounded()
-                                    .background(Color.Black.copy(alpha = 0.72f))
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.68f))
+                                    .border(
+                                        width = 0.6.dp,
+                                        color = Color.White.copy(alpha = 0.18f),
+                                        shape = CircleShape,
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 /**+ (response.downloadState?.downloadOffset ?: 0)  */
                                 Text(
@@ -888,9 +951,9 @@ fun SearchResponseItem(
                             if (added > 0) {
                                 Box(
                                     modifier = Modifier
-                                        .rounded()
+                                        .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.primary)
-                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = "+$added",

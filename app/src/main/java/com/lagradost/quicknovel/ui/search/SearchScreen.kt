@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,7 +69,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream4.compose.MultiSelectDialog
+import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
+import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.rememberAppSettings
@@ -368,12 +372,14 @@ fun MainAPIItem(
         val pick = huePalette[(api.name.hashCode() and Int.MAX_VALUE) % huePalette.size]
         lerp(pick, accent, 0.38f)
     }
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(26.dp)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(112.dp)
+            .height(114.dp)
+            .glassPressScale(interactionSource, pressedScale = 0.95f)
             .liquidGlass(
                 shape = cardShape,
                 borderAlpha = 0.16f,
@@ -381,15 +387,19 @@ fun MainAPIItem(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        subtleTint.copy(alpha = 0.08f),
+                        subtleTint.copy(alpha = 0.10f),
                         Color.Transparent,
                     )
                 ),
                 cardShape,
             )
-            .clickable(onClick = {
-                action(HomeAction.Open(api))
-            }),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = {
+                    action(HomeAction.Open(api))
+                },
+            ),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -403,11 +413,12 @@ fun MainAPIItem(
                 iconUrl = api.iconUrl,
                 iconBackgroundId = api.iconBackgroundId,
                 contentDescription = api.name,
-                containerSize = 44.dp,
+                containerSize = 46.dp,
                 iconSize = 30.dp,
-                cornerRadius = 13.dp,
+                cornerRadius = 23.dp,
                 highlightBorder = true,
                 highlightColor = subtleTint,
+                circular = true,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -466,17 +477,26 @@ private fun SearchRow(
         lerp(pick, accent, 0.35f)
     }
 
-    Column {
+    Column(
+        modifier = Modifier.padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val headerShape = PillShape()
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .padding(horizontal = 12.dp)
+                .height(52.dp)
+                .liquidGlass(
+                    shape = headerShape,
+                    borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.14f),
+                )
                 .clickable(onClick = {
                     action(HomeAction.OpenRow(row))
                 })
-                .padding(horizontal = 12.dp)
+                .padding(start = 10.dp, end = 10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -488,16 +508,17 @@ private fun SearchRow(
                     iconUrl = row.iconUrl,
                     iconBackgroundId = row.iconBackgroundId,
                     contentDescription = row.name,
-                    containerSize = 30.dp,
+                    containerSize = 32.dp,
                     iconSize = 20.dp,
-                    cornerRadius = 9.dp,
+                    cornerRadius = 16.dp,
                     highlightBorder = true,
                     highlightColor = if (row.error != null) MaterialTheme.colorScheme.error else rowTint,
+                    circular = true,
                 )
                 Text(
                     row.name,
                     color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -515,22 +536,32 @@ private fun SearchRow(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(CircleShape)
                         .background(badgeBg)
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = if (row.error != null) "!" else row.items.size.toString(),
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = badgeFg,
                     )
                 }
             }
-            Icon(
-                painter = painterResource(R.drawable.ic_baseline_arrow_forward_24),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_arrow_forward_24),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         if (row.error != null) {
             val cfTitleText = if (cfChallenge != null) {
@@ -546,10 +577,10 @@ private fun SearchRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .liquidGlass(shape = RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp)
+                    .liquidGlass(shape = RoundedCornerShape(22.dp))
                     .clickable { action(HomeAction.OpenRow(row)) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Text(
                     text = errorText,

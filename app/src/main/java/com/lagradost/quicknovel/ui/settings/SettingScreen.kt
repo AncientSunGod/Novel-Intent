@@ -433,9 +433,7 @@ object SettingScreen : SearchableSettings {
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val searchShape = RoundedCornerShape(
-                        (glassStyle.cornerRadiusDp + 4).coerceAtLeast(18).dp
-                    )
+                    val searchShape = CircleShape
                     val searchAlpha = if (glassStyle.hasWallpaper) {
                         (glassStyle.containerAlpha * 0.60f).coerceIn(0.32f, 0.72f)
                     } else {
@@ -2934,12 +2932,12 @@ private fun SettingCategoryFolderCard(
                 Box(
                     modifier = Modifier
                         .size(if (compact) 42.dp else 46.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(CircleShape)
                         .background(categoryAccent.copy(alpha = 0.18f))
                         .border(
                             width = 1.dp,
                             color = categoryAccent.copy(alpha = 0.36f),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2952,9 +2950,9 @@ private fun SettingCategoryFolderCard(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = "$itemCount",

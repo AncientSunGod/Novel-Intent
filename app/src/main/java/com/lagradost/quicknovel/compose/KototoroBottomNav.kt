@@ -152,15 +152,14 @@ fun KototoroBottomNav(
     }
     val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
 
-    val dockCornerDp = (glassStyle.cornerRadiusDp + 4).coerceIn(18, 28)
-    val dockShape = RoundedCornerShape(dockCornerDp.dp)
-    val pillShape = RoundedCornerShape((dockCornerDp - 4).coerceIn(14, 24).dp)
+    val dockShape = CircleShape
+    val pillShape = CircleShape
 
     val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
     val dockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.50f + blurBoost).coerceIn(0.22f, 0.58f)
+        (glassStyle.containerAlpha * 0.48f + blurBoost).coerceIn(0.22f, 0.56f)
     } else {
-        (glassStyle.containerAlpha * 0.82f + blurBoost * 0.5f).coerceIn(0.45f, 0.88f)
+        (glassStyle.containerAlpha * 0.78f + blurBoost * 0.5f).coerceIn(0.44f, 0.86f)
     }
 
     Box(
@@ -285,13 +284,13 @@ fun KototoroBottomNav(
                                 )
                             }
                             .width((slotWidthDp - 10.dp).coerceAtLeast(44.dp))
-                            .height(50.dp)
+                            .height(52.dp)
                             .clip(pillShape)
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        activeColor.copy(alpha = if (isDragging) 0.34f else 0.26f),
-                                        activeColor.copy(alpha = if (isDragging) 0.17f else 0.12f),
+                                        activeColor.copy(alpha = if (isDragging) 0.36f else 0.28f),
+                                        activeColor.copy(alpha = if (isDragging) 0.16f else 0.11f),
                                     )
                                 )
                             )
@@ -299,9 +298,9 @@ fun KototoroBottomNav(
                                 width = 1.dp,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isDragging) 0.32f else 0.22f),
-                                        activeColor.copy(alpha = if (isDragging) 0.72f else 0.52f),
-                                        activeColor.copy(alpha = 0.20f),
+                                        Color.White.copy(alpha = if (isDragging) 0.44f else 0.30f),
+                                        activeColor.copy(alpha = if (isDragging) 0.74f else 0.54f),
+                                        activeColor.copy(alpha = 0.22f),
                                     )
                                 ),
                                 shape = pillShape,
@@ -347,9 +346,10 @@ fun KototoroBottomNav(
                                     modifier = Modifier
                                         .size(21.dp)
                                         .graphicsLayer {
-                                            val s = 1f + 0.08f * proximity
+                                            val s = 1f + 0.10f * proximity
                                             scaleX = s
                                             scaleY = s
+                                            translationY = -1.5.dp.toPx() * proximity
                                         },
                                 )
                                 if (item.destinationId == R.id.navigation_updates && unreadUpdatesCount > 0) {

@@ -1,7 +1,12 @@
 package com.lagradost.cloudstream4.compose
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +29,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -53,8 +60,41 @@ fun RoundedShape() = RoundedCornerShape(14.dp)
 
 fun PosterShape() = RoundedCornerShape(12.dp)
 
+fun PillShape() = CircleShape
+
+/**
+ * Smooth stadium/elliptical row shape that stays pill-rounded on compact rows
+ * while preventing awkward corner pinching on taller multi-line cards.
+ */
+fun OvalRowShape(maxRadius: Dp = 32.dp) = RoundedCornerShape(maxRadius)
+
 @Composable
 fun GlassCardShape() = RoundedCornerShape(LocalGlassStyle.current.cornerRadiusDp.dp)
+
+/**
+ * Lightweight compositor-only spring press compression for crystal-glass pills and rows.
+ */
+@Composable
+fun Modifier.glassPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.968f,
+): Modifier {
+    val style = LocalGlassStyle.current
+    if (style.performanceMode) return this
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "GlassPressScale",
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
 
 @Composable
 fun Modifier.liquidGlass(
@@ -72,6 +112,7 @@ fun Modifier.liquidGlass(
         (containerAlpha + frostShift).coerceIn(0.32f, 0.99f)
     }
     val clampedBorder = borderAlpha.coerceIn(0f, 0.45f)
+    val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val containerBase = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = clampedAlpha)
     val primary = MaterialTheme.colorScheme.primary
     val onBackground = MaterialTheme.colorScheme.onBackground
@@ -105,11 +146,16 @@ fun Modifier.liquidGlass(
         effectiveBorderStyle == "glow" ||
         effectiveBorderStyle == "subtle" ||
         effectiveBorderStyle == "gradient"
-    val frostAlpha = (0.025f + blurFactor * 0.065f).coerceIn(0f, 0.11f)
-    val sheenColor = if (accentGlow) {
-        primary.copy(alpha = (0.06f + blurFactor * 0.07f).coerceAtMost(0.15f))
+    val frostAlpha = if (isLightSurface) {
+        (0.18f + blurFactor * 0.16f).coerceIn(0f, 0.34f)
     } else {
-        Color.White.copy(alpha = (0.035f + blurFactor * 0.065f).coerceAtMost(0.12f))
+        (0.032f + blurFactor * 0.078f).coerceIn(0f, 0.13f)
+    }
+    val sheenColor = when {
+        accentGlow && isLightSurface -> primary.copy(alpha = (0.08f + blurFactor * 0.06f).coerceAtMost(0.15f))
+        accentGlow -> primary.copy(alpha = (0.075f + blurFactor * 0.075f).coerceAtMost(0.16f))
+        isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.24f).coerceAtMost(0.58f))
+        else -> Color.White.copy(alpha = (0.055f + blurFactor * 0.085f).coerceAtMost(0.15f))
     }
 
     return this
@@ -120,23 +166,25 @@ fun Modifier.liquidGlass(
                 Brush.verticalGradient(
                     colors = listOf(
                         sheenColor,
-                        Color.White.copy(alpha = frostAlpha * 0.42f),
+                        Color.White.copy(alpha = frostAlpha * 0.45f),
                         Color.Transparent,
                     ),
                     startY = 0f,
-                    endY = (size.height * (0.38f + blurFactor * 0.24f)).coerceAtLeast(28.dp.toPx()),
+                    endY = (size.height * (0.42f + blurFactor * 0.20f)).coerceAtLeast(28.dp.toPx()),
                 )
             } else {
                 null
             }
 
-            val refractionBrush = if (blurFactor > 0.08f) {
-                val diagStart = if (accentGlow || effectiveBorderStyle == "gradient" || effectiveBorderStyle == "glow") {
-                    primary.copy(alpha = (0.045f * blurFactor).coerceAtMost(0.06f))
-                } else {
-                    Color.White.copy(alpha = (0.032f * blurFactor).coerceAtMost(0.045f))
+            // Soft diagonal optical refraction wash across the curved surface
+            val refractionBrush = if (blurFactor > 0.06f) {
+                val diagStart = when {
+                    accentGlow || effectiveBorderStyle == "gradient" || effectiveBorderStyle == "glow" ->
+                        primary.copy(alpha = (0.055f * blurFactor).coerceAtMost(0.075f))
+                    isLightSurface -> Color.White.copy(alpha = (0.14f * blurFactor).coerceAtMost(0.18f))
+                    else -> Color.White.copy(alpha = (0.042f * blurFactor).coerceAtMost(0.058f))
                 }
-                val diagEnd = secondaryAccent.copy(alpha = (0.035f * blurFactor).coerceAtMost(0.05f))
+                val diagEnd = secondaryAccent.copy(alpha = (0.042f * blurFactor).coerceAtMost(0.06f))
                 Brush.linearGradient(
                     colors = listOf(
                         diagStart,
@@ -154,14 +202,29 @@ fun Modifier.liquidGlass(
                 else -> 1.dp.toPx()
             }
 
+            val topRimHighlight = if (isLightSurface) {
+                Color.White.copy(alpha = (0.52f + blurFactor * 0.24f).coerceAtMost(0.78f))
+            } else {
+                Color.White.copy(
+                    alpha = (clampedBorder * 1.10f + 0.09f + blurFactor * 0.11f).coerceAtMost(0.46f)
+                )
+            }
+            val bottomBounceRim = if (accentGlow) {
+                primary.copy(alpha = (0.14f + blurFactor * 0.10f).coerceAtMost(0.28f))
+            } else if (isLightSurface) {
+                onBackground.copy(alpha = (clampedBorder * 0.50f + 0.04f).coerceAtMost(0.18f))
+            } else {
+                Color.White.copy(alpha = (0.03f + blurFactor * 0.05f).coerceAtMost(0.10f))
+            }
+
             val borderBrush: Brush? = when {
                 effectiveBorderStyle == "none" -> null
                 effectiveBorderStyle == "gradient" -> Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (0.14f + blurFactor * 0.14f).coerceAtMost(0.36f)),
+                        topRimHighlight,
                         primary.copy(alpha = maxOf(0.45f, clampedBorder)),
                         secondaryAccent.copy(alpha = maxOf(0.35f, clampedBorder * 0.9f)),
-                        onBackground.copy(alpha = clampedBorder * 0.35f),
+                        bottomBounceRim,
                     )
                 )
 
@@ -171,9 +234,10 @@ fun Modifier.liquidGlass(
 
                 effectiveBorderStyle == "glow" || accentGlow -> Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (0.16f + blurFactor * 0.14f).coerceAtMost(0.38f)),
-                        primary.copy(alpha = maxOf(0.40f, clampedBorder)),
-                        onBackground.copy(alpha = clampedBorder * 0.35f),
+                        topRimHighlight,
+                        primary.copy(alpha = maxOf(0.36f, clampedBorder)),
+                        onBackground.copy(alpha = clampedBorder * 0.26f),
+                        bottomBounceRim,
                     ),
                     startY = 0f,
                     endY = size.height.coerceAtLeast(1f),
@@ -181,11 +245,10 @@ fun Modifier.liquidGlass(
 
                 clampedBorder > 0.005f -> Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(
-                            alpha = (clampedBorder * 0.95f + 0.06f + blurFactor * 0.08f).coerceAtMost(0.42f)
-                        ),
-                        onBackground.copy(alpha = clampedBorder * 0.55f),
-                        onBackground.copy(alpha = clampedBorder * 0.25f),
+                        topRimHighlight,
+                        onBackground.copy(alpha = clampedBorder * (if (isLightSurface) 0.48f else 0.52f)),
+                        onBackground.copy(alpha = clampedBorder * 0.20f),
+                        bottomBounceRim,
                     ),
                     startY = 0f,
                     endY = size.height.coerceAtLeast(1f),
@@ -194,14 +257,21 @@ fun Modifier.liquidGlass(
                 else -> null
             }
 
-            val innerSpecularBrush = if (effectiveBorderStyle != "none" && blurFactor > 0.12f) {
+            // Crisp top meniscus highlight simulating liquid glass edge thickness
+            val innerSpecularBrush = if (effectiveBorderStyle != "none" && blurFactor > 0.10f) {
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (0.09f + blurFactor * 0.12f).coerceAtMost(0.24f)),
+                        Color.White.copy(
+                            alpha = if (isLightSurface) {
+                                (0.36f + blurFactor * 0.26f).coerceAtMost(0.62f)
+                            } else {
+                                (0.12f + blurFactor * 0.15f).coerceAtMost(0.30f)
+                            }
+                        ),
                         Color.Transparent,
                     ),
                     startY = 0f,
-                    endY = (size.height * 0.22f).coerceAtLeast(12.dp.toPx()),
+                    endY = (size.height * 0.26f).coerceAtLeast(14.dp.toPx()),
                 )
             } else {
                 null
@@ -219,7 +289,7 @@ fun Modifier.liquidGlass(
                     drawOutline(
                         outline = outline,
                         brush = innerSpecularBrush,
-                        style = Stroke(width = 0.8.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx()),
                     )
                 }
                 if (borderBrush != null) {
