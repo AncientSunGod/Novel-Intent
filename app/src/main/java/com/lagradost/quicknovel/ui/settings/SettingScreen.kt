@@ -2701,6 +2701,48 @@ private fun HeroControlCard(
                 onClick = { onOpenCategory(SettingCategory.Storage) },
             )
         }
+
+        val opacityPct = (glassStyle.containerAlpha * 100f).toInt().coerceIn(0, 100)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))
+                .border(
+                    width = 0.75.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f),
+                    shape = CircleShape,
+                )
+                .clickable { onOpenCategory(SettingCategory.Appearance) }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Text(
+                    text = "Crystal Glass · Blur ${glassStyle.glassBlurPercent}% · Frost $opacityPct%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "Studio",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
@@ -2966,17 +3008,9 @@ private fun SettingCategoryFolderCard(
             .fillMaxWidth()
             .liquidGlass(
                 shape = cardShape,
+                tint = categoryAccent.copy(alpha = 0.12f),
                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                 accentGlow = glassStyle.accentGlow,
-            )
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        categoryAccent.copy(alpha = 0.10f),
-                        Color.Transparent,
-                    )
-                ),
-                cardShape,
             )
             .clickable(onClick = onClick)
             .padding(if (compact) 14.dp else 16.dp),

@@ -52,6 +52,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -63,6 +64,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +107,7 @@ import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
 import com.lagradost.cloudstream4.compose.WhiteButton
+import com.lagradost.cloudstream4.compose.applyBlurCompat
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
@@ -243,25 +246,55 @@ fun DownloadScreen(
                         windowInsets = WindowInsets(0),
                     )
 
-                    if (state.quickFilter != LibraryQuickFilter.All || state.sourceFilter != null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (state.quickFilter != LibraryQuickFilter.All) {
-                                ActiveLibraryFilterPill(
-                                    label = state.quickFilter.label,
-                                    onClear = { onAction(DownloadPageAction.SetQuickFilter(LibraryQuickFilter.All)) },
-                                )
-                            }
-                            state.sourceFilter?.let { src ->
-                                ActiveLibraryFilterPill(
-                                    label = src,
-                                    onClear = { onAction(DownloadPageAction.SetSourceFilter(null)) },
-                                )
+                    if (!state.selectionMode) {
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                items(LibraryQuickFilter.entries, key = { it.name }) { filter ->
+                                    val selected = state.quickFilter == filter
+                                    val chipInteraction = remember { MutableInteractionSource() }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier
+                                            .glassPressScale(chipInteraction, pressedScale = 0.94f)
+                                            .liquidGlass(
+                                                shape = CircleShape,
+                                                containerAlpha = if (selected) 0.56f else 0.40f,
+                                                borderAlpha = if (selected) 0.42f else maxOf(glassStyle.borderAlpha, 0.14f),
+                                                accentGlow = selected,
+                                                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Unspecified,
+                                            )
+                                            .interactiveFrostTouch(shape = CircleShape)
+                                            .clickable(
+                                                interactionSource = chipInteraction,
+                                                indication = ripple(bounded = true),
+                                                onClick = { onAction(DownloadPageAction.SetQuickFilter(filter)) },
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = filter.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                                state.sourceFilter?.let { src ->
+                                    item(key = "active_src") {
+                                        ActiveLibraryFilterPill(
+                                            label = src,
+                                            onClear = { onAction(DownloadPageAction.SetSourceFilter(null)) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -349,21 +382,15 @@ fun DownloadScreen(
                     .liquidGlass(
                         shape = sortShape,
                         containerAlpha = if (hasWallpaper) {
-                            (glassStyle.containerAlpha * 0.62f).coerceIn(0.32f, 0.72f)
+                            (glassStyle.containerAlpha * 0.64f).coerceIn(0.36f, 0.76f)
                         } else {
                             (glassStyle.containerAlpha * 0.90f).coerceIn(0.72f, 0.94f)
                         },
                         borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
                         accentGlow = true,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                     )
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
-                            )
-                        )
-                    )
+                    .interactiveFrostTouch(shape = sortShape)
                     .clickable(
                         interactionSource = sortInteraction,
                         indication = ripple(),
@@ -542,9 +569,10 @@ private fun LibraryHeaderControls(
         }
 
         // Exact requested icon order: Tick, Four-square grid, Folder, Plus, Filter (rightmost)
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             LibraryHeaderActionPill(
                 iconRes = if (selectionMode) R.drawable.close_24px else R.drawable.ic_baseline_check_24,
@@ -722,6 +750,7 @@ private fun LibraryHeaderControls(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -2249,6 +2278,17 @@ fun DownloadRow(
                 selectedIds = selectedIds,
                 onToggleSelect = onToggleSelect,
                 onLongPressSelect = onLongPressSelect,
+                onSwipeOpen = { book ->
+                    searchAction(
+                        SearchResponseAction(
+                            book,
+                            if (book.downloadState != null) SearchResponseOperation.Read else SearchResponseOperation.Open,
+                        )
+                    )
+                },
+                onSwipeDelete = { book ->
+                    searchAction(SearchResponseAction(book, SearchResponseOperation.AskDelete))
+                },
                 bottomContentPadding = 160.dp,
                 header = spotlightBook?.let { book ->
                     {
@@ -2331,33 +2371,51 @@ private fun ContinueReadingSpotlight(
             .liquidGlass(
                 shape = cardShape,
                 containerAlpha = if (glassStyle.hasWallpaper) {
-                    (glassStyle.containerAlpha * 0.72f).coerceIn(0.40f, 0.82f)
+                    (glassStyle.containerAlpha * 0.72f).coerceIn(0.42f, 0.84f)
                 } else {
                     (glassStyle.containerAlpha * 0.96f).coerceIn(0.76f, 0.96f)
                 },
-                borderAlpha = maxOf(glassStyle.borderAlpha * 1.25f, 0.22f),
+                borderAlpha = maxOf(glassStyle.borderAlpha * 1.25f, 0.24f),
                 accentGlow = true,
+                tint = glowTint.copy(alpha = 0.14f),
             )
-            .drawWithCache {
-                val auraBrush = Brush.radialGradient(
-                    colors = listOf(
-                        glowTint.copy(alpha = if (auraEnabled) 0.30f else 0.14f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.16f, size.height * 0.50f),
-                    radius = size.maxDimension * 0.68f,
-                )
-                onDrawBehind {
-                    drawRect(brush = auraBrush)
-                }
-            }
+            .interactiveFrostTouch(spotlightColor = glowTint, shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onRead,
-            )
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            ),
     ) {
+        // Subtle ambient blurred cover bleed inside the spotlight card
+        AsyncImage(
+            model = response.imageRequest(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = if (glassStyle.performanceMode) 0.08f else 0.20f,
+            modifier = Modifier
+                .matchParentSize()
+                .clip(cardShape)
+                .applyBlurCompat(radiusDp = 24.dp),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(cardShape)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
+                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -2483,6 +2541,7 @@ private fun ContinueReadingSpotlight(
                     modifier = Modifier.size(22.dp),
                 )
             }
+        }
         }
     }
 }

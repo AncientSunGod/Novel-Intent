@@ -2,63 +2,35 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportWidth="512"
+    android:viewportHeight="512">
 
-    <!-- Symmetrical Open Codex (Left outer cover + page leaf + spine rays) -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.88"
-        android:pathData="M24,38.5 L27.0,38.5 L27.0,67.5 L49.0,72.8 L49.0,75.4 L24,70.2 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M29.2,34.0 C36.2,34.8 43.2,37.8 48.2,41.6 L48.2,44.4 C43.2,40.8 36.8,38.0 31.8,37.2 L31.8,63.2 C37.2,64.0 43.2,66.2 48.2,69.2 L48.2,71.8 C43.0,68.8 36.0,66.6 29.2,65.8 Z" />
-    <!-- Left stylized page fan ribs -->
-    <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:pathData="M31.6,37.5 L47.6,61.0 M31.6,47.5 L47.6,63.6 M31.6,56.5 L47.6,66.2" />
+    <group
+        android:translateX="76.8"
+        android:translateY="76.8"
+        android:scaleX="0.70"
+        android:scaleY="0.70">
 
-    <!-- Symmetrical Open Codex (Right outer cover + page leaf + spine rays) -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.88"
-        android:pathData="M84,38.5 L81.0,38.5 L81.0,67.5 L59.0,72.8 L59.0,75.4 L84,70.2 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M78.8,34.0 C71.8,34.8 64.8,37.8 59.8,41.6 L59.8,44.4 C64.8,40.8 71.2,38.0 76.2,37.2 L76.2,63.2 C70.8,64.0 64.8,66.2 59.8,69.2 L59.8,71.8 C65.0,68.8 72.0,66.6 78.8,65.8 Z" />
-    <!-- Right stylized page fan ribs -->
-    <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:pathData="M76.4,37.5 L60.4,61.0 M76.4,47.5 L60.4,63.6 M76.4,56.5 L60.4,66.2" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M132,146 C132,126 144,114 164,111 L244,98 L244,262 L132,333 Z" />
 
-    <!-- Complete Classical Straight Sword (Jian): Tapered Blade & Diamond Tip -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M54,24.2 L57.4,30.2 L57.0,62.4 L51.0,62.4 L50.6,30.2 Z M54,28.8 L52.6,31.4 L52.9,60.2 L54,60.2 L54,28.8 Z" />
-    <!-- Subtle right-half fuller shading cutout via translucent accent facet -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.58"
-        android:pathData="M54,24.2 L57.4,30.2 L57.0,62.4 L54,62.4 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.76"
+            android:pathData="M132,369 L244,298 L244,392 L164,406 C145,409 132,397 132,379 Z" />
 
-    <!-- Sculpted Horizontal Crossguard -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,60.0 L56.8,62.4 C59.4,62.6 62.0,62.0 63.6,61.2 L64.8,63.5 C63.0,65.0 60.0,65.6 56.8,65.4 L54,67.0 L51.2,65.4 C48.0,65.6 45.0,65.0 43.2,63.5 L44.4,61.2 C46.0,62.0 48.6,62.6 51.2,62.4 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M268,98 L350,111 C367,114 378,124 378,140 L378,178 L268,247 Z" />
 
-    <!-- Wrapped Grip -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M51.8,67.4 L56.2,67.4 L55.8,70.2 L51.9,71.4 Z M51.9,72.6 L55.8,71.4 L55.7,73.8 L52.1,75.0 Z M52.2,76.0 L55.7,74.9 L55.8,76.4 L52.2,76.4 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.76"
+            android:pathData="M268,283 L378,213 L378,379 C378,397 365,409 346,406 L268,392 Z" />
 
-    <!-- Balanced Diamond Pommel -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M54,76.9 L57.4,80.7 L54,84.6 L50.6,80.7 Z M54,78.9 L52.3,80.7 L54,82.6 L55.7,80.7 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M86,392 C168,340 288,260 434,118 C354,206 238,295 112,396 C101,403 90,401 86,392 Z" />
+    </group>
 </vector>

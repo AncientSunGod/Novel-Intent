@@ -20,19 +20,19 @@
         android:id="@+id/read_settings_tabs"
         style="@style/Theme.Widget.Tabs"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="46dp"
         android:layout_gravity="bottom"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:background="@color/transparent"
         android:descendantFocusability="blocksDescendants"
         android:focusable="false"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="12dp"
         app:layout_scrollFlags="noScroll"
         app:tabGravity="start"
         app:tabIndicator="@drawable/indicator_background"
         app:tabIndicatorColor="?attr/white"
         app:tabIndicatorGravity="center"
-        app:tabIndicatorHeight="34dp"
+        app:tabIndicatorHeight="36dp"
         app:tabMode="scrollable"
         app:tabSelectedTextColor="?attr/primaryBlackBackground"
         app:tabTextAppearance="@style/TabNoCaps"
@@ -66,6 +66,18 @@
                     app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_autorenew_24" />
 
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="4dp"
+                    android:alpha="0.85"
+                    android:letterSpacing="0.12"
+                    android:text="CONTROLS &amp; LOCK"
+                    android:textColor="?attr/colorAccent"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
                 <com.google.android.material.checkbox.MaterialCheckBox
                     android:id="@+id/read_settings_scroll_vol"
                     style="@style/WhiteCheckmark"
@@ -87,6 +99,25 @@
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="TTS scroll mode: Top-Anchored Lock" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:alpha="0.14"
+                    android:background="?attr/textColor" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="4dp"
+                    android:alpha="0.85"
+                    android:letterSpacing="0.12"
+                    android:text="OVERLAY &amp; PROGRESS"
+                    android:textColor="?attr/colorAccent"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
                 <com.google.android.material.checkbox.MaterialCheckBox
                     android:id="@+id/read_settings_show_time"
                     style="@style/WhiteCheckmark"
@@ -106,9 +137,10 @@
                     android:id="@+id/read_progress_options_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
                     android:orientation="vertical"
                     android:paddingStart="16dp"
-                    android:paddingBottom="6dp">
+                    android:paddingBottom="8dp">
 
                     <com.google.android.material.checkbox.MaterialCheckBox
                         android:id="@+id/read_settings_progress_whole_book"
@@ -147,6 +179,25 @@
                         app:cornerRadius="22dp"
                         app:icon="@drawable/ic_outline_settings_24" />
                 </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="8dp"
+                    android:alpha="0.14"
+                    android:background="?attr/textColor" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="4dp"
+                    android:alpha="0.85"
+                    android:letterSpacing="0.12"
+                    android:text="READING EXPERIENCE"
+                    android:textColor="?attr/colorAccent"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
                     android:id="@+id/read_settings_show_bionic"
@@ -711,13 +762,14 @@
                 <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="15dp"
+                    android:layout_marginTop="12dp"
+                    android:paddingVertical="4dp"
                     android:scrollbars="none">
 
                     <LinearLayout
                         android:id="@+id/read_settings_colors"
                         android:layout_width="wrap_content"
-                        android:layout_height="70dp"
+                        android:layout_height="74dp"
                         android:orientation="horizontal" />
                 </HorizontalScrollView>
             </LinearLayout>

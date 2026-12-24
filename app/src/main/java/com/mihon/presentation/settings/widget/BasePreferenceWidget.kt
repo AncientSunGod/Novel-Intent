@@ -7,6 +7,7 @@ import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -29,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +56,7 @@ internal fun BasePreferenceWidget(
 ) {
     val highlighted = LocalPreferenceHighlighted.current
     val minHeight = LocalPreferenceMinHeight.current
-    val rowShape = OvalRowShape(18.dp)
+    val rowShape = OvalRowShape(20.dp)
     val rowInteractionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
@@ -74,7 +78,17 @@ internal fun BasePreferenceWidget(
     ) {
         if (icon != null) {
             Box(
-                modifier = Modifier.padding(start = PrefsHorizontalPadding, end = 8.dp),
+                modifier = Modifier
+                    .padding(start = PrefsHorizontalPadding, end = 4.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                    .border(
+                        width = 0.75.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        shape = CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
                 content = { icon() },
             )
         }
@@ -91,6 +105,7 @@ internal fun BasePreferenceWidget(
                     maxLines = 2,
                     style = MaterialTheme.typography.titleLarge,
                     fontSize = TitleFontSize,
+                    fontWeight = FontWeight.Medium,
                 )
             }
             subcomponent?.invoke(this)
@@ -140,5 +155,5 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier {
 
 internal val TrailingWidgetBuffer = 16.dp
 internal val PrefsHorizontalPadding = 16.dp
-internal val PrefsVerticalPadding = 16.dp
-internal val TitleFontSize = 16.sp
+internal val PrefsVerticalPadding = 14.dp
+internal val TitleFontSize = 15.5.sp

@@ -251,9 +251,11 @@ fun Modifier.liquidGlass(
     borderAlpha: Float = LocalGlassStyle.current.borderAlpha,
     accentGlow: Boolean = LocalGlassStyle.current.accentGlow,
     drawBorder: Boolean = true,
+    tint: Color = Color.Unspecified,
 ): Modifier {
     val style = LocalGlassStyle.current
     val blurFactor = (style.glassBlurPercent.coerceIn(0, 100)) / 100f
+    val hasCustomTint = tint != Color.Unspecified && tint != Color.Transparent
     val clampedAlpha = if (style.performanceMode) {
         containerAlpha.coerceIn(0.82f, 0.99f)
     } else {
@@ -263,11 +265,16 @@ fun Modifier.liquidGlass(
     val clampedBorder = borderAlpha.coerceIn(0f, 0.45f)
     val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val rawContainer = MaterialTheme.colorScheme.surfaceContainer
-    val frostedSubstrate = if (!isLightSurface && rawContainer.luminance() < 0.08f) {
+    val liftedSubstrate = if (!isLightSurface && rawContainer.luminance() < 0.08f) {
         val lift = (0.065f + blurFactor * 0.055f).coerceIn(0.05f, 0.12f)
         lerp(rawContainer, Color(0xFFB8C9E8), lift)
     } else {
         rawContainer
+    }
+    val frostedSubstrate = if (hasCustomTint) {
+        lerp(liftedSubstrate, tint.copy(alpha = 1f), (tint.alpha.coerceIn(0.08f, 0.48f)) * 0.72f)
+    } else {
+        liftedSubstrate
     }
     val containerBase = frostedSubstrate.copy(alpha = clampedAlpha)
     val primary = MaterialTheme.colorScheme.primary
@@ -608,6 +615,36 @@ fun Modifier.applyBlurCompat(
 }
 
 /**
+ * Subtle optical depth recession + frosted blur for sibling rows while an adjacent crystal pane
+ * is actively dragged across the list.
+ */
+@Composable
+fun Modifier.crystalSiblingDepth(
+    siblingDragProgress: Float,
+): Modifier {
+    val style = LocalGlassStyle.current
+    val p = siblingDragProgress.coerceIn(0f, 1f)
+    if (p <= 0.02f || style.performanceMode) return this
+    val animated by animateFloatAsState(
+        targetValue = p,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "CrystalSiblingDepth",
+    )
+    if (animated <= 0.01f) return this
+    return this
+        .graphicsLayer {
+            val scale = 1f - 0.014f * animated
+            scaleX = scale
+            scaleY = scale
+            alpha = 1f - 0.18f * animated
+        }
+        .applyBlurCompat(radiusDp = (3.4f * animated).dp)
+}
+
+/**
  * Dynamic frosted refraction & luminous glass-edge glow during horizontal/vertical row drag
  * so Library, History, and Updates rows feel like sliding suspended crystal panes.
  */
@@ -616,6 +653,7 @@ fun Modifier.crystalDragHighlight(
     dragProgress: Float,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     shape: Shape = OvalRowShape(26.dp),
+    dragDirection: Float = 1f,
 ): Modifier {
     val style = LocalGlassStyle.current
     val p = dragProgress.coerceIn(0f, 1f)
@@ -624,17 +662,23 @@ fun Modifier.crystalDragHighlight(
 
     return this.drawWithContent {
         drawContent()
-        val strokePx = (1.15f + 0.65f * p).dp.toPx()
+        val strokePx = (1.25f + 0.75f * p).dp.toPx()
         val outline = shape.createOutline(size, layoutDirection, this)
+        val sweepShift = (dragDirection.coerceIn(-1f, 1f) * 0.25f * p)
+        val startX = (size.width * (0.15f + sweepShift)).coerceIn(0f, size.width)
+        val endX = (size.width * (0.95f + sweepShift)).coerceIn(0f, size.width)
         // Translucent frosted refraction sheen sweeping across the sliding pane
         drawOutline(
             outline = outline,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (if (isLight) 0.24f else 0.11f) * p),
-                    accentColor.copy(alpha = 0.08f * p),
                     Color.Transparent,
-                )
+                    Color.White.copy(alpha = (if (isLight) 0.28f else 0.14f) * p),
+                    accentColor.copy(alpha = 0.11f * p),
+                    Color.Transparent,
+                ),
+                start = Offset(startX, 0f),
+                end = Offset(endX, size.height),
             )
         )
         // Crisp luminous rim bevel while lifted
@@ -642,9 +686,9 @@ fun Modifier.crystalDragHighlight(
             outline = outline,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (if (isLight) 0.55f else 0.34f) * p),
-                    accentColor.copy(alpha = 0.52f * p),
-                    accentColor.copy(alpha = 0.18f * p),
+                    Color.White.copy(alpha = (if (isLight) 0.62f else 0.40f) * p),
+                    accentColor.copy(alpha = 0.56f * p),
+                    accentColor.copy(alpha = 0.20f * p),
                 )
             ),
             style = Stroke(width = strokePx),

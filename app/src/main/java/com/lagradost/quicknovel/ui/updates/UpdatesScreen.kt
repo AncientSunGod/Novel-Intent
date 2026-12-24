@@ -34,14 +34,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -52,9 +50,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,10 +66,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +97,7 @@ import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.crystalDragHighlight
+import com.lagradost.cloudstream4.compose.crystalSiblingDepth
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
@@ -258,6 +261,7 @@ object UpdatesScreen : Screen {
                             }
                         }
 
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -388,105 +392,71 @@ object UpdatesScreen : Screen {
                                 )
                             }
                         }
+                        }
                     }
 
                     UpdateStatusBanner(
                         status = snapshot.status,
                         followedCount = snapshot.followed.size,
+                        unreadCount = snapshot.unreadCount,
                         onCheckNow = {
                             UpdatesWorkScheduler.enqueueManualCheckNow(context)
                             showToast("Checking followed novels for new chapters…")
                         },
                     )
 
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        contentPadding = PaddingValues(end = 6.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(UpdatesTab.entries, key = { it.name }) { tab ->
-                            val badge = when (tab) {
-                                UpdatesTab.Unread -> snapshot.entries.count { !it.isRead && !it.isDismissed }
-                                UpdatesTab.All -> snapshot.entries.count { !it.isDismissed }
-                                UpdatesTab.Read -> snapshot.entries.count { it.isRead && !it.isDismissed }
-                                UpdatesTab.Followed -> snapshot.followed.size
-                                UpdatesTab.Errors -> snapshot.followed.count { !it.lastError.isNullOrBlank() }
-                            }
-                            FilterChip(
-                                selected = activeTab == tab,
-                                onClick = { activeTab = tab },
-                                shape = CircleShape,
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(end = 8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            items(UpdatesTab.entries, key = { it.name }) { tab ->
+                                val badge = when (tab) {
+                                    UpdatesTab.Unread -> snapshot.entries.count { !it.isRead && !it.isDismissed }
+                                    UpdatesTab.All -> snapshot.entries.count { !it.isDismissed }
+                                    UpdatesTab.Read -> snapshot.entries.count { it.isRead && !it.isDismissed }
+                                    UpdatesTab.Followed -> snapshot.followed.size
+                                    UpdatesTab.Errors -> snapshot.followed.count { !it.lastError.isNullOrBlank() }
+                                }
+                                UpdatesFilterPill(
+                                    label = tab.label,
+                                    count = badge.takeIf { it > 0 },
                                     selected = activeTab == tab,
-                                    borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
-                                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
-                                    borderWidth = 0.75.dp,
-                                    selectedBorderWidth = 0.85.dp,
-                                ),
-                                label = {
-                                    Text(
-                                        text = if (badge > 0) "${tab.label} ($badge)" else tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f),
-                                ),
-                            )
-                        }
+                                    onClick = { activeTab = tab },
+                                )
+                            }
 
-                        if (visibleSources.isNotEmpty()) {
-                            item(key = "source_filter") {
-                                var sourceMenuExpanded by remember { mutableStateOf(false) }
-                                Box {
-                                    FilterChip(
-                                        selected = sourceFilter != null,
-                                        onClick = { sourceMenuExpanded = true },
-                                        shape = CircleShape,
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
+                            if (visibleSources.isNotEmpty()) {
+                                item(key = "source_filter") {
+                                    var sourceMenuExpanded by remember { mutableStateOf(false) }
+                                    Box {
+                                        UpdatesFilterPill(
+                                            label = sourceFilter ?: "All sources",
+                                            count = null,
                                             selected = sourceFilter != null,
-                                            borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
-                                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
-                                            borderWidth = 0.75.dp,
-                                            selectedBorderWidth = 0.85.dp,
-                                        ),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f),
-                                        ),
-                                        label = {
-                                            Text(
-                                                text = sourceFilter ?: "All sources",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                    )
-                                    DropdownMenu(
-                                        expanded = sourceMenuExpanded,
-                                        onDismissRequest = { sourceMenuExpanded = false },
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("All sources") },
-                                            onClick = {
-                                                sourceFilter = null
-                                                sourceMenuExpanded = false
-                                            },
+                                            onClick = { sourceMenuExpanded = true },
                                         )
-                                        visibleSources.forEach { src ->
+                                        CrystalDropdownMenu(
+                                            expanded = sourceMenuExpanded,
+                                            onDismissRequest = { sourceMenuExpanded = false },
+                                        ) {
                                             DropdownMenuItem(
-                                                text = { Text(src) },
+                                                text = { Text("All sources") },
                                                 onClick = {
-                                                    sourceFilter = src
+                                                    sourceFilter = null
                                                     sourceMenuExpanded = false
                                                 },
                                             )
+                                            visibleSources.forEach { src ->
+                                                DropdownMenuItem(
+                                                    text = { Text(src) },
+                                                    onClick = {
+                                                        sourceFilter = src
+                                                        sourceMenuExpanded = false
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -540,6 +510,9 @@ object UpdatesScreen : Screen {
                         },
                     )
                 } else {
+                    var activeDragKey by remember { mutableStateOf<Any?>(null) }
+                    var activeDragProgress by remember { mutableFloatStateOf(0f) }
+
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -567,8 +540,10 @@ object UpdatesScreen : Screen {
                             }
                         } else {
                             items(filteredEntries, key = { it.id }) { entry ->
+                                val siblingBlur = if (activeDragKey != null && activeDragKey != entry.id) activeDragProgress else 0f
                                 UpdateEntryCard(
                                     entry = entry,
+                                    modifier = Modifier.crystalSiblingDepth(siblingBlur),
                                     onOpen = {
                                         UpdateCenterStore.markRead(context, entry.id)
                                         MainActivity.loadResult(entry.novelUrl, entry.apiName)
@@ -578,6 +553,15 @@ object UpdatesScreen : Screen {
                                     },
                                     onDismiss = {
                                         UpdateCenterStore.dismissEntry(context, entry.id)
+                                    },
+                                    onDragProgressChanged = { progress ->
+                                        if (progress > 0.02f) {
+                                            activeDragKey = entry.id
+                                            activeDragProgress = progress
+                                        } else if (activeDragKey == entry.id) {
+                                            activeDragKey = null
+                                            activeDragProgress = 0f
+                                        }
                                     },
                                 )
                             }
@@ -590,9 +574,70 @@ object UpdatesScreen : Screen {
 }
 
 @Composable
+private fun UpdatesFilterPill(
+    label: String,
+    count: Int?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val glassStyle = LocalGlassStyle.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .glassPressScale(interactionSource, pressedScale = 0.94f)
+            .liquidGlass(
+                shape = CircleShape,
+                containerAlpha = if (selected) 0.56f else 0.42f,
+                borderAlpha = if (selected) 0.44f else maxOf(glassStyle.borderAlpha, 0.16f),
+                accentGlow = selected,
+                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Unspecified,
+            )
+            .interactiveFrostTouch(shape = CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = onClick,
+            )
+            .padding(horizontal = 13.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (count != null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                    )
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun UpdateStatusBanner(
     status: UpdateCheckStatus,
     followedCount: Int,
+    unreadCount: Int,
     onCheckNow: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -612,39 +657,84 @@ private fun UpdateStatusBanner(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                val statusLabel = when {
-                    status.isRunning -> "Checking ${status.totalChecked} / $followedCount followed…"
-                    status.lastCompletedAtMs != null -> {
-                        val rel = DateUtils.getRelativeTimeSpanString(
-                            status.lastCompletedAtMs,
-                            System.currentTimeMillis(),
-                            DateUtils.MINUTE_IN_MILLIS,
-                        )
-                        "Last check $rel · ${status.succeededCount} ok, ${status.failedCount} failed"
-                    }
-                    else -> "Tracking $followedCount followed novel${if (followedCount == 1) "" else "s"}"
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            containerAlpha = 0.48f,
+                            borderAlpha = 0.28f,
+                            tint = if (unreadCount > 0 || status.isRunning) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                            } else {
+                                Color.Unspecified
+                            },
+                        ),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (status.isRunning) R.drawable.refresh
+                            else if (unreadCount > 0) R.drawable.notifications_active_24px
+                            else R.drawable.done_all
+                        ),
+                        contentDescription = null,
+                        tint = if (unreadCount > 0 || status.isRunning) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(17.dp),
+                    )
                 }
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (notifMissing) {
+                Column(modifier = Modifier.weight(1f)) {
+                    val statusLabel = when {
+                        status.isRunning -> "Checking ${status.totalChecked} / $followedCount followed…"
+                        status.lastCompletedAtMs != null -> {
+                            val rel = DateUtils.getRelativeTimeSpanString(
+                                status.lastCompletedAtMs,
+                                System.currentTimeMillis(),
+                                DateUtils.MINUTE_IN_MILLIS,
+                            )
+                            "Updated $rel"
+                        }
+                        else -> "Tracking $followedCount followed novel${if (followedCount == 1) "" else "s"}"
+                    }
                     Text(
-                        text = "Notification permission is off — new chapters still appear here.",
+                        text = statusLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val detailLine = when {
+                        notifMissing -> "Notifications off · updates appear here"
+                        status.isRunning -> "Scanning sources for new chapters"
+                        status.lastCompletedAtMs != null ->
+                            "$followedCount tracked · ${status.succeededCount} ok" +
+                                if (status.failedCount > 0) " · ${status.failedCount} failed" else ""
+                        else -> if (unreadCount > 0) "$unreadCount unread chapter drop${if (unreadCount == 1) "" else "s"}" else "Swipe rows right to mark read, left to dismiss"
+                    }
+                    Text(
+                        text = detailLine,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
+                        color = if (notifMissing) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(8.dp))
             val checkActionEnabled = !status.isRunning && followedCount > 0
             Surface(
                 shape = CircleShape,
                 color = if (checkActionEnabled) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                 },
@@ -661,7 +751,7 @@ private fun UpdateStatusBanner(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                     },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                 )
             }
         }
@@ -679,11 +769,15 @@ private fun UpdateStatusBanner(
 @Composable
 private fun UpdateEntryCard(
     entry: ChapterUpdateEntry,
+    modifier: Modifier = Modifier,
     onOpen: () -> Unit,
     onMarkRead: () -> Unit,
     onDismiss: () -> Unit,
+    onDragProgressChanged: ((Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val glassStyle = LocalGlassStyle.current
     val imageRequest = remember(context, entry.posterUrl) {
         ImageRequest.Builder(context)
             .data(entry.posterUrl)
@@ -710,9 +804,14 @@ private fun UpdateEntryCard(
     val thresholdPx = remember(density) { with(density) { 74.dp.toPx() } }
     val revealProgress = (abs(offsetX.value) / thresholdPx).coerceIn(0f, 1f)
     val railColor = if (offsetX.value >= 0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    var crossedThreshold by remember { mutableStateOf(false) }
+
+    LaunchedEffect(revealProgress) {
+        onDragProgressChanged?.invoke(revealProgress)
+    }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(cardShape),
     ) {
@@ -783,14 +882,15 @@ private fun UpdateEntryCard(
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .graphicsLayer {
                     val dragRatio = (offsetX.value / maxSwipePx).coerceIn(-1f, 1f)
-                    val lift = 1f + abs(dragRatio) * 0.018f
+                    val lift = 1f + abs(dragRatio) * 0.022f
                     scaleX = lift
                     scaleY = lift
-                    rotationZ = dragRatio * 0.6f
+                    rotationZ = dragRatio * 0.65f
                 }
                 .pointerInput(entry.id, entry.isRead) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
+                            crossedThreshold = false
                             val current = offsetX.value
                             swipeScope.launch {
                                 when {
@@ -810,14 +910,20 @@ private fun UpdateEntryCard(
                             }
                         },
                         onDragCancel = {
+                            crossedThreshold = false
                             swipeScope.launch {
                                 offsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            val next = (offsetX.value + dragAmount * 0.85f)
+                            val next = (offsetX.value + dragAmount * 0.88f)
                                 .coerceIn(-maxSwipePx * 1.15f, if (entry.isRead) maxSwipePx * 0.25f else maxSwipePx)
+                            val nowCrossed = abs(next) >= thresholdPx
+                            if (nowCrossed && !crossedThreshold && glassStyle.tactileResponse) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            crossedThreshold = nowCrossed
                             swipeScope.launch { offsetX.snapTo(next) }
                         },
                     )
@@ -840,6 +946,7 @@ private fun UpdateEntryCard(
                     dragProgress = revealProgress,
                     accentColor = railColor,
                     shape = cardShape,
+                    dragDirection = if (offsetX.value >= 0f) 1f else -1f,
                 )
                 .interactiveFrostTouch(shape = cardShape)
                 .clickable(

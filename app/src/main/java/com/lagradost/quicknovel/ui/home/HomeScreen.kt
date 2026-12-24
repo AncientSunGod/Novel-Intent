@@ -27,10 +27,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -38,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -190,86 +190,45 @@ fun HomeScreenContent(
                 },
             ) {
                 if (availableLangs.size > 1 || hasExtensions) {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (hasExtensions) {
-                            val kindItems = listOf(
-                                "all" to "All (${apis.size})",
-                                "builtin" to "Built-in",
-                                "extension" to "Extensions",
-                            )
-                            items(kindItems, key = { "kind_${it.first}" }) { (kindKey, kindLabel) ->
-                                val selected = selectedKind == kindKey
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { selectedKind = kindKey },
-                                    shape = CircleShape,
-                                    label = { Text(kindLabel) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = selected,
-                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                        borderWidth = 0.75.dp,
-                                        selectedBorderWidth = 0.85.dp,
-                                    ),
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (hasExtensions) {
+                                val kindItems = listOf(
+                                    "all" to "All (${apis.size})",
+                                    "builtin" to "Built-in",
+                                    "extension" to "Extensions",
                                 )
+                                items(kindItems, key = { "kind_${it.first}" }) { (kindKey, kindLabel) ->
+                                    ExploreFilterPill(
+                                        label = kindLabel,
+                                        selected = selectedKind == kindKey,
+                                        onClick = { selectedKind = kindKey },
+                                    )
+                                }
                             }
-                        }
-                        if (availableLangs.size > 1) {
-                            item(key = "all") {
-                                FilterChip(
-                                    selected = effectiveSelectedLang == "all",
-                                    onClick = { selectedLang = "all" },
-                                    shape = CircleShape,
-                                    label = { Text("All langs") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
+                            if (availableLangs.size > 1) {
+                                item(key = "all") {
+                                    ExploreFilterPill(
+                                        label = "All langs",
                                         selected = effectiveSelectedLang == "all",
-                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                        borderWidth = 0.75.dp,
-                                        selectedBorderWidth = 0.85.dp,
-                                    ),
-                                )
-                            }
-                            items(availableLangs, key = { it }) { lang ->
-                                val flag = SubtitleHelper.getFlagFromIso(lang) ?: "🌐"
-                                val label = SubtitleHelper.fromTwoLettersToLanguage(lang) ?: lang.uppercase()
-                                FilterChip(
-                                    selected = effectiveSelectedLang == lang,
-                                    onClick = {
-                                        selectedLang = if (effectiveSelectedLang == lang) "all" else lang
-                                    },
-                                    shape = CircleShape,
-                                    label = { Text("$flag $label") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
+                                        onClick = { selectedLang = "all" },
+                                    )
+                                }
+                                items(availableLangs, key = { it }) { lang ->
+                                    val flag = SubtitleHelper.getFlagFromIso(lang) ?: "🌐"
+                                    val label = SubtitleHelper.fromTwoLettersToLanguage(lang) ?: lang.uppercase()
+                                    ExploreFilterPill(
+                                        label = "$flag $label",
                                         selected = effectiveSelectedLang == lang,
-                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                        selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                        borderWidth = 0.75.dp,
-                                        selectedBorderWidth = 0.85.dp,
-                                    ),
-                                )
+                                        onClick = {
+                                            selectedLang = if (effectiveSelectedLang == lang) "all" else lang
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -352,6 +311,13 @@ fun HomeScreenContent(
                     }
                 }
             } else {
+                val quickAccessApis = remember(filteredApis, filterQuery, effectiveSelectedLang, selectedKind) {
+                    if (filterQuery.isBlank() && effectiveSelectedLang == "all" && selectedKind == "all" && filteredApis.size > 4) {
+                        filteredApis.take(6)
+                    } else {
+                        emptyList()
+                    }
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(if (isLandscape) 4 else 2),
                     modifier = Modifier.fillMaxSize(),
@@ -359,6 +325,45 @@ fun HomeScreenContent(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (quickAccessApis.isNotEmpty()) {
+                        item(key = "quick_access_deck", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "QUICK ACCESS",
+                                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.3.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = "${quickAccessApis.size} spotlight",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    items(quickAccessApis, key = { "quick_${it.name}" }) { api ->
+                                        HomeSpotlightTile(
+                                            api = api,
+                                            onClick = { onOpenProvider(api) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier
@@ -368,8 +373,8 @@ fun HomeScreenContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "SOURCES",
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                                text = "ALL SOURCES",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.3.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -397,6 +402,108 @@ fun HomeScreenContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExploreFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .glassPressScale(interactionSource, pressedScale = 0.94f)
+            .liquidGlass(
+                shape = CircleShape,
+                containerAlpha = if (selected) 0.56f else 0.42f,
+                borderAlpha = if (selected) 0.44f else maxOf(glassStyle.borderAlpha, 0.16f),
+                accentGlow = selected,
+                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Unspecified,
+            )
+            .interactiveFrostTouch(shape = CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = onClick,
+            )
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun HomeSpotlightTile(
+    api: MainAPI,
+    onClick: () -> Unit,
+) {
+    val cardShape = RoundedCornerShape(24.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val accent = MaterialTheme.colorScheme.primary
+    val subtleTint = remember(api.name, accent) {
+        val huePalette = listOf(
+            Color(0xFF60A5FA),
+            Color(0xFF38BDF8),
+            Color(0xFF2DD4BF),
+            Color(0xFFA78BFA),
+            Color(0xFFF472B6),
+            Color(0xFF34D399),
+            Color(0xFFFBBF24),
+            Color(0xFF818CF8),
+        )
+        val pick = huePalette[(api.name.hashCode() and Int.MAX_VALUE) % huePalette.size]
+        lerp(pick, accent, 0.36f)
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = Modifier
+            .width(96.dp)
+            .glassPressScale(interactionSource, pressedScale = 0.95f)
+            .liquidGlass(
+                shape = cardShape,
+                borderAlpha = 0.20f,
+                tint = subtleTint.copy(alpha = 0.14f),
+            )
+            .interactiveFrostTouch(spotlightColor = subtleTint, shape = cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+    ) {
+        com.lagradost.quicknovel.ui.common.ProviderIcon(
+            iconId = api.iconId,
+            iconUrl = api.iconUrl,
+            iconBackgroundId = api.iconBackgroundId,
+            contentDescription = api.name,
+            containerSize = 44.dp,
+            iconSize = 28.dp,
+            cornerRadius = 22.dp,
+            highlightBorder = true,
+            highlightColor = subtleTint,
+            circular = true,
+        )
+        Text(
+            text = api.name,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -429,17 +536,9 @@ private fun HomeProviderCard(
             .liquidGlass(
                 shape = cardShape,
                 borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.16f),
+                tint = subtleTint.copy(alpha = 0.12f),
             )
             .interactiveFrostTouch(spotlightColor = subtleTint, shape = cardShape)
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        subtleTint.copy(alpha = 0.11f),
-                        Color.Transparent,
-                    )
-                ),
-                cardShape,
-            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),

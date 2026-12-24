@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Upper-left codex folio wing -->
+    <path android:pathData="M132,146 C132,126 144,114 164,111 L245,98 L245,262 L132,334 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="132"
+                android:startY="110"
+                android:endX="245"
+                android:endY="320"
+                android:type="linear">
+                <item android:offset="0" android:color="#FAFCFF" />
+                <item android:offset="1" android:color="#B7C9DF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Lower-left cleaved codex wing -->
+    <path
+        android:fillAlpha="0.94"
+        android:pathData="M132,368 L245,296 L245,392 L164,406 C145,409 132,397 132,379 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="132"
+                android:startY="296"
+                android:endX="245"
+                android:endY="406"
+                android:type="linear">
+                <item android:offset="0" android:color="#9BB3CE" />
+                <item android:offset="1" android:color="#556C8C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Upper-right elevated folio leaf -->
+    <path
+        android:fillAlpha="0.96"
+        android:pathData="M267,98 L350,111 C367,114 378,124 378,140 L378,178 L267,248 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="267"
+                android:startY="102"
+                android:endX="378"
+                android:endY="248"
+                android:type="linear">
+                <item android:offset="0" android:color="#F1F7FE" />
+                <item android:offset="1" android:color="#C4D4E8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Lower-right primary folio plane -->
+    <path android:pathData="M267,282 L378,212 L378,379 C378,397 365,409 346,406 L267,392 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="267"
+                android:startY="212"
+                android:endX="378"
+                android:endY="406"
+                android:type="linear">
+                <item android:offset="0" android:color="#9BB3CE" />
+                <item android:offset="1" android:color="#445B78" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Spine ink ribs upper & lower -->
+    <path
+        android:fillColor="#67C3F9"
+        android:fillAlpha="0.40"
+        android:pathData="M251,112 L261,112 L261,251 L251,257 Z" />
+    <path
+        android:fillColor="#3B82F6"
+        android:fillAlpha="0.34"
+        android:pathData="M251,291 L261,285 L261,392 L251,392 Z" />
+
+    <!-- Soft sword-intent halo -->
+    <path
+        android:fillColor="#38BDF8"
+        android:fillAlpha="0.24"
+        android:pathData="M80,395 C166,338 290,256 438,114 C358,208 242,300 116,402 C102,410 86,406 80,395 Z" />
+
+    <!-- Razor ascending ~32 deg Sword Intent cleave -->
+    <path android:pathData="M86,392 C168,340 288,260 434,118 C354,206 238,295 112,396 C101,403 90,401 86,392 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="86"
+                android:startY="400"
+                android:endX="434"
+                android:endY="118"
+                android:type="linear">
+                <item android:offset="0" android:color="#6CD1FF" />
+                <item android:offset="0.52" android:color="#E0F2FE" />
+                <item android:offset="1" android:color="#FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

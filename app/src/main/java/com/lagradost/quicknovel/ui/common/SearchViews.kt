@@ -39,10 +39,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,6 +84,7 @@ import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDragHighlight
+import com.lagradost.cloudstream4.compose.crystalSiblingDepth
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
@@ -222,12 +225,15 @@ fun SearchListRow(
     bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     val perfMode = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.performanceMode
+    var activeDragKey by remember { mutableStateOf<Any?>(null) }
+    var activeDragProgress by remember { mutableFloatStateOf(0f) }
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (isLandscape) 2 else 1),
         state = lazyState,
         modifier = modifier,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (header != null) {
@@ -238,16 +244,27 @@ fun SearchListRow(
         items(
             state.sorted, key = { id -> id }) { id ->
             val item = state.data[id] ?: return@items
+            val siblingBlur = if (activeDragKey != null && activeDragKey != id) activeDragProgress else 0f
             SearchResponseRow(
                 response = item,
                 action = searchAction,
-                modifier = if (perfMode) Modifier else Modifier.animateItem(),
+                modifier = (if (perfMode) Modifier else Modifier.animateItem())
+                    .crystalSiblingDepth(siblingBlur),
                 selectionMode = selectionMode,
                 isSelected = item.id != null && item.id in selectedIds,
                 onToggleSelect = onToggleSelect,
                 onLongPressSelect = onLongPressSelect,
                 onSwipeOpen = onSwipeOpen,
                 onSwipeDelete = onSwipeDelete,
+                onDragProgressChanged = { progress ->
+                    if (progress > 0.02f) {
+                        activeDragKey = id
+                        activeDragProgress = progress
+                    } else if (activeDragKey == id) {
+                        activeDragKey = null
+                        activeDragProgress = 0f
+                    }
+                },
             )
         }
         if (footer != null) {
@@ -269,6 +286,7 @@ fun SearchResponseRow(
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
+    onDragProgressChanged: ((Float) -> Unit)? = null,
 ) {
     val imageRequest = response.imageRequest()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -371,6 +389,9 @@ fun SearchResponseRow(
 
     val activeSwipeProgress = if (enableSwipe) (abs(swipeOffsetX.value) / thresholdPx).coerceIn(0f, 1f) else 0f
     val activeSwipeAccent = if (swipeOffsetX.value >= 0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    LaunchedEffect(activeSwipeProgress) {
+        onDragProgressChanged?.invoke(activeSwipeProgress)
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -383,13 +404,13 @@ fun SearchResponseRow(
                         .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
                         .graphicsLayer {
                             val dragRatio = (swipeOffsetX.value / maxSwipePx).coerceIn(-1f, 1f)
-                            val lift = 1f + abs(dragRatio) * 0.018f
+                            val lift = 1f + abs(dragRatio) * 0.022f
                             scaleX = lift
                             scaleY = lift
-                            rotationZ = dragRatio * 0.55f
-                            shadowElevation = abs(dragRatio) * 16f
+                            rotationZ = dragRatio * 0.65f
+                            shadowElevation = abs(dragRatio) * 18f
                             ambientShadowColor = Color.Black.copy(alpha = 0.45f)
-                            spotShadowColor = activeSwipeAccent.copy(alpha = 0.35f)
+                            spotShadowColor = activeSwipeAccent.copy(alpha = 0.38f)
                         }
                         .pointerInput(response.id, response.url, onSwipeOpen, onSwipeDelete) {
                             detectHorizontalDragGestures(
@@ -422,7 +443,7 @@ fun SearchResponseRow(
                                     change.consume()
                                     val maxPos = if (onSwipeOpen != null) maxSwipePx else 0f
                                     val maxNeg = if (onSwipeDelete != null) -maxSwipePx * 1.1f else 0f
-                                    val next = (swipeOffsetX.value + dragAmount * 0.85f).coerceIn(maxNeg, maxPos)
+                                    val next = (swipeOffsetX.value + dragAmount * 0.88f).coerceIn(maxNeg, maxPos)
                                     val nowCrossed = abs(next) >= thresholdPx
                                     if (nowCrossed && !crossedThreshold && glassStyle.tactileResponse) {
                                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -436,7 +457,7 @@ fun SearchResponseRow(
                     base
                 }
             }
-            .heightIn(min = if (glassStyle.compactDensity) 86.dp else 94.dp)
+            .heightIn(min = if (glassStyle.compactDensity) 88.dp else 98.dp)
             .glassPressScale(rowInteractionSource, pressedScale = 0.976f)
             .liquidGlass(
                 shape = rowShape,
@@ -447,6 +468,7 @@ fun SearchResponseRow(
                 dragProgress = activeSwipeProgress,
                 accentColor = activeSwipeAccent,
                 shape = rowShape,
+                dragDirection = if (swipeOffsetX.value >= 0f) 1f else -1f,
             )
             .interactiveFrostTouch(shape = rowShape)
             .combinedClickable(
@@ -504,8 +526,8 @@ fun SearchResponseRow(
     ) {
         Box(
             contentAlignment = Alignment.TopStart, modifier = Modifier
-                .width(if (glassStyle.compactDensity) 50.dp else 56.dp)
-                .height(if (glassStyle.compactDensity) 68.dp else 76.dp)
+                .width(if (glassStyle.compactDensity) 52.dp else 58.dp)
+                .height(if (glassStyle.compactDensity) 72.dp else 82.dp)
                 .clip(coverShape)
                 .border(
                     width = 0.75.dp,
@@ -759,106 +781,108 @@ fun SearchResponseRow(
         }
 
         // Exact frosted circular Box pills (eliminating 48dp IconButton hitbox/border overlap)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            val copyInteraction = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(34.dp)
-                    .glassPressScale(copyInteraction, pressedScale = 0.90f)
-                    .liquidGlass(
-                        shape = CircleShape,
-                        containerAlpha = 0.52f,
-                        borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                    )
-                    .interactiveFrostTouch(shape = CircleShape)
-                    .clickable(
-                        interactionSource = copyInteraction,
-                        indication = ripple(bounded = true),
-                        onClick = {
-                            com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                                copyContext,
-                                response.name,
-                            )
-                        },
-                    ),
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_baseline_content_copy_24),
-                    contentDescription = stringResource(R.string.copy_novel_name),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-
-            if (response.downloadState != null) {
-                RefreshButton(response, action)
-            } else {
-                if (response.id != null) {
-                    val deleteInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .glassPressScale(deleteInteraction, pressedScale = 0.90f)
-                            .liquidGlass(
-                                shape = CircleShape,
-                                containerAlpha = 0.52f,
-                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                            )
-                            .interactiveFrostTouch(shape = CircleShape)
-                            .clickable(
-                                interactionSource = deleteInteraction,
-                                indication = ripple(bounded = true),
-                                onClick = {
-                                    action(
-                                        SearchResponseAction(
-                                            response, SearchResponseOperation.AskDelete
-                                        )
-                                    )
-                                },
-                            ),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.delete_24px),
-                            contentDescription = stringResource(R.string.remove_history),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
-
-                val streamInteraction = remember { MutableInteractionSource() }
+                val copyInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(38.dp)
-                        .glassPressScale(streamInteraction, pressedScale = 0.90f)
+                        .size(34.dp)
+                        .glassPressScale(copyInteraction, pressedScale = 0.90f)
                         .liquidGlass(
                             shape = CircleShape,
-                            containerAlpha = 0.24f,
-                            borderAlpha = 0.44f,
-                            accentGlow = true,
+                            containerAlpha = 0.52f,
+                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                         )
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape)
                         .interactiveFrostTouch(shape = CircleShape)
                         .clickable(
-                            interactionSource = streamInteraction,
+                            interactionSource = copyInteraction,
                             indication = ripple(bounded = true),
                             onClick = {
-                                action(SearchResponseAction(response, SearchResponseOperation.Stream))
+                                com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                                    copyContext,
+                                    response.name,
+                                )
                             },
                         ),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.play_arrow_24px),
-                        contentDescription = stringResource(R.string.stream_read),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                        painter = painterResource(R.drawable.ic_baseline_content_copy_24),
+                        contentDescription = stringResource(R.string.copy_novel_name),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
                     )
+                }
+
+                if (response.downloadState != null) {
+                    RefreshButton(response, action)
+                } else {
+                    if (response.id != null) {
+                        val deleteInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .glassPressScale(deleteInteraction, pressedScale = 0.90f)
+                                .liquidGlass(
+                                    shape = CircleShape,
+                                    containerAlpha = 0.52f,
+                                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                                )
+                                .interactiveFrostTouch(shape = CircleShape)
+                                .clickable(
+                                    interactionSource = deleteInteraction,
+                                    indication = ripple(bounded = true),
+                                    onClick = {
+                                        action(
+                                            SearchResponseAction(
+                                                response, SearchResponseOperation.AskDelete
+                                            )
+                                        )
+                                    },
+                                ),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.delete_24px),
+                                contentDescription = stringResource(R.string.remove_history),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+
+                    val streamInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .glassPressScale(streamInteraction, pressedScale = 0.90f)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = 0.42f,
+                                borderAlpha = 0.40f,
+                                accentGlow = true,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                            )
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = streamInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = {
+                                    action(SearchResponseAction(response, SearchResponseOperation.Stream))
+                                },
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.play_arrow_24px),
+                            contentDescription = stringResource(R.string.stream_read),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }
@@ -886,11 +910,11 @@ fun RefreshButton(
             .glassPressScale(interactionSource, pressedScale = 0.90f)
             .liquidGlass(
                 shape = CircleShape,
-                containerAlpha = 0.24f,
-                borderAlpha = 0.42f,
+                containerAlpha = 0.42f,
+                borderAlpha = 0.40f,
                 accentGlow = true,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
             )
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape)
             .interactiveFrostTouch(shape = CircleShape)
             .clickable(
                 interactionSource = interactionSource,

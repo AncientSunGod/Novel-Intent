@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -59,32 +60,29 @@ import kotlin.math.sin
 private val VoidObsidian = Color(0xFF07090F)
 private val BrandObsidian = Color(0xFF0D111A)
 private val MoonlightInk = Color(0xFFEBF0F6)
-private val GlacialBlue = Color(0xFFA5D8F3)
+private val GlacialBlue = Color(0xFF93D5FA)
 private val MistIvory = Color(0xFFDCD6C8)
 private val MistTaupe = Color(0xFFB4B0A4)
 private val InkShadow = Color(0xFF171C24)
 
-// Exact normalized blade-tip anchor inside akashic_daoist_page.jpg (800x1071)
-private const val SWORD_TIP_X = 0.455f
-private const val SWORD_TIP_Y = 0.588f
+// Exact scene frame aspect ratio matching daoist_pose_{ready,coil,slash,follow}.jpg (3:4)
+private const val SCENE_ASPECT = 3f / 4f
 
-// Exact normalized starting tail inside akashic_sword_intent.png (1024x572)
-private const val INTENT_ARC_ASPECT = 1024f / 572f
-private const val INTENT_ORIGIN_X = 0.08f
-private const val INTENT_ORIGIN_Y = 0.45f
+// Sword-swing trajectory origin in normalized scene coordinates (Daoist lower-left stance sweeping ~32 deg upward-right)
+private const val SWING_ORIGIN_X = 0.25f
+private const val SWING_ORIGIN_Y = 0.75f
+private const val SLASH_ASSET_ASPECT = 16f / 9f
 
 /**
- * Continuous painterly Chinese ink-wash cold-start sequence for Novel Intent:
- * 1. Soft obsidian ink mist immediately opens the scene (no static logo hold).
- * 2. The silk-bound Akashic chronicle emerges and parts into mist-edged turning parchment leaves.
- * 3. Beneath the turning leaves lies a seamless misty shan-shui mountain painting holding a
- *    distant faceless Daoist swordsman poised on a cliff outcrop.
- * 4. A silver-blue dry-brush Sword Intent arc originates directly from the raised sword tip
- *    and sweeps upward-right across the valley mist, locked to the blade's exact coordinates.
- * 5. The scene resolves cleanly into the complete 2D sword-and-codex emblem + NOVEL INTENT
- *    wordmark, then dissolves rapidly into the live app and unmounts completely.
- *
- * Tap anywhere to skip immediately; Performance Mode plays a restrained fast fade.
+ * Unbroken single-sequence xianxia opening animation for Novel Intent:
+ * 1. Launches directly into drifting obsidian ink mist (Android 12+ system splash uses void icon).
+ * 2. Ancient folio emerges from mist, hinges open while translucent parchment leaves fan outward
+ *    directly revealing the painterly shan-shui valley painting underneath (no hard cut).
+ * 3. Four-pose articulated Daoist swordsmanship sequence (Ready -> Coil -> Slash -> Follow-through)
+ *    shares the locked shan-shui cliff world so only the swordsman moves cleanly.
+ * 4. Kinetic diagonal Sword Intent erupts strictly synchronized along the upward-right blade swing,
+ *    parting valley mist along the cleave line.
+ * 5. Resolves cleanly into the new geometric Novel Intent emblem + wordmark (no subtitle).
  */
 @Composable
 fun NovelIntentLaunchSplash(
@@ -97,42 +95,43 @@ fun NovelIntentLaunchSplash(
 
     val overlayAlpha = remember { Animatable(1f) }
     val overlayScale = remember { Animatable(1f) }
-
-    // Continuous subtle ink-mist atmosphere
     val mistDrift = remember { Animatable(0f) }
 
-    // Beat 1: Ancient ink-wash folio emerging directly out of mist
+    // Beat 1 & 2: Folio opens straight into fanning leaves over live mountain scene
     val folioAlpha = remember { Animatable(0f) }
-    val folioScale = remember { Animatable(0.91f) }
+    val folioScale = remember { Animatable(0.90f) }
     val folioOpenTilt = remember { Animatable(0f) }
 
-    // Beat 2: 5 soft mist-edged translucent turning parchment leaves (no harsh ruled lines)
-    val leafCount = 5
+    val leafCount = 4
     val leafProgress = remember { List(leafCount) { Animatable(0f) } }
     val deckAlpha = remember { Animatable(0f) }
 
-    // Beat 3: Seamless shan-shui mountain painting + distant swordsman
-    val sceneAlpha = remember { Animatable(0f) }
-    val sceneScale = remember { Animatable(0.95f) }
-    val sceneShiftY = remember { Animatable(10f) }
-    val sceneRecoilX = remember { Animatable(0f) }
-    val sceneGlowAlpha = remember { Animatable(0f) }
+    // Beat 3: Articulated 4-frame Daoist pose cross-fades inside unified mountain scene
+    val sceneContainerAlpha = remember { Animatable(0f) }
+    val readyPoseAlpha = remember { Animatable(1f) }
+    val coilPoseAlpha = remember { Animatable(0f) }
+    val slashPoseAlpha = remember { Animatable(0f) }
+    val followPoseAlpha = remember { Animatable(0f) }
 
-    // Beat 4: Blade-anchored sumi-e Sword Intent arc sweeping upward-right
+    val sceneScale = remember { Animatable(0.96f) }
+    val sceneShiftX = remember { Animatable(0f) }
+    val sceneShiftY = remember { Animatable(6f) }
+
+    // Beat 4: Blade-synchronized diagonal Sword Intent cleave
     val intentReveal = remember { Animatable(0f) }
     val intentAlpha = remember { Animatable(0f) }
-    val intentFadeOut = remember { Animatable(1f) }
+    val mistPartAlpha = remember { Animatable(0f) }
 
-    // Beat 5: Clean resolve to complete 2D sword-and-codex emblem + NOVEL INTENT only
+    // Beat 5: Geometric Novel Intent emblem + wordmark only (no subtitle)
     val brandAlpha = remember { Animatable(0f) }
-    val brandScale = remember { Animatable(0.92f) }
+    val brandScale = remember { Animatable(0.90f) }
     val wordmarkAlpha = remember { Animatable(0f) }
-    val wordmarkShiftY = remember { Animatable(12f) }
+    val wordmarkShiftY = remember { Animatable(10f) }
     val hairlineFraction = remember { Animatable(0f) }
 
-    val calmEaseOut = remember { CubicBezierEasing(0.18f, 1f, 0.22f, 1f) }
-    val pageTurnEase = remember { CubicBezierEasing(0.40f, 0.0f, 0.20f, 1.0f) }
-    val sweepEase = remember { CubicBezierEasing(0.14f, 0.90f, 0.22f, 1.0f) }
+    val calmEaseOut = remember { CubicBezierEasing(0.16f, 1f, 0.24f, 1f) }
+    val pageTurnEase = remember { CubicBezierEasing(0.38f, 0.0f, 0.18f, 1.0f) }
+    val swordWhipEase = remember { CubicBezierEasing(0.10f, 0.92f, 0.18f, 1.0f) }
 
     var isFinishing by remember { mutableStateOf(false) }
 
@@ -149,7 +148,7 @@ fun NovelIntentLaunchSplash(
         {
             if (!isFinishing) {
                 scope.launch {
-                    overlayAlpha.animateTo(0f, tween(150))
+                    overlayAlpha.animateTo(0f, tween(140))
                     finishOnce()
                 }
             }
@@ -163,121 +162,138 @@ fun NovelIntentLaunchSplash(
             wordmarkAlpha.snapTo(1f)
             wordmarkShiftY.snapTo(0f)
             hairlineFraction.snapTo(1f)
-            delay(220)
-            overlayAlpha.animateTo(0f, tween(190))
+            delay(200)
+            overlayAlpha.animateTo(0f, tween(180))
             finishOnce()
             return@LaunchedEffect
         }
 
-        // Ambient drifting obsidian ink mist across the entire sequence
+        // Continuous ink mist drift from millisecond 0
         launch {
-            mistDrift.animateTo(1f, tween(3300, easing = LinearEasing))
+            mistDrift.animateTo(1f, tween(2900, easing = LinearEasing))
         }
 
-        // Beat 1 (0 - 860ms): Ancient chronicle emerges quietly out of mist
-        launch { folioAlpha.animateTo(1f, tween(420, easing = calmEaseOut)) }
-        launch { folioScale.animateTo(1.0f, tween(880, easing = calmEaseOut)) }
+        // Beat 1 (0 - 620ms): Ancient chronicle emerges & immediately hinges open
+        launch { folioAlpha.animateTo(1f, tween(260, easing = calmEaseOut)) }
+        launch { folioScale.animateTo(1.01f, tween(600, easing = calmEaseOut)) }
+        launch {
+            delay(240)
+            folioOpenTilt.animateTo(1f, tween(420, easing = pageTurnEase))
+        }
+        launch {
+            delay(360)
+            folioAlpha.animateTo(0f, tween(320, easing = calmEaseOut))
+        }
 
-        // Beat 2 (540 - 1380ms): Cover parts into soft feathered parchment leaves fanning open
+        // Beat 2 (280 - 940ms): Translucent leaves fan open revealing mountain world underneath
         launch {
-            delay(520)
-            folioOpenTilt.animateTo(1f, tween(520, easing = pageTurnEase))
-        }
-        launch {
-            delay(540)
-            folioAlpha.animateTo(0f, tween(380, easing = calmEaseOut))
-        }
-        launch {
-            delay(540)
-            deckAlpha.animateTo(1f, tween(220, easing = calmEaseOut))
+            delay(280)
+            deckAlpha.animateTo(1f, tween(160, easing = calmEaseOut))
         }
         for (i in 0 until leafCount) {
             launch {
-                val startDelay = 580L + i * 115L
-                delay(startDelay)
-                leafProgress[i].animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = 480 + (i % 2) * 45,
-                        easing = pageTurnEase,
-                    ),
-                )
+                delay(300L + i * 95L)
+                leafProgress[i].animateTo(1f, tween(420 + (i % 2) * 35, easing = pageTurnEase))
             }
         }
-
-        // Beat 3 (960 - 2160ms): Misty mountain world + distant faceless swordsman push-in
         launch {
-            delay(960)
-            sceneAlpha.animateTo(1f, tween(460, easing = calmEaseOut))
-        }
-        launch {
-            delay(960)
-            sceneScale.animateTo(1.06f, tween(1420, easing = calmEaseOut))
-        }
-        launch {
-            delay(960)
-            sceneShiftY.animateTo(-4f, tween(1420, easing = calmEaseOut))
-        }
-        launch {
-            delay(1320)
-            deckAlpha.animateTo(0f, tween(240, easing = calmEaseOut))
-        }
-
-        // Beat 4 (1660 - 2420ms): Sword Intent arc originates from blade tip and sweeps up-right
-        launch {
-            delay(1660)
-            intentAlpha.animateTo(0.96f, tween(90, easing = LinearEasing))
             delay(420)
-            intentFadeOut.animateTo(0f, tween(340, easing = calmEaseOut))
+            sceneContainerAlpha.animateTo(1f, tween(380, easing = calmEaseOut))
         }
         launch {
-            delay(1660)
-            intentReveal.animateTo(1f, tween(340, easing = sweepEase))
-        }
-        launch {
-            delay(1680)
-            sceneGlowAlpha.animateTo(0.28f, tween(110, easing = calmEaseOut))
-            sceneGlowAlpha.animateTo(0f, tween(360, easing = calmEaseOut))
-        }
-        launch {
-            delay(1720)
-            sceneRecoilX.animateTo(-4f, tween(65, easing = LinearEasing))
-            sceneRecoilX.animateTo(1.5f, tween(80, easing = calmEaseOut))
-            sceneRecoilX.animateTo(0f, tween(190, easing = calmEaseOut))
+            delay(760)
+            deckAlpha.animateTo(0f, tween(220, easing = calmEaseOut))
         }
 
-        // Beat 5 (2240 - 3000ms): Smooth resolve into complete 2D sword-and-codex emblem + NOVEL INTENT
+        // Continuous subtle mountain camera push-in
         launch {
-            delay(2200)
-            sceneAlpha.animateTo(0f, tween(360, easing = calmEaseOut))
+            delay(420)
+            sceneScale.animateTo(1.08f, tween(1560, easing = calmEaseOut))
         }
         launch {
-            delay(2320)
-            brandAlpha.animateTo(1f, tween(380, easing = calmEaseOut))
-        }
-        launch {
-            delay(2320)
-            brandScale.animateTo(1f, tween(460, easing = calmEaseOut))
-        }
-        launch {
-            delay(2440)
-            wordmarkAlpha.animateTo(1f, tween(320, easing = calmEaseOut))
-        }
-        launch {
-            delay(2440)
-            wordmarkShiftY.animateTo(0f, tween(360, easing = calmEaseOut))
-        }
-        launch {
-            delay(2500)
-            hairlineFraction.animateTo(1f, tween(340, easing = calmEaseOut))
+            delay(420)
+            sceneShiftY.animateTo(-5f, tween(1560, easing = calmEaseOut))
         }
 
-        // Clean brief hold, then crisp dissolve right out of the composition tree
-        delay(3020)
+        // Beat 3 & 4: Articulated Daoist Swordsmanship (Ready -> Coil -> Slash + Intent -> Follow-through)
+        // Pose 1 (Ready): visible 420ms -> 900ms, smoothly winds into Coil
         launch {
-            overlayScale.animateTo(1.028f, tween(270, easing = calmEaseOut))
+            delay(860)
+            coilPoseAlpha.animateTo(1f, tween(160, easing = calmEaseOut))
+            readyPoseAlpha.snapTo(0f)
         }
-        overlayAlpha.animateTo(0f, tween(270, easing = calmEaseOut))
+        // Subtle wind-up coil lean left-downward
+        launch {
+            delay(860)
+            sceneShiftX.animateTo(-2.5f, tween(190, easing = calmEaseOut))
+        }
+
+        // Pose 2 (Coil -> Explosive Slash whip) at 1140ms
+        launch {
+            delay(1140)
+            slashPoseAlpha.animateTo(1f, tween(70, easing = LinearEasing))
+            coilPoseAlpha.snapTo(0f)
+        }
+        launch {
+            delay(1140)
+            // Forward kinetic surge synced with upward-right swing
+            sceneShiftX.animateTo(4.0f, tween(85, easing = swordWhipEase))
+            sceneShiftX.animateTo(0f, tween(240, easing = calmEaseOut))
+        }
+
+        // Strictly synchronized Sword Intent arc firing right off the moving blade at 1150ms
+        launch {
+            delay(1150)
+            intentAlpha.animateTo(1f, tween(55, easing = LinearEasing))
+            delay(260)
+            intentAlpha.animateTo(0f, tween(340, easing = calmEaseOut))
+        }
+        launch {
+            delay(1150)
+            intentReveal.animateTo(1f, tween(280, easing = swordWhipEase))
+        }
+        launch {
+            delay(1165)
+            mistPartAlpha.animateTo(0.42f, tween(90, easing = calmEaseOut))
+            mistPartAlpha.animateTo(0f, tween(380, easing = calmEaseOut))
+        }
+
+        // Pose 3 -> Pose 4 (Follow-through stance) at 1420ms
+        launch {
+            delay(1420)
+            followPoseAlpha.animateTo(1f, tween(190, easing = calmEaseOut))
+            slashPoseAlpha.animateTo(0f, tween(180, easing = calmEaseOut))
+        }
+
+        // Beat 5 (1880 - 2660ms): Dissolve painting calmly into pure geometric mark + NOVEL INTENT
+        launch {
+            delay(1880)
+            sceneContainerAlpha.animateTo(0f, tween(340, easing = calmEaseOut))
+        }
+        launch {
+            delay(2000)
+            brandAlpha.animateTo(1f, tween(340, easing = calmEaseOut))
+        }
+        launch {
+            delay(2000)
+            brandScale.animateTo(1f, tween(420, easing = calmEaseOut))
+        }
+        launch {
+            delay(2120)
+            wordmarkAlpha.animateTo(1f, tween(300, easing = calmEaseOut))
+            wordmarkShiftY.animateTo(0f, tween(340, easing = calmEaseOut))
+        }
+        launch {
+            delay(2160)
+            hairlineFraction.animateTo(1f, tween(300, easing = calmEaseOut))
+        }
+
+        // Clean exit into live application
+        delay(2740)
+        launch {
+            overlayScale.animateTo(1.024f, tween(250, easing = calmEaseOut))
+        }
+        overlayAlpha.animateTo(0f, tween(250, easing = calmEaseOut))
         finishOnce()
     }
 
@@ -297,30 +313,30 @@ fun NovelIntentLaunchSplash(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // Subtle drifting obsidian ink mist (continuous from frame 0, no sparkles/orbs)
+        // Atmospheric obsidian ink-mist ribbons moving smoothly from frame 0
         if (!performanceMode) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
                 val drift = mistDrift.value
 
-                val mistY1 = h * (0.30f + sin(drift * 3.14f) * 0.02f)
+                val mistY1 = h * (0.28f + sin(drift * 3.14f) * 0.02f)
                 drawRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            GlacialBlue.copy(alpha = 0.042f),
-                            MoonlightInk.copy(alpha = 0.028f),
+                            GlacialBlue.copy(alpha = 0.044f),
+                            MoonlightInk.copy(alpha = 0.026f),
                             Color.Transparent,
                         ),
-                        startX = -w * 0.35f + drift * w * 0.62f,
+                        startX = -w * 0.35f + drift * w * 0.65f,
                         endX = w * 0.90f + drift * w * 0.50f,
                     ),
                     topLeft = Offset(0f, mistY1 - h * 0.16f),
                     size = Size(w, h * 0.32f),
                 )
 
-                val mistY2 = h * (0.68f - sin(drift * 2.5f) * 0.016f)
+                val mistY2 = h * (0.70f - sin(drift * 2.5f) * 0.016f)
                 drawRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
@@ -338,41 +354,81 @@ fun NovelIntentLaunchSplash(
             }
         }
 
-        // BEAT 3 & 4 (unified coordinate space): Seamless shan-shui mountain scene + blade-anchored Sword Intent arc
-        val scAlpha = sceneAlpha.value
+        // BEAT 3 & 4: Articulated 4-Pose Shan-Shui Sequence + Synchronized Diagonal Sword Intent
+        val scAlpha = sceneContainerAlpha.value
         if (scAlpha > 0.004f) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .aspectRatio(800f / 1071f)
+                    .fillMaxWidth(0.94f)
+                    .aspectRatio(SCENE_ASPECT)
                     .graphicsLayer {
                         alpha = scAlpha
                         scaleX = sceneScale.value
                         scaleY = sceneScale.value
-                        translationX = sceneRecoilX.value * density
+                        translationX = sceneShiftX.value * density
                         translationY = sceneShiftY.value * density
                     },
             ) {
                 val sceneW = maxWidth
                 val sceneH = maxHeight
 
-                // Painterly ink-wash mountain world dissolving seamlessly into obsidian void
-                Image(
-                    painter = painterResource(R.drawable.akashic_daoist_page),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Pose 1: Calm Guard on cliff
+                if (readyPoseAlpha.value > 0.005f) {
+                    Image(
+                        painter = painterResource(R.drawable.daoist_pose_ready),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = readyPoseAlpha.value },
+                    )
+                }
 
-                // Soft multi-layer obsidian mist feather guaranteeing zero rectangular edge
+                // Pose 2: Coiled crouch preparing upward-right whip strike
+                if (coilPoseAlpha.value > 0.005f) {
+                    Image(
+                        painter = painterResource(R.drawable.daoist_pose_coil),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = coilPoseAlpha.value },
+                    )
+                }
+
+                // Pose 3: Mid-slash dynamic forward lunge whipping jian upward-right
+                if (slashPoseAlpha.value > 0.005f) {
+                    Image(
+                        painter = painterResource(R.drawable.daoist_pose_slash),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = slashPoseAlpha.value },
+                    )
+                }
+
+                // Pose 4: Upright balanced follow-through stance
+                if (followPoseAlpha.value > 0.005f) {
+                    Image(
+                        painter = painterResource(R.drawable.daoist_pose_follow),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = followPoseAlpha.value },
+                    )
+                }
+
+                // Soft multi-layer obsidian vignette edge dissolve
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.radialGradient(
                                 0.0f to Color.Transparent,
-                                0.48f to Color.Transparent,
-                                0.78f to VoidObsidian.copy(alpha = 0.54f),
+                                0.50f to Color.Transparent,
+                                0.80f to VoidObsidian.copy(alpha = 0.56f),
                                 1.0f to VoidObsidian,
                             )
                         )
@@ -383,60 +439,59 @@ fun NovelIntentLaunchSplash(
                         .background(
                             Brush.verticalGradient(
                                 0.0f to VoidObsidian,
-                                0.16f to Color.Transparent,
-                                0.80f to Color.Transparent,
+                                0.14f to Color.Transparent,
+                                0.82f to Color.Transparent,
                                 1.0f to VoidObsidian,
                             )
                         )
                 )
 
-                // Delicate mist-parting radial glow directly at the sword tip
-                val tipGlow = sceneGlowAlpha.value
-                if (!performanceMode && tipGlow > 0.004f) {
+                // Mist parting luminous wake along the diagonal cleave path
+                val mistGlow = mistPartAlpha.value
+                if (!performanceMode && mistGlow > 0.004f) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val tip = Offset(size.width * SWORD_TIP_X, size.height * SWORD_TIP_Y)
+                        val origin = Offset(size.width * 0.44f, size.height * 0.58f)
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    MoonlightInk.copy(alpha = tipGlow),
-                                    GlacialBlue.copy(alpha = tipGlow * 0.45f),
+                                    MoonlightInk.copy(alpha = mistGlow),
+                                    GlacialBlue.copy(alpha = mistGlow * 0.48f),
                                     Color.Transparent,
                                 ),
-                                center = tip,
-                                radius = size.width * 0.30f,
+                                center = origin,
+                                radius = size.width * 0.42f,
                             ),
-                            center = tip,
-                            radius = size.width * 0.30f,
+                            center = origin,
+                            radius = size.width * 0.42f,
                         )
                     }
                 }
 
-                // Sword Intent arc pixel-anchored to the exact raised sword-tip coordinates
-                val sAlpha = intentAlpha.value * intentFadeOut.value
+                // Diagonal sumi-e & glacial Sword Intent sweep originating straight from the swing trajectory
+                val sAlpha = intentAlpha.value
                 val sReveal = intentReveal.value
                 if (!performanceMode && sAlpha > 0.004f && sReveal > 0.004f) {
-                    val arcW = sceneW * 0.68f
-                    val arcH = arcW / INTENT_ARC_ASPECT
-                    val offsetX = sceneW * SWORD_TIP_X - arcW * INTENT_ORIGIN_X
-                    val offsetY = sceneH * SWORD_TIP_Y - arcH * INTENT_ORIGIN_Y
+                    val slashW = sceneW * 0.80f
+                    val slashH = slashW / SLASH_ASSET_ASPECT
+                    val offsetX = sceneW * SWING_ORIGIN_X - slashW * 0.12f
+                    val offsetY = sceneH * SWING_ORIGIN_Y - slashH * 0.82f
 
                     Image(
-                        painter = painterResource(R.drawable.akashic_sword_intent),
+                        painter = painterResource(R.drawable.akashic_diagonal_slash),
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
                         modifier = Modifier
                             .offset(x = offsetX, y = offsetY)
-                            .width(arcW)
-                            .height(arcH)
+                            .width(slashW)
+                            .height(slashH)
                             .graphicsLayer {
                                 alpha = sAlpha
-                                transformOrigin = TransformOrigin(INTENT_ORIGIN_X, INTENT_ORIGIN_Y)
-                                rotationZ = -20f + 5f * sReveal
-                                scaleX = 0.88f + 0.22f * sReveal
-                                scaleY = 0.88f + 0.22f * sReveal
+                                transformOrigin = TransformOrigin(0.12f, 0.84f)
+                                scaleX = 0.88f + 0.18f * sReveal
+                                scaleY = 0.88f + 0.18f * sReveal
                             }
                             .drawWithContent {
-                                // Progressive left-to-right brush release straight off the blade tip
+                                // Unclip rapidly from lower-left coil -> upper-right peak right as blade whips forward
                                 val revealRight = size.width * (0.04f + 0.96f * sReveal)
                                 clipRect(
                                     left = 0f,
@@ -452,27 +507,27 @@ fun NovelIntentLaunchSplash(
             }
         }
 
-        // BEAT 2: Soft mist-edged translucent parchment leaves turning gracefully across the void
+        // BEAT 2: Feathered translucent ink-washed leaves fanning open over the live valley
         val dAlpha = deckAlpha.value
         if (!performanceMode && dAlpha > 0.004f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.72f)
-                    .aspectRatio(800f / 1071f)
+                    .fillMaxWidth(0.76f)
+                    .aspectRatio(SCENE_ASPECT)
                     .graphicsLayer { alpha = dAlpha },
                 contentAlignment = Alignment.Center,
             ) {
                 for (i in leafCount - 1 downTo 0) {
                     val p = leafProgress[i].value
                     if (p >= 0.995f) continue
-                    val angle = -168f * p
+                    val angle = -162f * p
                     val leafOpacity = when {
-                        p < 0.20f -> (p / 0.20f).coerceIn(0f, 1f) * 0.86f
-                        p < 0.68f -> 0.86f
-                        else -> (1f - (p - 0.68f) / 0.32f).coerceIn(0f, 1f) * 0.86f
+                        p < 0.18f -> (p / 0.18f).coerceIn(0f, 1f) * 0.78f
+                        p < 0.62f -> 0.78f
+                        else -> (1f - (p - 0.62f) / 0.38f).coerceIn(0f, 1f) * 0.78f
                     }
-                    val flutter = sin(p * 3.14159f) * (9f - i * 1.1f)
-                    val spineShadow = (0.14f + 0.30f * abs(sin(p * 3.14159f))).coerceIn(0f, 0.44f)
+                    val flutter = sin(p * 3.14159f) * (8f - i * 1.1f)
+                    val spineShadow = (0.12f + 0.26f * abs(sin(p * 3.14159f))).coerceIn(0f, 0.38f)
                     val tone = if (i % 2 == 0) MistIvory else MistTaupe
 
                     Box(
@@ -482,24 +537,23 @@ fun NovelIntentLaunchSplash(
                                 cameraDistance = 15f * density
                                 transformOrigin = TransformOrigin(0.08f, 0.5f)
                                 rotationY = angle
-                                rotationZ = flutter * 0.22f
-                                translationX = i * 1.4f * density
-                                translationY = -flutter * 0.55f * density
+                                rotationZ = flutter * 0.20f
+                                translationX = i * 1.3f * density
+                                translationY = -flutter * 0.50f * density
                                 alpha = leafOpacity
                             }
                             .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    0.0f to InkShadow.copy(alpha = 0.62f),
-                                    0.12f to tone.copy(alpha = 0.28f),
-                                    0.52f to tone.copy(alpha = 0.44f),
-                                    0.88f to tone.copy(alpha = 0.22f),
+                                    0.0f to InkShadow.copy(alpha = 0.58f),
+                                    0.14f to tone.copy(alpha = 0.24f),
+                                    0.54f to tone.copy(alpha = 0.38f),
+                                    0.88f to tone.copy(alpha = 0.18f),
                                     1.0f to Color.Transparent,
                                 )
                             )
                             .drawWithContent {
                                 drawContent()
-                                // Vertical mist feather so leaves dissolve into obsidian instead of hard paper rectangles
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         0.0f to VoidObsidian.copy(alpha = 0.88f),
@@ -508,13 +562,12 @@ fun NovelIntentLaunchSplash(
                                         1.0f to VoidObsidian.copy(alpha = 0.90f),
                                     )
                                 )
-                                // Soft moving fold shadow as each leaf turns across the spine
                                 drawRect(
                                     brush = Brush.horizontalGradient(
                                         colors = listOf(
-                                            Color.Black.copy(alpha = spineShadow * 0.7f),
+                                            Color.Black.copy(alpha = spineShadow * 0.65f),
                                             Color.Transparent,
-                                            MoonlightInk.copy(alpha = spineShadow * 0.14f),
+                                            MoonlightInk.copy(alpha = spineShadow * 0.12f),
                                             Color.Transparent,
                                         )
                                     )
@@ -525,7 +578,7 @@ fun NovelIntentLaunchSplash(
             }
         }
 
-        // BEAT 1: Ancient ink-wash Akashic folio emerging smoothly out of obsidian mist
+        // BEAT 1: Ancient ink-wash folio emerging directly out of mist and swinging open
         val fAlpha = folioAlpha.value
         if (fAlpha > 0.004f) {
             Box(
@@ -535,8 +588,8 @@ fun NovelIntentLaunchSplash(
                     .graphicsLayer {
                         alpha = fAlpha
                         cameraDistance = 14f * density
-                        transformOrigin = TransformOrigin(0.22f, 0.5f)
-                        rotationY = -20f * folioOpenTilt.value
+                        transformOrigin = TransformOrigin(0.18f, 0.5f)
+                        rotationY = -68f * folioOpenTilt.value
                         scaleX = folioScale.value
                         scaleY = folioScale.value
                     },
@@ -554,7 +607,7 @@ fun NovelIntentLaunchSplash(
                         .background(
                             Brush.radialGradient(
                                 0.0f to Color.Transparent,
-                                0.58f to Color.Transparent,
+                                0.55f to Color.Transparent,
                                 1.0f to VoidObsidian,
                             )
                         )
@@ -562,7 +615,7 @@ fun NovelIntentLaunchSplash(
             }
         }
 
-        // BEAT 5: Clean resolve to complete 2D sword-and-codex emblem + NOVEL INTENT ONLY
+        // BEAT 5: Clean convergence into original geometric emblem + NOVEL INTENT (NO subtitle)
         val bAlpha = brandAlpha.value
         val wAlpha = wordmarkAlpha.value
         if (bAlpha > 0.004f || wAlpha > 0.004f) {
@@ -573,7 +626,7 @@ fun NovelIntentLaunchSplash(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(106.dp)
+                        .size(104.dp)
                         .graphicsLayer {
                             alpha = bAlpha
                             scaleX = brandScale.value
@@ -582,8 +635,8 @@ fun NovelIntentLaunchSplash(
                         .clip(RoundedCornerShape(26.dp))
                         .background(BrandObsidian)
                         .border(
-                            width = 0.75.dp,
-                            color = GlacialBlue.copy(alpha = 0.24f),
+                            width = 0.85.dp,
+                            color = GlacialBlue.copy(alpha = 0.26f),
                             shape = RoundedCornerShape(26.dp),
                         ),
                     contentAlignment = Alignment.Center,
@@ -591,8 +644,10 @@ fun NovelIntentLaunchSplash(
                     Image(
                         painter = painterResource(R.drawable.novel_intent_brand_mark),
                         contentDescription = "Novel Intent",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(10.dp),
                     )
                 }
 
@@ -615,13 +670,13 @@ fun NovelIntentLaunchSplash(
                     Spacer(modifier = Modifier.height(10.dp))
                     Box(
                         modifier = Modifier
-                            .width(64.dp * hairlineFraction.value.coerceIn(0f, 1f))
+                            .width(68.dp * hairlineFraction.value.coerceIn(0f, 1f))
                             .height(1.dp)
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        GlacialBlue.copy(alpha = 0.78f),
+                                        GlacialBlue.copy(alpha = 0.82f),
                                         Color.Transparent,
                                     )
                                 )

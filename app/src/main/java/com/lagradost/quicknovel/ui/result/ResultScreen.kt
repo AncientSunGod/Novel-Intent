@@ -73,6 +73,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -1640,6 +1641,22 @@ object ResultScreen {
                     }
                 }
                 item(key = "bookmark holder") {
+                    val chaptersList = response.loadData?.chapters
+                    val totalChaptersCount = chaptersList?.size ?: 0
+                    val readCount = response.chaptersRead?.cardinality() ?: 0
+                    val dlState = response.downloadState
+                    val downloadedCount = dlState?.totalDownloadedAfterOffset ?: 0
+                    val canStream = !chaptersList.isNullOrEmpty()
+                    val canReadOffline = dlState != null && (
+                        dlState.totalDownloadedAfterOffset > dlState.downloadOffset ||
+                            (dlState.downloadStatus == BookDownloadStatus.Done && dlState.totalBytes > 0)
+                        )
+                    val primaryReadLabel = when {
+                        readCount > 0 && totalChaptersCount > 0 -> "Continue ($readCount/$totalChaptersCount)"
+                        canReadOffline -> stringResource(R.string.read_epub)
+                        else -> stringResource(R.string.stream_read)
+                    }
+
                     Column(
                         modifier = Modifier
                             .clip(
@@ -1649,8 +1666,152 @@ object ResultScreen {
                                 )
                             )
                             .background(color = MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (canStream || canReadOffline || dlState != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val readInteraction = remember { MutableInteractionSource() }
+                                val readOperation = if (canStream) {
+                                    SearchResponseOperation.Stream
+                                } else {
+                                    SearchResponseOperation.Read
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .glassPressScale(readInteraction, pressedScale = 0.96f)
+                                        .clip(PillShape())
+                                        .liquidGlass(
+                                            shape = PillShape(),
+                                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.24f),
+                                            accentGlow = true,
+                                        )
+                                        .interactiveFrostTouch(
+                                            spotlightColor = MaterialTheme.colorScheme.primary,
+                                            shape = PillShape(),
+                                        )
+                                        .clickable(
+                                            enabled = canStream || canReadOffline,
+                                            interactionSource = readInteraction,
+                                            indication = ripple(),
+                                            role = Role.Button,
+                                            onClick = {
+                                                onAction(
+                                                    ResultAction(
+                                                        SearchResponseAction(response, readOperation)
+                                                    )
+                                                )
+                                            },
+                                        )
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (canStream) R.drawable.netflix_play else R.drawable.book_2_24px
+                                        ),
+                                        contentDescription = primaryReadLabel,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = primaryReadLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                if (dlState != null && totalChaptersCount > 0) {
+                                    val isActivelyDownloading =
+                                        dlState.downloadStatus == BookDownloadStatus.Downloading ||
+                                            dlState.downloadStatus == BookDownloadStatus.Pending
+                                    val isPaused = dlState.downloadStatus == BookDownloadStatus.Paused
+                                    val isFullyDownloaded = downloadedCount >= totalChaptersCount
+                                    val quickDlOp = when {
+                                        isActivelyDownloading -> SearchResponseOperation.Pause
+                                        isPaused -> SearchResponseOperation.Resume
+                                        isFullyDownloaded -> SearchResponseOperation.Read
+                                        else -> SearchResponseOperation.Download
+                                    }
+                                    val quickDlLabel = when {
+                                        isActivelyDownloading -> "${((response.downloadPercentage ?: 0f) * 100).toInt()}%"
+                                        isPaused -> stringResource(R.string.resume)
+                                        isFullyDownloaded -> "Offline"
+                                        downloadedCount > 0 -> "$downloadedCount/$totalChaptersCount"
+                                        else -> stringResource(R.string.download)
+                                    }
+                                    val quickDlIcon = when {
+                                        isActivelyDownloading -> R.drawable.ic_baseline_pause_24
+                                        isPaused -> R.drawable.play_arrow_24px
+                                        isFullyDownloaded -> R.drawable.check_circle
+                                        else -> R.drawable.arrow_circle_down_24px
+                                    }
+                                    val dlQuickInteraction = remember { MutableInteractionSource() }
+                                    Row(
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .glassPressScale(dlQuickInteraction, pressedScale = 0.95f)
+                                            .clip(PillShape())
+                                            .liquidGlass(
+                                                shape = PillShape(),
+                                                tint = if (isFullyDownloaded || isActivelyDownloading) {
+                                                    auraTint.copy(alpha = 0.14f)
+                                                } else {
+                                                    Color.Unspecified
+                                                },
+                                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
+                                                accentGlow = isActivelyDownloading,
+                                            )
+                                            .interactiveFrostTouch(shape = PillShape())
+                                            .clickable(
+                                                interactionSource = dlQuickInteraction,
+                                                indication = ripple(),
+                                                role = Role.Button,
+                                                onClick = {
+                                                    onAction(
+                                                        ResultAction(
+                                                            SearchResponseAction(response, quickDlOp)
+                                                        )
+                                                    )
+                                                },
+                                            )
+                                            .padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(quickDlIcon),
+                                            contentDescription = quickDlLabel,
+                                            tint = if (isFullyDownloaded || isActivelyDownloading) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onBackground
+                                            },
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = quickDlLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -1658,6 +1819,7 @@ object ResultScreen {
                                 .height(84.dp)
                                 .liquidGlass(
                                     shape = PillShape(),
+                                    tint = auraTint.copy(alpha = 0.08f),
                                     borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                                 )
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
@@ -1979,34 +2141,36 @@ object ResultScreen {
     @Composable
     fun FilterHeader(chapters: ImmutableChapterList, onAction: (ResultPageAction) -> Unit) {
         val glassStyle = LocalGlassStyle.current
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(state = rememberScrollState())
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
-            SelectSingleButton(
-                name = R.string.all to R.string.all,
-                filterMethodType = ChapterFilterMethodType.All to ChapterFilterMethodType.All,
-                filtering = chapters.filtering.filterMethodType,
-                onAction = onAction
-            )
-            SelectSingleButton(
-                name = R.string.downloaded to R.string.not_downloaded,
-                filterMethodType = ChapterFilterMethodType.Downloaded to ChapterFilterMethodType.UnDownloaded,
-                filtering = chapters.filtering.filterMethodType,
-                onAction = onAction
-            )
-            SelectSingleButton(
-                name = R.string.has_read to R.string.not_read,
-                filterMethodType = ChapterFilterMethodType.Read to ChapterFilterMethodType.UnRead,
-                filtering = chapters.filtering.filterMethodType,
-                onAction = onAction
-            )
-            Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(state = rememberScrollState())
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
+                SelectSingleButton(
+                    name = R.string.all to R.string.all,
+                    filterMethodType = ChapterFilterMethodType.All to ChapterFilterMethodType.All,
+                    filtering = chapters.filtering.filterMethodType,
+                    onAction = onAction
+                )
+                SelectSingleButton(
+                    name = R.string.downloaded to R.string.not_downloaded,
+                    filterMethodType = ChapterFilterMethodType.Downloaded to ChapterFilterMethodType.UnDownloaded,
+                    filtering = chapters.filtering.filterMethodType,
+                    onAction = onAction
+                )
+                SelectSingleButton(
+                    name = R.string.has_read to R.string.not_read,
+                    filterMethodType = ChapterFilterMethodType.Read to ChapterFilterMethodType.UnRead,
+                    filtering = chapters.filtering.filterMethodType,
+                    onAction = onAction
+                )
+                Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Row(
@@ -2149,6 +2313,8 @@ object ResultScreen {
 
         val glassStyle = LocalGlassStyle.current
         val isRead = response.chaptersRead?.get(chapter.index) == true
+        val downloadState = response.downloadState
+        val isDownloaded = downloadState?.downloadedChapters?.get(chapter.index)
         val rowShape = OvalRowShape(28.dp)
         val rowInteractionSource = remember { MutableInteractionSource() }
         val rowContainerAlpha = when {
@@ -2156,10 +2322,18 @@ object ResultScreen {
             isRead -> (glassStyle.containerAlpha * 0.62f).coerceAtLeast(0.28f)
             else -> glassStyle.containerAlpha
         }
+        val rowTint = when {
+            isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            isDownloaded == true && !isRead -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+            else -> Color.Unspecified
+        }
 
         val contentColor = MaterialTheme.colorScheme.onBackground
 
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        CompositionLocalProvider(
+            LocalContentColor provides contentColor,
+            LocalMinimumInteractiveComponentSize provides 0.dp,
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2171,6 +2345,7 @@ object ResultScreen {
                     .liquidGlass(
                         shape = rowShape,
                         containerAlpha = rowContainerAlpha,
+                        tint = rowTint,
                         accentGlow = isSelected,
                         borderAlpha = maxOf(glassStyle.borderAlpha * if (isRead) 0.55f else 1.0f, 0.08f),
                     )
@@ -2205,7 +2380,7 @@ object ResultScreen {
                     )
                     .padding(horizontal = 14.dp, vertical = 11.dp)
             ) {
-                AnimatedVisibility(isRead) {
+                if (isRead) {
                     Box(
                         modifier = Modifier
                             .size(26.dp)
@@ -2220,12 +2395,23 @@ object ResultScreen {
                             modifier = Modifier.size(16.dp),
                         )
                     }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(20.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isDownloaded == true) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                }
+                            )
+                    )
                 }
 
-                Spacer(
-                    Modifier
-                        .width(if (isRead) 10.dp else 4.dp)
-                )
+                Spacer(Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1.0f)) {
                     Text(
@@ -2254,8 +2440,6 @@ object ResultScreen {
                         .weight(0.01f)
                 )
 
-                val downloadState = response.downloadState
-                val isDownloaded = downloadState?.downloadedChapters?.get(chapter.index)
                 val isDownloading = downloadState?.chapterProgress?.progress == chapter.index
                 val isPending = downloadState?.pendingChapters?.get(chapter.index)
 

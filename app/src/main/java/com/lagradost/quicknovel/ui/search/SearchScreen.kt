@@ -336,6 +336,68 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (state.shownMainPageApis.isNotEmpty()) {
+                    item(key = "search_overview_banner", span = { GridItemSpan(maxLineSpan) }) {
+                        val configureInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp)
+                                .liquidGlass(
+                                    shape = RoundedCornerShape(24.dp),
+                                    borderAlpha = 0.20f,
+                                    accentGlow = true,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                )
+                                .interactiveFrostTouch(shape = RoundedCornerShape(24.dp))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "GLOBAL SEARCH",
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.3.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "${state.shownMainPageApis.size} sources ready · tap any source to browse",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .glassPressScale(configureInteraction, pressedScale = 0.94f)
+                                    .liquidGlass(
+                                        shape = CircleShape,
+                                        containerAlpha = 0.56f,
+                                        borderAlpha = 0.34f,
+                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                    )
+                                    .clickable(
+                                        interactionSource = configureInteraction,
+                                        indication = ripple(bounded = true),
+                                        onClick = { action(HomeAction.ConfigureApis) },
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    text = "Filter (${state.shownMainPageApis.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
                     item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier
@@ -448,18 +510,10 @@ fun MainAPIItem(
             .glassPressScale(interactionSource, pressedScale = 0.95f)
             .liquidGlass(
                 shape = cardShape,
-                borderAlpha = 0.16f,
+                borderAlpha = 0.18f,
+                tint = subtleTint.copy(alpha = 0.14f),
             )
             .interactiveFrostTouch(spotlightColor = subtleTint, shape = cardShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        subtleTint.copy(alpha = 0.10f),
-                        Color.Transparent,
-                    )
-                ),
-                cardShape,
-            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -576,7 +630,8 @@ private fun SearchRow(
                 .glassPressScale(headerInteraction, pressedScale = 0.978f)
                 .liquidGlass(
                     shape = headerShape,
-                    borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.14f),
+                    borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.16f),
+                    tint = rowTint.copy(alpha = 0.12f),
                 )
                 .interactiveFrostTouch(spotlightColor = rowTint, shape = headerShape)
                 .clickable(

@@ -183,11 +183,12 @@ fun KototoroBottomNav(
 
         BoxWithConstraints(
             modifier = widthModifier
-                .height(64.dp)
+                .height(66.dp)
                 .liquidGlass(
                     shape = dockShape,
                     containerAlpha = dockAlpha,
-                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
+                    tint = activeColor.copy(alpha = 0.07f),
+                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
                     accentGlow = true,
                 )
                 .interactiveFrostTouch(shape = dockShape),
@@ -351,6 +352,21 @@ fun KototoroBottomNav(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
+                                if (proximity > 0.25f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = listOf(
+                                                        activeColor.copy(alpha = 0.26f * proximity),
+                                                        Color.Transparent,
+                                                    )
+                                                )
+                                            )
+                                    )
+                                }
                                 Icon(
                                     painter = painterResource(item.iconRes),
                                     contentDescription = stringResource(item.labelRes),

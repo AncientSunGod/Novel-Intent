@@ -870,44 +870,44 @@ class MainActivity : AppCompatActivity() {
         //navView.itemRippleColor =
         //    ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.1f))
 
-        runCatching {
-            val apiNames = getApiSettings()
-            providersActive = apiNames
-            settingsManager.edit {
-                putStringSet(getString(R.string.search_providers_list_key), providersActive)
-            }
-        }.onFailure { CrashLog.recordNonFatal(this, "STARTUP_API_SETTINGS", it) }
+        mainBinding.root.post {
+            runCatching {
+                val apiNames = getApiSettings()
+                providersActive = apiNames
+                settingsManager.edit {
+                    putStringSet(getString(R.string.search_providers_list_key), providersActive)
+                }
+            }.onFailure { CrashLog.recordNonFatal(this, "STARTUP_API_SETTINGS", it) }
 
-        thread { // IDK, WARMUP OR SMTH, THIS WILL JUST REDUCE THE INITIAL LOADING TIME FOR DOWNLOADS, NO REAL USAGE, SEE @WARMUP
-            safe {
-                val keys = getKeys(DOWNLOAD_FOLDER)
-                for (k in keys) {
-                    runCatching { getKey<DownloadFragment.DownloadData>(k) }
+            thread { // IDK, WARMUP OR SMTH, THIS WILL JUST REDUCE THE INITIAL LOADING TIME FOR DOWNLOADS, NO REAL USAGE, SEE @WARMUP
+                safe {
+                    val keys = getKeys(DOWNLOAD_FOLDER)
+                    for (k in keys) {
+                        runCatching { getKey<DownloadFragment.DownloadData>(k) }
+                    }
                 }
             }
-        }
 
-        runCatching { handleIntent(intent) }
-            .onFailure { CrashLog.recordNonFatal(this, "STARTUP_HANDLE_INTENT", it) }
+            runCatching { handleIntent(intent) }
+                .onFailure { CrashLog.recordNonFatal(this, "STARTUP_HANDLE_INTENT", it) }
 
-        if (!checkWrite()) {
-            safe { requestRW() }
-        }
-        // Note that android can normally not request 2 permissions at once
-        // But storage permissions are not required for android 13, but notifications are
-        requestNotificationsSafely()
+            if (!checkWrite()) {
+                safe { requestRW() }
+            }
+            // Note that android can normally not request 2 permissions at once
+            // But storage permissions are not required for android 13, but notifications are
+            requestNotificationsSafely()
 
-        ioSafe {
-            UpdateCenterStore.ensureLoaded(applicationContext)
-            UpdatesWorkScheduler.syncFromSettings(applicationContext)
-        }
+            ioSafe {
+                UpdateCenterStore.ensureLoaded(applicationContext)
+                UpdatesWorkScheduler.syncFromSettings(applicationContext)
+            }
 
-        printProviders()
+            printProviders()
 
-        //loadResult("https://www.novelpassion.com/novel/battle-frenzy")
-        //loadResult("https://www.royalroad.com/fiction/40182/only-villains-do-that", MainActivity.activeAPI.name)
-        thread {
-            test()
+            thread {
+                test()
+            }
         }
         onBackPressedDispatcher.addCallback(
             this,
