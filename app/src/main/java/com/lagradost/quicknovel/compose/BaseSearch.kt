@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.R
 import kotlin.math.abs
@@ -143,9 +144,9 @@ fun RootBaseSearchBar(
     val searchShape = CircleShape
     val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
     val glassAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.52f + blurBoost).coerceIn(0.24f, 0.60f)
+        (glassStyle.containerAlpha * 0.56f + blurBoost).coerceIn(0.28f, 0.64f)
     } else {
-        (glassStyle.containerAlpha * 0.82f + blurBoost * 0.5f).coerceIn(0.46f, 0.86f)
+        (glassStyle.containerAlpha * 0.88f + blurBoost * 0.6f).coerceIn(0.58f, 0.90f)
     }
     SearchBar(
         windowInsets = windowInsets,
@@ -156,8 +157,9 @@ fun RootBaseSearchBar(
             .liquidGlass(
                 shape = searchShape,
                 containerAlpha = glassAlpha,
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
             )
+            .interactiveFrostTouch(shape = searchShape)
             .semantics { traversalIndex = 0f },
         colors = SearchBarColors(
             containerColor = if (containerColor == Color.Transparent) {

@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -249,7 +250,14 @@ fun Modifier.liquidGlass(
     }
     val clampedBorder = borderAlpha.coerceIn(0f, 0.45f)
     val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val containerBase = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = clampedAlpha)
+    val rawContainer = MaterialTheme.colorScheme.surfaceContainer
+    val frostedSubstrate = if (!isLightSurface && rawContainer.luminance() < 0.08f) {
+        val lift = (0.065f + blurFactor * 0.055f).coerceIn(0.05f, 0.12f)
+        lerp(rawContainer, Color(0xFFB8C9E8), lift)
+    } else {
+        rawContainer
+    }
+    val containerBase = frostedSubstrate.copy(alpha = clampedAlpha)
     val primary = MaterialTheme.colorScheme.primary
     val onBackground = MaterialTheme.colorScheme.onBackground
     val secondaryAccent = if (style.accentGradientEnabled && style.accentGradientEndColor != Color.Unspecified) {
@@ -285,13 +293,13 @@ fun Modifier.liquidGlass(
     val frostAlpha = if (isLightSurface) {
         (0.18f + blurFactor * 0.16f).coerceIn(0f, 0.34f)
     } else {
-        (0.032f + blurFactor * 0.072f).coerceIn(0f, 0.12f)
+        (0.048f + blurFactor * 0.082f).coerceIn(0f, 0.14f)
     }
     val sheenColor = when {
         accentGlow && isLightSurface -> primary.copy(alpha = (0.07f + blurFactor * 0.06f).coerceAtMost(0.14f))
-        accentGlow -> primary.copy(alpha = (0.068f + blurFactor * 0.068f).coerceAtMost(0.14f))
+        accentGlow -> primary.copy(alpha = (0.078f + blurFactor * 0.072f).coerceAtMost(0.15f))
         isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.22f).coerceAtMost(0.56f))
-        else -> Color.White.copy(alpha = (0.05f + blurFactor * 0.078f).coerceAtMost(0.135f))
+        else -> Color.White.copy(alpha = (0.072f + blurFactor * 0.088f).coerceAtMost(0.16f))
     }
 
     return this

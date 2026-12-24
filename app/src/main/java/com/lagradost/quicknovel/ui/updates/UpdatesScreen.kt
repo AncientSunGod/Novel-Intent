@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -252,42 +253,55 @@ object UpdatesScreen : Screen {
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val refreshInteraction = remember { MutableInteractionSource() }
-                            IconButton(
-                                onClick = {
-                                    UpdatesWorkScheduler.enqueueManualCheckNow(context)
-                                    showToast("Checking followed novels for new chapters…")
-                                },
-                                enabled = !snapshot.status.isRunning,
-                                interactionSource = refreshInteraction,
+                            val refreshEnabled = !snapshot.status.isRunning
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(38.dp)
                                     .glassPressScale(refreshInteraction, pressedScale = 0.92f)
-                                    .liquidGlass(shape = CircleShape),
+                                    .liquidGlass(shape = CircleShape)
+                                    .interactiveFrostTouch(enabled = refreshEnabled, shape = CircleShape)
+                                    .clickable(
+                                        enabled = refreshEnabled,
+                                        interactionSource = refreshInteraction,
+                                        indication = ripple(bounded = true),
+                                        onClick = {
+                                            UpdatesWorkScheduler.enqueueManualCheckNow(context)
+                                            showToast("Checking followed novels for new chapters…")
+                                        },
+                                    ),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.refresh),
                                     contentDescription = stringResource(R.string.updates_check_now),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = if (refreshEnabled) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
 
                             if (snapshot.unreadCount > 0) {
                                 val markAllInteraction = remember { MutableInteractionSource() }
-                                IconButton(
-                                    onClick = { UpdateCenterStore.markAllRead(context) },
-                                    interactionSource = markAllInteraction,
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .glassPressScale(markAllInteraction, pressedScale = 0.92f)
-                                        .liquidGlass(shape = CircleShape),
+                                        .liquidGlass(shape = CircleShape)
+                                        .interactiveFrostTouch(shape = CircleShape)
+                                        .clickable(
+                                            interactionSource = markAllInteraction,
+                                            indication = ripple(bounded = true),
+                                            onClick = { UpdateCenterStore.markAllRead(context) },
+                                        ),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.done_all),
                                         contentDescription = stringResource(R.string.updates_mark_all_read),
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -296,17 +310,23 @@ object UpdatesScreen : Screen {
                             var sortMenuOpen by remember { mutableStateOf(false) }
                             Box {
                                 val sortInteraction = remember { MutableInteractionSource() }
-                                IconButton(
-                                    onClick = { sortMenuOpen = true },
-                                    interactionSource = sortInteraction,
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .glassPressScale(sortInteraction, pressedScale = 0.92f)
-                                        .liquidGlass(shape = CircleShape),
+                                        .liquidGlass(shape = CircleShape)
+                                        .interactiveFrostTouch(shape = CircleShape)
+                                        .clickable(
+                                            interactionSource = sortInteraction,
+                                            indication = ripple(bounded = true),
+                                            onClick = { sortMenuOpen = true },
+                                        ),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_sort_24dp),
                                         contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -340,17 +360,23 @@ object UpdatesScreen : Screen {
                             }
 
                             val tuneInteraction = remember { MutableInteractionSource() }
-                            IconButton(
-                                onClick = { showSettingsDialog = true },
-                                interactionSource = tuneInteraction,
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(38.dp)
                                     .glassPressScale(tuneInteraction, pressedScale = 0.92f)
-                                    .liquidGlass(shape = CircleShape),
+                                    .liquidGlass(shape = CircleShape)
+                                    .interactiveFrostTouch(shape = CircleShape)
+                                    .clickable(
+                                        interactionSource = tuneInteraction,
+                                        indication = ripple(bounded = true),
+                                        onClick = { showSettingsDialog = true },
+                                    ),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_baseline_tune_24),
                                     contentDescription = "Update schedule & notification settings",
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -368,6 +394,7 @@ object UpdatesScreen : Screen {
 
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(end = 6.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         items(UpdatesTab.entries, key = { it.name }) { tab ->
@@ -1072,6 +1099,7 @@ private fun UpdatesEmptyState(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
             )
             val subtitle = when (activeTab) {
                 UpdatesTab.Errors -> "All followed novels checked without errors."
@@ -1082,6 +1110,7 @@ private fun UpdatesEmptyState(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

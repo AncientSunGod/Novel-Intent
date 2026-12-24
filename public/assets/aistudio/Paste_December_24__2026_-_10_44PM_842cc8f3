@@ -1,0 +1,831 @@
+# NOVEL INTENT — FINAL CORRECTIVE REDESIGN DIRECTIVE
+## COMPLETE ARTISTIC REWORK + LAUNCH EXPERIENCE + FULL UI/UX OVERHAUL
+
+I need you to stop and properly reassess the current implementation.
+
+We've gone through multiple rounds of instructions, research requests and design discussions. I've repeatedly given you creative freedom, detailed artistic references, examples of excellent applications and permission to substantially redesign the existing UI.
+
+However, the actual result still falls far short of what was requested.
+
+This is not another request for a few cosmetic adjustments.
+
+I want you to correct the failed implementation, rethink the artwork, fix the launch sequence and deliver a genuinely substantial UI/UX redesign throughout the existing Novel Intent application.
+
+**Read this entire instruction before making changes. Do not implement only the first few sections and silently neglect the rest. Every section below is part of the same task.**
+
+---
+
+# PART A — INSPECT THE EXISTING IMPLEMENTATION FIRST
+
+### 1. Inspect the actual application and previous work
+
+Before changing anything:
+
+- Inspect the current project structure.
+- Inspect the existing launcher icon and all branding assets.
+- Inspect the actual launch activity and splash-screen implementation.
+- Inspect every animation asset, transition and timing configuration.
+- Inspect the current Library, Search, Explore, History, Reader, Details, Downloads, Updates and Settings screens.
+- Inspect the existing Crystal Glass implementation.
+- Identify the actual cause of the Update panel's overlapping borders.
+- Identify which previous design modifications were genuinely implemented and which were merely proposed.
+
+Use the previous implementation as a starting point, not as something that must be preserved regardless of quality.
+
+Keep components that are genuinely good. Redesign or replace components that are not.
+
+Do not create an entirely new application. Work in the existing Novel Intent project.
+
+### 2. Use the supplied video as a failure reference
+
+The current implementation has already been recorded and reviewed.
+
+These are the specific problems that must be corrected:
+
+- Around 00:05, a static book-and-sword logo appears before the actual animation.
+- Around 00:07, a floating book appears, followed by an awkward transition into blank pages.
+- Around 00:09, a conventional, sharp-looking swordsman illustration appears inside a rectangular picture.
+- Around 00:10, an enormous white-blue slash appears disconnected from the swordsman's actual sword movement.
+- Around 00:10–00:12, page movement and sword effects do not form a convincing continuous sequence.
+- Around 00:12.5, a static logo appears with NOVEL INTENT and an unnecessary AKASHIC RECORDS subtitle.
+- Around 00:13, the branding overlay is still visible over the emerging Library interface.
+
+The current logo also contains a sword symbol that looks more like a broken blade or narrow vertical spike than a properly designed sword.
+
+These are known defects, not optional suggestions.
+
+---
+
+# PART B — REDESIGN THE ENTIRE OPENING EXPERIENCE
+
+## 3. The application must start with the animation, NOT a static logo
+
+This requirement is non-negotiable.
+
+When launching Novel Intent, I want the user to enter the actual animated cinematic sequence.
+
+I do NOT want this:
+
+Static book logo → pause → opening animation → another static logo → application.
+
+That's exactly the sequence I am asking you to fix.
+
+Instead:
+
+Application launch → animated Akashic Records sequence → seamless Novel Intent reveal → actual application.
+
+Do not create a separate app-authored static-logo screen before the animation.
+
+Android versions that enforce a native system splash screen may require a brief system-controlled transition. Handle this properly using the existing Android splash-screen implementation. Do not add another artificial logo hold after it.
+
+The animation should begin as early as technically possible.
+
+The final branding should emerge naturally as the conclusion of the same animation, not as an unrelated second splash screen.
+
+Also:
+- Do not leave animation overlays visible after the Library appears.
+- Do not display the logo over the actual application content.
+- Do not replay the full introduction when merely returning from the background.
+- Keep the startup experience smooth and reasonably concise.
+
+## 4. The actual ART STYLE — THIS IS THE MOST IMPORTANT CREATIVE REQUIREMENT
+
+I have repeatedly mentioned the visual style of exceptional Reverend Insanity fan illustrations.
+
+You are still misunderstanding what I am referring to.
+
+I am specifically asking for that extraordinary:
+
+**Misty, ethereal, painterly Chinese cultivation-fantasy aesthetic.**
+
+Not generic anime.
+
+Not conventional sharp-lined Murim character illustrations.
+
+Not generic AI fantasy artwork.
+
+Not a collection of disconnected glowing effects.
+
+I want artwork that feels like an extraordinary digital painting from an ancient cultivation world.
+
+### Artistic qualities
+
+Use a sophisticated combination of:
+
+- Traditional Chinese ink-wash painting influences.
+- Painterly digital brushwork.
+- Beautifully layered mist and clouds.
+- Atmospheric mountain landscapes.
+- Delicate ink textures.
+- Softly disappearing silhouettes.
+- Subtle, controlled highlights.
+- Sophisticated atmospheric perspective.
+- Carefully composed negative space.
+- Detailed environmental painting.
+- Refined light and shadow.
+- Muted, harmonious colours.
+
+Use the visual atmosphere of high-quality Reverend Insanity fanart as a reference for the qualities I am describing.
+
+Don't copy a particular artist's illustration. Understand the style and create an original composition.
+
+### Colour direction
+
+Explore a coherent palette built around:
+
+- Deep charcoal and ink-black.
+- Antique parchment and warm ivory.
+- Muted silver.
+- Misty grey.
+- Restrained blue or cold-white sword-intent highlights.
+
+Avoid random saturated colours, excessive gold, neon effects and generic fantasy gradients.
+
+### Very important distinction
+
+Misty does not mean blurry.
+
+Painterly does not mean unfinished.
+
+Mysterious does not mean horrifying.
+
+Detailed does not mean cluttered.
+
+I want extremely high artistic quality, with carefully controlled detail, beautiful textures and deliberate composition.
+
+Every element must belong to the same visual world.
+
+---
+
+# PART C — THE ACTUAL AKASHIC RECORDS STORYBOARD
+
+## 5. The book must be the central character of the animation
+
+The Daoist is NOT the protagonist of this opening.
+
+The actual subject is the ancient cosmic book: the Akashic Records / Books of Cosmos.
+
+Imagine an ancient celestial record floating in an endless, mist-covered void.
+
+The book should feel like an extraordinary relic.
+
+Its cover, binding, pages, texture, lighting and movement must be carefully designed.
+
+Don't use a generic floating 3D book and then randomly place unrelated images around it.
+
+### Sequence 1 — The emergence
+
+A dark, atmospheric void.
+
+Subtle mist and distant environmental depth.
+
+The ancient book gradually emerges from the darkness.
+
+The book should feel substantial, mysterious and ancient.
+
+Its appearance should already establish the painterly artistic direction.
+
+### Sequence 2 — The opening
+
+The book begins opening.
+
+Its pages turn with beautiful, natural movement.
+
+The page animation must have convincing physical continuity.
+
+The pages should not suddenly become unrelated flat rectangular screens.
+
+Use subtle shadows, paper textures, depth and atmospheric lighting.
+
+### Sequence 3 — The painting within the page
+
+As the pages turn, we encounter one particular page.
+
+Within it is an exquisite painterly cultivation-world landscape.
+
+Mountains, mist, ancient trees and atmospheric depth.
+
+The artwork must feel like an illustration painted INTO the page.
+
+Not a rectangular screenshot pasted onto it.
+
+No harsh rectangular image boundary that breaks the illusion.
+
+### Sequence 4 — The mysterious swordsman
+
+Within that painting, we gradually discover a distant swordsman.
+
+He should be represented by a mysterious, mist-covered silhouette.
+
+His facial identity must remain completely indistinguishable.
+
+Do not generate a grotesque face, a horror character, a generic anime protagonist or a detailed humanoid that becomes the main attraction.
+
+His clothing and posture can suggest an ancient Daoist swordsman.
+
+But the figure should remain secondary to the environment and the grandeur of the painting.
+
+The silhouette should emerge naturally from the atmosphere.
+
+### Sequence 5 — The sword technique
+
+The swordsman performs one elegant, deliberate sword movement.
+
+The sword must be a recognizable, properly formed sword.
+
+The swordsmanship should feel effortless and powerful, not exaggerated or theatrical.
+
+Its movement should be clearly communicated through the composition.
+
+### Sequence 6 — The sword intent
+
+This is the visual climax.
+
+Sword intent manifests directly from the swordsman's actual blade movement.
+
+It should resemble an extraordinary painterly manifestation of an ancient martial Dao.
+
+Use refined ink-brush strokes, subtle atmospheric distortion and beautifully controlled silver-white highlights.
+
+The effect must:
+
+- Originate from the blade.
+- Follow the sword's actual movement.
+- Have a coherent trajectory.
+- Interact with the surrounding mist.
+- Feel like part of the painting.
+- Gradually become part of the next transition.
+
+Do not simply place an enormous independent slash PNG over the entire composition.
+
+Do not repeat the same slash animation randomly.
+
+Do not make the sword intent look like a laser beam.
+
+### Sequence 7 — The Novel Intent reveal
+
+The book, painterly atmosphere and sword intent should now become visually connected.
+
+The sword intent transitions into the final branding composition.
+
+The final reveal should feel like the natural conclusion of the entire scene.
+
+The logo should emerge from the animation rather than appearing as a completely unrelated image.
+
+Display the NOVEL INTENT identity.
+
+**Do not add an AKASHIC RECORDS subtitle, tagline, explanatory sentence or another decorative text line underneath it.**
+
+Akashic Records is the concept of the animation. It does not need to be explained with an additional line of text.
+
+Then transition cleanly into the actual application.
+
+---
+
+# PART D — REDESIGN THE APP LOGO
+
+## 6. The launcher icon is a separate design project
+
+The application logo should be an exceptionally high-quality 2D design.
+
+I'm completely fine with a flat 2D illustrated identity.
+
+In fact, I would prefer a beautifully designed 2D emblem over an artificial-looking 3D fantasy logo.
+
+### Requirements
+
+- Professionally composed 2D artwork.
+- Refined vector geometry or carefully illustrated paths.
+- Beautifully balanced proportions.
+- Clean, intentional linework.
+- A distinctive and memorable silhouette.
+- Sophisticated colour selection.
+- Recognition at very small sizes.
+- A cohesive relationship with the Akashic Records concept.
+
+The logo can explore a combination of an open book and sword symbolism.
+
+However, don't force the Daoist character into the logo.
+
+### FIX THE SWORD DESIGN
+
+The current sword looks broken.
+
+Correct this.
+
+If you incorporate a sword, it must visibly read as a complete, intentional sword.
+
+Its design must have:
+- A continuous, properly connected blade.
+- A clear pointed tip.
+- A recognizable guard.
+- A proper grip and handle.
+- A coherent pommel.
+- Balanced proportions.
+
+Do not create a thin line that merely resembles a sword.
+
+The sword and book should complement each other instead of competing visually.
+
+### Quality control
+
+Create and inspect:
+- Master logo artwork.
+- Android adaptive foreground icon.
+- Adaptive background.
+- Monochrome launcher icon where required.
+- High-resolution exported assets.
+- Small-size previews.
+
+Don't simply reuse the same tiny animation asset as the launcher icon.
+
+Don't take a random screenshot from the animation and call it the final logo.
+
+If a generated logo looks distorted, refine or redraw it using vector artwork instead of accepting it.
+
+---
+
+# PART E — THE COMPLETE UI/UX REDESIGN
+
+## 7. The UI redesign is equally important
+
+I need you to understand that the application UI is not an optional secondary task.
+
+The previous attempts resulted in almost no meaningful visual difference despite repeated requests.
+
+This time, I want a real visual evolution throughout the entire application.
+
+I am giving you creative freedom to redesign layouts, components, icon positions, navigation, typography, shapes, backgrounds and interactions.
+
+Don't limit yourself to the exact examples I mention.
+
+### 8. Conduct broader UI research
+
+Research excellent interfaces from multiple categories.
+
+Do not restrict your research to novel-reader applications.
+
+Explore:
+
+**Reading and content applications:** Apple Books, Kindle and other well-designed reading experiences.
+
+**Media:** Spotify and other applications with polished navigation and content discovery.
+
+**Productivity:** Notion, Linear and other applications with excellent information hierarchy.
+
+**Browsers:** Modern browser interfaces, including their tabs, navigation, floating controls and contextual interactions.
+
+**Android design:** Material 3 Expressive, modern Android interfaces and well-designed native applications.
+
+**Other applications:** Explore applications with excellent motion design, sophisticated cards, translucent surfaces, content libraries and interactive lists.
+
+Also examine novel-reader applications such as Kototoro, Zangetsu, NeoQN, LNReader and others as additional references.
+
+But do not let those become your only references.
+
+Research actual interfaces and interactions rather than just looking at promotional screenshots.
+
+Google Stitch can also be used for alternative design exploration and prototyping where available.
+
+Do not spend endless time researching.
+
+The purpose of research is to produce better implementation decisions.
+
+Don't copy entire interfaces. Build a distinctive design language for Novel Intent.
+
+## 9. Build a consistent premium design system
+
+Redesign the visual system before making disconnected component changes.
+
+Establish:
+
+- Primary and secondary colours.
+- Background and surface colours.
+- Typography hierarchy.
+- Font weights and sizes.
+- Spacing system.
+- Corner-radius system.
+- Border treatments.
+- Shadows and depth.
+- Glass and blur treatments.
+- Icon family.
+- Navigation patterns.
+- Animation curves and timing.
+- Active, inactive, pressed and selected states.
+
+Every screen should look like part of the same application.
+
+Avoid arbitrary decoration and inconsistent components.
+
+## 10. Redesign rows, cards and navigation
+
+I specifically want you to explore modern oval, elliptical and capsule-shaped components.
+
+I don't want ordinary rectangular rows with slightly rounded corners.
+
+Explore:
+- Elegant pill-shaped horizontal rows.
+- Floating navigation components.
+- Refined elliptical buttons.
+- Rounded toolbar controls.
+- Premium content cards.
+- Distinctive active-state indicators.
+- Floating contextual controls.
+- Beautiful selection and drag states.
+- Better content grouping.
+
+However, don't make every element a capsule.
+
+Use shape according to purpose.
+
+Some elements should be fully rounded, some should have restrained corner radii, and others should retain structured geometry.
+
+The goal is a distinctive, sophisticated interface.
+
+### Icon placement
+
+You are allowed to reconsider the location of icons throughout the app.
+
+For example:
+- Improve toolbar composition.
+- Reposition navigation controls.
+- Improve the relationship between icons and labels.
+- Make contextual controls easier to discover.
+- Refine spacing and alignment.
+- Give important actions better visual priority.
+
+Don't preserve awkward icon placement merely because it existed in the original application.
+
+## 11. Crystal Glass — Implement the real effect
+
+This is one of my specific requirements.
+
+I want genuinely convincing frosted-glass interactions, particularly when dragging Library and History rows.
+
+Study high-quality glass interfaces and interactions from Kototoro, Zangetsu and other relevant applications, but develop a more polished implementation for Novel Intent.
+
+The effect should include:
+
+- Actual background blur where technically supported.
+- Controlled translucent surfaces.
+- Fine borders.
+- Subtle depth.
+- Smooth movement.
+- Proper clipping.
+- Readable text.
+- Consistent lighting and layering.
+
+When dragging a row, it should feel like a piece of frosted glass being lifted from the interface.
+
+The row should follow the finger smoothly.
+
+Use appropriate motion curves, elevation, scale changes and spring-based movement where they improve the interaction.
+
+Do not fake this with a simple grey transparent rectangle.
+
+Use the appropriate native Android blur implementation for the project's existing architecture.
+
+Consider hardware acceleration, API compatibility and rendering cost.
+
+Where genuine blur is unavailable, provide a carefully designed fallback rather than introducing performance problems.
+
+Test the effect on an actual Android device or an appropriate emulator.
+
+## 12. Redesign EVERY major screen
+
+Don't stop after the Library and History.
+
+I want you to audit and meaningfully improve the following screens.
+
+### Library
+
+Reconsider:
+- Overall layout.
+- Grid and list presentation.
+- Novel cards and rows.
+- Search placement.
+- Toolbar controls.
+- Collection organisation.
+- Empty states.
+- Selection states.
+- Contextual actions.
+- Downloaded, Reading and On Hold sections.
+
+Make it look like a premium reading library.
+
+### Explore
+
+Rework:
+- Category presentation.
+- Content discovery.
+- Section hierarchy.
+- Cards and horizontal lists.
+- Search and browsing controls.
+- Empty and loading states.
+
+### Search
+
+Improve:
+- Search field.
+- Search suggestions.
+- Search results.
+- Filters and chips.
+- Source indicators.
+- Novel result cards.
+- Loading and failure states.
+
+The functionality of existing providers must remain intact.
+
+### History
+
+Redesign:
+- Reading history rows.
+- Novel artwork and metadata.
+- Progress indicators.
+- Context menus.
+- Sorting and filtering.
+- Drag interactions.
+- Selection states.
+
+Make it visually consistent with Library without duplicating its exact layout.
+
+### Reader
+
+This is particularly important because it is one of the core purposes of the application.
+
+Improve:
+- Reading typography.
+- Chapter title presentation.
+- Reading controls.
+- Navigation controls.
+- Progress presentation.
+- Toolbars.
+- Dialogues and menus.
+- Reading settings.
+- Scroll experience.
+
+Preserve all existing reading functionality and TTS behaviour.
+
+Do not introduce regressions in chapter loading, scrolling, text replacement, progress tracking or TTS text following.
+
+### Novel Details
+
+Improve:
+- Cover presentation.
+- Title and metadata hierarchy.
+- Author and description.
+- Status and chapter information.
+- Reading and download actions.
+- Source information.
+- Secondary actions.
+
+Make the composition attractive without overcrowding it.
+
+### Downloads
+
+Improve:
+- Download states.
+- Downloaded chapters.
+- Storage information.
+- Progress indicators.
+- Empty states.
+- Sorting and management controls.
+
+### Updates
+
+Redesign the Update panel and its components.
+
+Fix the existing top-left border overlap.
+
+Inspect the actual container hierarchy and resolve the underlying clipping, padding, layering or border problem.
+
+Do not simply hide the border.
+
+### Settings
+
+Improve:
+- Section organisation.
+- Settings rows.
+- Navigation.
+- Controls and toggles.
+- Information hierarchy.
+- Dialogues.
+- Subsection presentation.
+
+Preserve existing settings and their functionality.
+
+### Other UI components
+
+Don't forget:
+- Bottom navigation.
+- Context menus.
+- Bottom sheets.
+- Pop-ups.
+- Selection toolbars.
+- Import interfaces.
+- Loading indicators.
+- Error messages.
+- Empty states.
+- Update notifications.
+
+The complete visual system should feel intentional.
+
+---
+
+# PART F — PERFORMANCE AND FUNCTIONALITY
+
+## 13. Do not sacrifice functionality
+
+This is an existing working application.
+
+I do not want you to destroy working features in pursuit of a prettier interface.
+
+Preserve:
+- Novel provider integrations.
+- LNReader imports and repositories.
+- Search and source functionality.
+- Chapter loading.
+- Reading progress.
+- Download functionality.
+- TTS.
+- History.
+- Bookmarks and collections.
+- Existing settings.
+- Navigation.
+- Existing update mechanisms.
+
+Do not rewrite unrelated backend logic.
+
+Do not rebuild the entire application from scratch.
+
+Keep existing package identifiers and project architecture unless a genuinely necessary, justified change requires otherwise.
+
+Avoid adding unnecessary dependencies.
+
+## 14. Performance requirements
+
+The application must remain smooth.
+
+Pay attention to:
+- RecyclerView or existing list implementation performance.
+- Lazy content loading.
+- Image loading.
+- Blur rendering costs.
+- Animation performance.
+- Memory usage.
+- Screen transitions.
+- Scroll performance.
+- Device compatibility.
+
+Do not apply expensive full-screen blur effects continuously.
+
+Use bounded blur regions and sensible rendering strategies.
+
+The opening animation must also avoid unnecessary loading delays.
+
+---
+
+# PART G — EXECUTION AND VERIFICATION
+
+## 15. Implement everything, not just the easy tasks
+
+I want the actual existing project modified.
+
+Do not respond with:
+- Another research report.
+- Another design proposal.
+- Another checklist with no implementation.
+- A collection of mockups.
+- A list of things that could be improved.
+- A successful build presented as proof of a successful redesign.
+
+I want the artwork, assets, animations, UI components and layouts actually implemented.
+
+Work systematically through every part of this instruction.
+
+If your environment has a practical limitation, find a reasonable implementation alternative instead of silently skipping the requirement.
+
+If an asset is poor, replace it.
+
+If a layout is poor, redesign it.
+
+If an animation is disconnected, reconstruct the sequence.
+
+If a task cannot be completed, state that explicitly.
+
+## 16. Visual testing is mandatory
+
+After implementing the changes, run the actual Android application.
+
+Inspect the following:
+
+1. Cold application launch and the complete opening sequence.
+2. Final branding and transition into Library.
+3. Library layout.
+4. Search layout.
+5. Explore layout.
+6. History layout.
+7. Reader interface.
+8. Novel Details.
+9. Downloads.
+10. Updates panel.
+11. Settings.
+12. Library and History row dragging with Crystal Glass effects.
+
+Capture before-and-after screenshots using consistent device conditions.
+
+Pay particular attention to the previously identified defects:
+
+- No separate static logo before the animation.
+- No grotesque or generic swordsman illustration.
+- No disconnected sword slash.
+- No broken-looking sword symbol.
+- No AKASHIC RECORDS subtitle.
+- No branding overlay remaining over the Library.
+- No overlapping borders.
+- No fake Crystal Glass effect.
+- No screens left substantially unchanged.
+
+Don't rely on source-code inspection alone.
+
+A component existing in Kotlin or XML does not prove that it renders correctly.
+
+## 17. Build and regression verification
+
+Run the relevant existing project tests, including:
+
+- `:app:testDebugUnitTest`
+- `:app:assembleDebug`
+
+Verify the actual build output.
+
+Inspect compilation errors, resource errors, missing assets and runtime problems.
+
+Test that the main features still function.
+
+Do not report tests as successful if they were skipped, mocked or never actually executed.
+
+Compare the final application against the original version and check for regressions.
+
+## 18. Final delivery report
+
+When everything is complete, provide a truthful report containing:
+
+**Branding and animation**
+- What artwork was replaced.
+- What the new animation sequence does.
+- How the static-logo startup problem was addressed.
+- What changed in the launcher icon.
+- Whether the unwanted AKASHIC RECORDS subtitle was removed.
+
+**UI redesign**
+- What changed on each major screen.
+- What changed in the design system.
+- How Crystal Glass was implemented.
+- What happened to the Update panel defect.
+- Which interactions were redesigned.
+
+**Verification**
+- Actual screenshots or recordings.
+- Before-and-after comparison.
+- Build results.
+- Test results.
+- Any remaining issues.
+
+Do not mark everything Done simply because files were modified.
+
+A task is only complete when the result has actually been implemented and verified.
+
+---
+
+# FINAL CREATIVE DIRECTION
+
+I want Novel Intent to feel like a premium application that belongs to an extraordinary cultivation universe.
+
+The opening should feel like an ancient cosmic record revealing an extraordinary sword intent through a beautiful mist-covered painting.
+
+The actual logo should be a sophisticated, professionally designed 2D identity.
+
+The application's interface should feel like a modern, exceptionally polished Android product with its own distinctive visual language.
+
+These are three connected aspects of the same product, but they have different design requirements:
+
+- **Opening:** Cinematic, painterly, mysterious, atmospheric and beautifully animated.
+- **Logo:** Minimal, refined, recognisable, expertly illustrated 2D graphic design.
+- **Application UI:** Premium, functional, modern, fluid, thoughtfully structured and visually distinctive.
+
+Do not confuse one with another.
+
+I have already provided the concept, the references, the permission to experiment and the freedom to make design decisions.
+
+I do not want to spend another round explaining the same requirements.
+
+**Your responsibility now is to understand the entire vision, correct the previous failures and actually implement the complete result.**
+
+Do not complete half the work and treat the other half as optional.
+
+Do not prioritise the easy tasks while silently neglecting the difficult ones.
+
+Do not confuse a successful build with a successful design.
+
+Make Novel Intent genuinely worthy of its name.
