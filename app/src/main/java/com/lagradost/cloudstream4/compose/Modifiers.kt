@@ -58,7 +58,7 @@ val LocalGlassStyle = staticCompositionLocalOf { GlassStyleConfig() }
 // no dimens.xml allowed in compose :/
 fun RoundedShape() = RoundedCornerShape(14.dp)
 
-fun PosterShape() = RoundedCornerShape(12.dp)
+fun PosterShape() = RoundedCornerShape(16.dp)
 
 fun PillShape() = CircleShape
 

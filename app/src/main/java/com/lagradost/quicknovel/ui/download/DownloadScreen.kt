@@ -72,6 +72,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -91,8 +93,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream4.compose.ActionDialog
+import com.lagradost.cloudstream4.compose.CoverAuraCache
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
@@ -409,18 +413,17 @@ private fun LibraryHeaderActionPill(
         modifier = Modifier
             .size(36.dp)
             .glassPressScale(interactionSource, pressedScale = 0.90f)
-            .clip(pillShape)
-            .background(
-                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                    alpha = if (glassStyle.hasWallpaper) 0.48f else 0.74f
-                )
-            )
-            .border(
-                width = 1.dp,
-                color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                else MaterialTheme.colorScheme.onBackground.copy(alpha = maxOf(glassStyle.borderAlpha, 0.14f)),
+            .liquidGlass(
                 shape = pillShape,
+                containerAlpha = if (active) {
+                    0.26f
+                } else if (glassStyle.hasWallpaper) {
+                    0.48f
+                } else {
+                    0.76f
+                },
+                borderAlpha = if (active) 0.55f else maxOf(glassStyle.borderAlpha, 0.16f),
+                accentGlow = active,
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -2057,6 +2060,16 @@ fun DownloadRow(
                 }
             }
         } else {
+            val spotlightBook = remember(row, selectionMode) {
+                if (selectionMode || row.sorted.size < 2) {
+                    null
+                } else {
+                    row.sorted
+                        .asSequence()
+                        .mapNotNull { row.data[it] }
+                        .firstOrNull { it.lastChaptersRead > 0 || it.downloadState != null }
+                }
+            }
             SearchList(
                 isRow = isRow,
                 compactGrid = compactGrid,
@@ -2069,6 +2082,27 @@ fun DownloadRow(
                 onToggleSelect = onToggleSelect,
                 onLongPressSelect = onLongPressSelect,
                 bottomContentPadding = 160.dp,
+                header = spotlightBook?.let { book ->
+                    {
+                        ContinueReadingSpotlight(
+                            response = book,
+                            onRead = {
+                                searchAction(
+                                    SearchResponseAction(
+                                        book,
+                                        if (book.downloadState != null) SearchResponseOperation.Read
+                                        else SearchResponseOperation.Open,
+                                    )
+                                )
+                            },
+                            onOpenInfo = {
+                                searchAction(
+                                    SearchResponseAction(book, SearchResponseOperation.Open)
+                                )
+                            },
+                        )
+                    }
+                },
                 footer = if (isDownloadsTab) {
                     if (isRow) ::RowFooter else ::BoxFooter
                 } else {
@@ -2080,33 +2114,251 @@ fun DownloadRow(
 }
 
 @Composable
+private fun ContinueReadingSpotlight(
+    response: ImmutableSearchResponse,
+    onRead: () -> Unit,
+    onOpenInfo: () -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    val auraEnabled = glassStyle.coverAuraGlow && !glassStyle.performanceMode
+    val auraKey = remember(response.id, response.url, response.posterUrl) {
+        response.posterUrl ?: "${response.apiName}:${response.name}"
+    }
+    var auraColor by remember(auraKey, auraEnabled) {
+        mutableStateOf(
+            if (auraEnabled) CoverAuraCache.get(auraKey) ?: Color.Unspecified
+            else Color.Unspecified
+        )
+    }
+    val glowTint = if (auraColor != Color.Unspecified) auraColor else MaterialTheme.colorScheme.primary
+    val scope = rememberCoroutineScope()
+    val cardShape = OvalRowShape(28.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val playInteraction = remember { MutableInteractionSource() }
+    val progress = remember(response.downloadPercentage, response.chapters, response.lastChaptersRead, response.downloadState) {
+        val raw = when {
+            response.downloadState != null && response.lastChaptersRead <= 0 -> response.downloadPercentage
+            (response.chapters ?: 0) > 0 && response.lastChaptersRead > 0 ->
+                response.lastChaptersRead.toFloat() / response.chapters!!.toFloat()
+            else -> response.downloadPercentage
+        }
+        raw?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+    }
+    val metaText = remember(response.chapters, response.lastChaptersRead, response.downloadState, response.apiName) {
+        val chapters = response.chapters
+        when {
+            chapters != null && chapters > 0 && response.lastChaptersRead > 0 ->
+                "Ch. ${response.lastChaptersRead} of $chapters"
+            response.downloadState != null && chapters != null && chapters > 0 ->
+                "${response.downloadState.totalDownloadedAfterOffset}/$chapters downloaded"
+            else -> response.apiName
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .glassPressScale(interactionSource, pressedScale = 0.975f)
+            .liquidGlass(
+                shape = cardShape,
+                containerAlpha = if (glassStyle.hasWallpaper) {
+                    (glassStyle.containerAlpha * 0.72f).coerceIn(0.40f, 0.82f)
+                } else {
+                    (glassStyle.containerAlpha * 0.96f).coerceIn(0.76f, 0.96f)
+                },
+                borderAlpha = maxOf(glassStyle.borderAlpha * 1.25f, 0.22f),
+                accentGlow = true,
+            )
+            .drawWithCache {
+                val auraBrush = Brush.radialGradient(
+                    colors = listOf(
+                        glowTint.copy(alpha = if (auraEnabled) 0.30f else 0.14f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(size.width * 0.16f, size.height * 0.50f),
+                    radius = size.maxDimension * 0.68f,
+                )
+                onDrawBehind {
+                    drawRect(brush = auraBrush)
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onRead,
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 62.dp, height = 90.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.42f),
+                                glowTint.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.10f),
+                            )
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    .clickable(onClick = onOpenInfo),
+            ) {
+                AsyncImage(
+                    model = response.imageRequest(),
+                    contentDescription = response.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    onSuccess = { state ->
+                        if (auraEnabled && auraColor == Color.Unspecified) {
+                            val bmp = (state.result.image as? coil3.BitmapImage)?.bitmap
+                            if (bmp != null) {
+                                scope.launch {
+                                    val resolved = CoverAuraCache.extract(bmp, auraKey)
+                                    if (resolved != Color.Unspecified) {
+                                        auraColor = resolved
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = "CONTINUE READING",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = response.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = metaText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (progress != null && progress > 0f) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 2.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progress)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                        Text(
+                            text = "${(progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(46.dp)
+                    .glassPressScale(playInteraction, pressedScale = 0.90f)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.28f),
+                        shape = CircleShape,
+                    )
+                    .clickable(
+                        interactionSource = playInteraction,
+                        indication = ripple(),
+                        onClick = onRead,
+                    ),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.netflix_play),
+                    contentDescription = stringResource(R.string.stream_read),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun RowFooter() {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .height(100.dp)
-            .liquidGlass(shape = GlassCardShape())
+            .height(84.dp)
+            .glassPressScale(interactionSource, pressedScale = 0.97f)
+            .liquidGlass(shape = OvalRowShape(28.dp))
             .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
                 onClick = {
                     MainActivity.importEpub()
                 },
             )
     ) {
-        Icon(
-            modifier = Modifier.size(30.dp),
-            painter = painterResource(R.drawable.ic_baseline_add_24),
-            contentDescription = stringResource(R.string.import_epub),
-            tint = MaterialTheme.colorScheme.primary
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+        ) {
+            Icon(
+                modifier = Modifier.size(22.dp),
+                painter = painterResource(R.drawable.ic_baseline_add_24),
+                contentDescription = stringResource(R.string.import_epub),
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
 
         Text(
             modifier = Modifier.padding(start = 12.dp),
             text = stringResource(R.string.import_epub),
             color = MaterialTheme.colorScheme.onBackground,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             lineHeight = 16.sp,
             maxLines = 2,
             textAlign = TextAlign.Center,
@@ -2122,6 +2374,7 @@ fun BoxFooter() {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .glassPressScale(interactionSource, pressedScale = 0.95f)
             .combinedClickable(interactionSource = interactionSource, indication = null, onClick = {
                 MainActivity.importEpub()
             })

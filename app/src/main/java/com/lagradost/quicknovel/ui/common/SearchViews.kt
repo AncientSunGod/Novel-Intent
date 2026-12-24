@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -89,6 +90,7 @@ fun SearchList(
     state: ImmutableSearchList,
     searchAction: (SearchResponseAction) -> Unit,
     footer: @Composable (() -> Unit)? = null,
+    header: @Composable (() -> Unit)? = null,
     compactGrid: Boolean = false,
     selectionMode: Boolean = false,
     selectedIds: Set<Int> = emptySet(),
@@ -103,6 +105,7 @@ fun SearchList(
             state = state,
             searchAction = searchAction,
             footer = footer,
+            header = header,
             selectionMode = selectionMode,
             selectedIds = selectedIds,
             onToggleSelect = onToggleSelect,
@@ -116,6 +119,7 @@ fun SearchList(
             state = state,
             searchAction = searchAction,
             footer = footer,
+            header = header,
             compactGrid = compactGrid,
             selectionMode = selectionMode,
             selectedIds = selectedIds,
@@ -167,7 +171,8 @@ fun SearchListRow(
         state = lazyState,
         modifier = modifier,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(
             items = items, key = { item ->
@@ -187,6 +192,7 @@ fun SearchListRow(
     state: ImmutableSearchList,
     searchAction: (SearchResponseAction) -> Unit,
     footer: @Composable (() -> Unit)? = null,
+    header: @Composable (() -> Unit)? = null,
     selectionMode: Boolean = false,
     selectedIds: Set<Int> = emptySet(),
     onToggleSelect: ((ImmutableSearchResponse) -> Unit)? = null,
@@ -199,8 +205,14 @@ fun SearchListRow(
         state = lazyState,
         modifier = modifier,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (header != null) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                header()
+            }
+        }
         items(
             state.sorted, key = { id -> id }) { id ->
             val item = state.data[id] ?: return@items
@@ -758,6 +770,7 @@ fun SearchResponseItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .then(auraModifier)
+            .glassPressScale(interactionSource, pressedScale = 0.95f)
             .combinedClickable(interactionSource = interactionSource, indication = null, onClick = {
                 if (selectionMode && onToggleSelect != null) {
                     onToggleSelect(response)
@@ -785,20 +798,36 @@ fun SearchResponseItem(
             .clip(PosterShape())
     ) {
         val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+        val posterShape = PosterShape()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
-                .clip(PosterShape())
+                .clip(posterShape)
                 .border(
                     width = if (isSelected) 2.5.dp else 1.dp,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                    shape = PosterShape()
+                    brush = if (isSelected) {
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                Color.White.copy(alpha = 0.08f),
+                            )
+                        )
+                    },
+                    shape = posterShape,
                 )
                 // We do the funny and assign generating = downloading
                 .downloadOutline(
                     downloadState = if (response.generating) BookDownloadStatus.Downloading else response.downloadState?.downloadStatus,
-                    shape = PosterShape()
+                    shape = posterShape,
                 )
                 .indication(interactionSource = interactionSource, indication = ripple()),
             contentAlignment = Alignment.BottomStart
@@ -912,35 +941,51 @@ fun SearchResponseItem(
                 raw?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
             }
 
+            // Soft bottom gradient scrim so badges and progress bars stay crisp over any cover art
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.38f)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.56f),
+                            )
+                        )
+                    )
+            )
+
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (response.id != null) {
                     Row(
-                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.extraSmall),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            MaterialTheme.padding.extraSmall
-                        )
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val chapters = response.chapters
                         if (chapters != null && chapters > 1) {
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.68f))
+                                    .background(Color.Black.copy(alpha = 0.58f))
                                     .border(
-                                        width = 0.6.dp,
-                                        color = Color.White.copy(alpha = 0.18f),
+                                        width = 0.7.dp,
+                                        color = Color.White.copy(alpha = 0.24f),
                                         shape = CircleShape,
                                     )
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
-                                /**+ (response.downloadState?.downloadOffset ?: 0)  */
                                 Text(
                                     text = "${response.lastChaptersRead}/${chapters}",
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                         }
@@ -953,6 +998,11 @@ fun SearchResponseItem(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.primary)
+                                        .border(
+                                            width = 0.7.dp,
+                                            color = Color.White.copy(alpha = 0.28f),
+                                            shape = CircleShape,
+                                        )
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
                                     Text(
@@ -970,18 +1020,18 @@ fun SearchResponseItem(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(3.dp)
-                            .background(Color.Black.copy(alpha = 0.35f))
+                            .height(3.5.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.24f))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(gridProgress)
                                 .fillMaxHeight()
+                                .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.height(2.dp))
                 }
             }
         }
@@ -989,13 +1039,14 @@ fun SearchResponseItem(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (compact) 34.dp else 45.dp)
-                .padding(horizontal = MaterialTheme.padding.extraSmall),
+                .height(if (compact) 36.dp else 46.dp)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = response.name,
-                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 textAlign = TextAlign.Center,
@@ -1013,6 +1064,7 @@ fun SearchResponseGrid(
     searchAction: (SearchResponseAction) -> Unit,
     modifier: Modifier,
     footer: @Composable (() -> Unit)? = null,
+    header: @Composable (() -> Unit)? = null,
     compactGrid: Boolean = false,
     selectionMode: Boolean = false,
     selectedIds: Set<Int> = emptySet(),
@@ -1026,16 +1078,21 @@ fun SearchResponseGrid(
         isLandscape -> 6
         else -> 3
     }
-    val spacing = if (compactGrid) 3.dp else 4.dp
+    val spacing = if (compactGrid) 6.dp else 8.dp
     val perfMode = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.performanceMode
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(start = spacing, end = spacing, top = spacing, bottom = bottomContentPadding),
+        contentPadding = PaddingValues(start = if (compactGrid) 8.dp else 12.dp, end = if (compactGrid) 8.dp else 12.dp, top = 8.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         horizontalArrangement = Arrangement.spacedBy(spacing),
     ) {
+        if (header != null) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                header()
+            }
+        }
         items(
             items = state.sorted,
             key = { id -> id },

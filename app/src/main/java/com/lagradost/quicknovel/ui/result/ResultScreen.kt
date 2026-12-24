@@ -98,8 +98,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.painter.Painter
@@ -128,6 +130,7 @@ import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.BlackTextField
 import com.lagradost.cloudstream4.compose.Colors
+import com.lagradost.cloudstream4.compose.CoverAuraCache
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.OvalRowShape
@@ -1106,6 +1109,20 @@ object ResultScreen {
             } // (outerListState.value.toFloat() / 200.toPx.toFloat()).coerceIn(0.0f, 1.0f)
         }
 
+        val glassStyle = LocalGlassStyle.current
+        val auraEnabled = glassStyle.coverAuraGlow && !glassStyle.performanceMode
+        val auraKey = remember(response.id, response.url, response.posterUrl) {
+            response.posterUrl ?: "${response.apiName}:${response.name}"
+        }
+        var heroAura by remember(auraKey, auraEnabled) {
+            mutableStateOf(
+                if (auraEnabled) CoverAuraCache.get(auraKey) ?: Color.Unspecified
+                else Color.Unspecified
+            )
+        }
+        val bgColor = MaterialTheme.colorScheme.background
+        val auraTint = if (heroAura != Color.Unspecified) heroAura else MaterialTheme.colorScheme.primary
+
         Box {
             Box(
                 modifier = Modifier
@@ -1114,73 +1131,172 @@ object ResultScreen {
                         end = padding.calculateEndPadding(LocalLayoutDirection.current),
                         bottom = padding.calculateBottomPadding()
                     )
-                    .height(height = 190.dp + padding.calculateTopPadding())
-                    .alpha(1.0f - scrollAlpha.value * 0.5f)
+                    .fillMaxWidth()
+                    .height(height = 246.dp + padding.calculateTopPadding())
+                    .alpha(1.0f - scrollAlpha.value * 0.45f)
             ) {
+                // Full-bleed atmospheric blurred backdrop that melts seamlessly into the page surface
                 AsyncImage(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     model = response.blurImageRequest(),
                     contentDescription = stringResource(R.string.poster_descript),
-                    alpha = 0.3f
+                    alpha = 0.52f,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val verticalFade = Brush.verticalGradient(
+                                0.0f to bgColor.copy(alpha = 0.16f),
+                                0.52f to bgColor.copy(alpha = 0.46f),
+                                0.88f to bgColor.copy(alpha = 0.90f),
+                                1.0f to bgColor,
+                            )
+                            val auraGlow = Brush.radialGradient(
+                                colors = listOf(
+                                    auraTint.copy(alpha = if (auraEnabled) 0.34f else 0.14f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.22f, size.height * 0.52f),
+                                radius = size.maxDimension * 0.62f,
+                            )
+                            onDrawBehind {
+                                drawRect(brush = auraGlow)
+                                drawRect(brush = verticalFade)
+                            }
+                        }
                 )
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .padding(top = padding.calculateTopPadding())
-                        .padding(10.dp)
+                        .fillMaxWidth()
+                        .padding(top = padding.calculateTopPadding() + 14.dp, start = 16.dp, end = 16.dp, bottom = 24.dp)
                         .scale(1.0f - scrollAlpha.value * 0.05f)
                 ) {
-                    AsyncImage(
-                        contentScale = ContentScale.Crop,
+                    val heroPosterShape = RoundedCornerShape(20.dp)
+                    Box(
                         modifier = Modifier
-                            .size(width = 100.dp, height = 150.dp)
+                            .size(width = 114.dp, height = 168.dp)
+                            .glassPressScale(posterInteractionSource, pressedScale = 0.96f)
+                            .clip(heroPosterShape)
+                            .border(
+                                width = 1.2.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.46f),
+                                        auraTint.copy(alpha = 0.32f),
+                                        Color.White.copy(alpha = 0.12f),
+                                    )
+                                ),
+                                shape = heroPosterShape,
+                            )
                             .indication(
                                 interactionSource = posterInteractionSource,
                                 indication = ripple()
                             )
-                            .clip(PosterShape())
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = PosterShape()
-                            ),
-                        model = response.imageRequest(),
-                        contentDescription = stringResource(R.string.poster_descript),
-                    )
-                    Column(
-                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                        verticalArrangement = Arrangement.spacedBy(
-                            MaterialTheme.padding.extraSmall
+                    ) {
+                        AsyncImage(
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            model = response.imageRequest(),
+                            contentDescription = stringResource(R.string.poster_descript),
+                            onSuccess = { resultState ->
+                                if (auraEnabled && heroAura == Color.Unspecified) {
+                                    val bmp = (resultState.result.image as? coil3.BitmapImage)?.bitmap
+                                    if (bmp != null) {
+                                        scope.launch {
+                                            val resolved = CoverAuraCache.extract(bmp, auraKey)
+                                            if (resolved != Color.Unspecified) {
+                                                heroAura = resolved
+                                            }
+                                        }
+                                    }
+                                }
+                            },
                         )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         Text(
                             text = response.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(end = 44.dp),
+                                .padding(end = 42.dp),
                         )
                         Text(
-                            text = (response.author?.let { "$it · " } ?: "") + response.apiName,
+                            text = (response.author?.takeIf { it.isNotBlank() }?.let { "$it · " } ?: "") + response.apiName,
                             color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
 
-                        response.loadData?.status?.let { status ->
-                            Text(
-                                text = stringResource(status.resource),
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            response.loadData?.status?.let { status ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.44f),
+                                            shape = CircleShape,
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(status.resource),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            response.loadData?.chapters?.size?.takeIf { it > 0 }?.let { totalCh ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f),
+                                            shape = CircleShape,
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = "$totalCh ch",
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
 
                         /** Unsure if we want to remove this due to spoilers */
                         response.loadData?.chapters?.lastOrNull()?.let { chapter ->
                             Text(
                                 text = stringResource(R.string.latest_format, chapter.name),
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1210,12 +1326,12 @@ object ResultScreen {
                 item(key = "top spacer") {
                     Box(
                         Modifier
-                            .height(170.dp + padding.calculateTopPadding())
+                            .height(210.dp + padding.calculateTopPadding())
                             .fillMaxWidth()
                     ) {
                         Box(
                             Modifier
-                                .width(124.dp)
+                                .width(140.dp)
                                 .fillMaxHeight()
                                 .clickable(
                                     interactionSource = posterInteractionSource,
@@ -1234,9 +1350,9 @@ object ResultScreen {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        start = 124.dp,
-                                        top = padding.calculateTopPadding() + 4.dp,
-                                        end = 6.dp,
+                                        start = 144.dp,
+                                        top = padding.calculateTopPadding() + 14.dp,
+                                        end = 14.dp,
                                     )
                                     .graphicsLayer { alpha = headerFade },
                             ) {
@@ -1353,13 +1469,19 @@ object ResultScreen {
                                     },
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .size(44.dp),
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .liquidGlass(
+                                            shape = CircleShape,
+                                            containerAlpha = 0.48f,
+                                            borderAlpha = 0.24f,
+                                        ),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_baseline_content_copy_24),
                                         contentDescription = stringResource(R.string.copy_novel_name),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.size(17.dp),
                                     )
                                 }
                             }
@@ -1371,19 +1493,23 @@ object ResultScreen {
                         modifier = Modifier
                             .clip(
                                 RoundedCornerShape(
-                                    MaterialTheme.padding.medium,
-                                    MaterialTheme.padding.medium
+                                    topStart = 28.dp,
+                                    topEnd = 28.dp,
                                 )
                             )
                             .background(color = MaterialTheme.colorScheme.background)
-                            .padding(MaterialTheme.padding.medium)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .padding(MaterialTheme.padding.extraSmall)
                                 .fillMaxWidth()
-                                .height(75.dp)
-                                .liquidGlass(shape = RoundedCornerShape(18.dp))
+                                .height(84.dp)
+                                .liquidGlass(
+                                    shape = PillShape(),
+                                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                                )
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         ) {
                             val isBookmarked = state.bookmark != ReadType.NONE
                             TextIcon(
@@ -1563,11 +1689,24 @@ object ResultScreen {
         response: ImmutableSearchResponse,
         onAction: (ResultPageAction) -> Unit
     ) {
+        val fabInteraction = remember { MutableInteractionSource() }
         ExtendedFloatingActionButton(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            shape = RoundedCornerShape(18.dp),
+                .padding(16.dp)
+                .glassPressScale(fabInteraction, pressedScale = 0.94f)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.36f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                        )
+                    ),
+                    shape = CircleShape,
+                ),
+            interactionSource = fabInteraction,
+            shape = CircleShape,
             onClick = {
                 onAction(
                     ResultPageAction.ResultAction(
@@ -1576,24 +1715,27 @@ object ResultScreen {
                 )
             },
             elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 3.dp,
-                pressedElevation = 6.dp,
-                focusedElevation = 4.dp,
-                hoveredElevation = 4.dp
+                defaultElevation = 4.dp,
+                pressedElevation = 8.dp,
+                focusedElevation = 6.dp,
+                hoveredElevation = 6.dp
             ),
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             text = {
-                Text(stringResource(R.string.stream_read))
+                Text(
+                    text = stringResource(R.string.stream_read),
+                    fontWeight = FontWeight.SemiBold,
+                )
             },
             icon = {
                 Icon(
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                     painter = painterResource(R.drawable.netflix_play),
                     contentDescription = stringResource(R.string.stream_read)
                 )
             },
-            expanded = false
+            expanded = true
         )
     }
 
@@ -1627,10 +1769,10 @@ object ResultScreen {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(PillShape())
                 .liquidGlass(
-                    shape = RoundedCornerShape(20.dp),
-                    borderAlpha = (glassStyle.borderAlpha * 1.0f).coerceAtLeast(0.10f),
+                    shape = PillShape(),
+                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
                 ),
         ) {
             RootBaseSearchBar(
@@ -1707,11 +1849,11 @@ object ResultScreen {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
                 modifier = Modifier.liquidGlass(
-                    shape = RoundedCornerShape(12.dp),
-                    borderAlpha = (glassStyle.borderAlpha * 0.9f).coerceAtLeast(0.08f),
+                    shape = CircleShape,
+                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
                 ),
             ) {
                 Text(
@@ -2293,8 +2435,11 @@ object ResultScreen {
                     modifier = Modifier
                         .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)
                         .fillMaxWidth()
-                        .height(64.dp)
-                        .liquidGlass(shape = RoundedCornerShape(16.dp))
+                        .height(68.dp)
+                        .liquidGlass(
+                            shape = PillShape(),
+                            borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f),
+                        )
                 ) {
                     TextInfo(
                         response.loadData?.views?.let(::humanReadableByteCountSI)
@@ -3119,29 +3264,53 @@ object ResultScreen {
         onClick: () -> Unit
     ) {
         val interactionSource = remember { MutableInteractionSource() }
+        val isAccent = tint == MaterialTheme.colorScheme.primary
         Column(
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .weight(1.0f)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(interactionSource = interactionSource, onClick = onClick)
+                .glassPressScale(interactionSource, pressedScale = 0.90f)
+                .clip(PillShape())
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    onClick = onClick,
+                )
         ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isAccent) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        color = if (isAccent) MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
+                        else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
+                        shape = CircleShape,
+                    ),
+            ) {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = text,
+                    tint = tint,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
             Text(
                 text = text,
                 color = tint,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isAccent) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(MaterialTheme.padding.extraSmall),
-                textAlign = TextAlign.Center
-            )
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = text,
-                tint = tint,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 2.dp),
             )
         }
     }
