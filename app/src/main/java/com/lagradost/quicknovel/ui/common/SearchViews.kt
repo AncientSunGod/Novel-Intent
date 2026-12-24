@@ -75,6 +75,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.compose.GlassCardShape
+import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
