@@ -313,6 +313,9 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                 }
             }
         } else {
+            val hasMultipleLangs = remember(state.shownMainPageApis) {
+                state.shownMainPageApis.map { it.lang.lowercase() }.filter { it.isNotBlank() }.distinct().size > 1
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (isLandscape) 6 else 3),
                 state = listState,
@@ -329,9 +332,6 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val hasMultipleLangs = remember(state.shownMainPageApis) {
-                    state.shownMainPageApis.map { it.lang.lowercase() }.filter { it.isNotBlank() }.distinct().size > 1
-                }
                 if (state.shownMainPageApis.isNotEmpty()) {
                     item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
                         EditorialSectionHeader(

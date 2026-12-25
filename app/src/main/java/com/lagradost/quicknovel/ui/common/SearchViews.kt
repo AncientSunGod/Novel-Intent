@@ -843,17 +843,17 @@ fun SearchResponseRow(
                                     action(SearchResponseAction(response, SearchResponseOperation.Open))
                                 },
                             )
-                            if (response.downloadState != null && !response.isImported) {
-                                val dlAction = response.downloadState.action
+                            val dlState = response.downloadState
+                            if (dlState != null && !response.isImported) {
+                                val dlAction = dlState.action
+                                val iconRes = dlAction.icon
                                 DropdownMenuItem(
-                                    leadingIcon = dlAction.icon?.let { iconRes ->
-                                        {
-                                            Icon(
-                                                painter = painterResource(iconRes),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                     },
                                     text = { Text(stringResource(R.string.refresh)) },
                                     onClick = {
