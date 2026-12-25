@@ -1,39 +1,36 @@
 package com.lagradost.quicknovel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,24 +39,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import coil3.compose.AsyncImage
+import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.BlackButton
 import com.lagradost.cloudstream4.compose.WhiteButton
-import com.lagradost.cloudstream4.compose.editorialCard
-import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.recessedTrack
+import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.MainActivity.Companion.loadResult
@@ -70,12 +65,15 @@ import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
 import com.lagradost.quicknovel.ui.common.LoadingButton
 import com.lagradost.quicknovel.ui.common.LoadingLine
+import com.lagradost.quicknovel.ui.common.LoadingPoster
 import com.lagradost.quicknovel.ui.common.SearchResponseAction
 import com.lagradost.quicknovel.ui.common.SearchResponseOperation
+import com.lagradost.quicknovel.ui.common.downloadOutline
 import com.lagradost.quicknovel.ui.common.html
 import com.lagradost.quicknovel.ui.common.loading
 import com.lagradost.quicknovel.ui.result.ResultPageAction
 import com.lagradost.quicknovel.ui.result.ResultScreen
+import com.lagradost.quicknovel.ui.result.ResultScreen.IconTextButton
 import com.lagradost.quicknovel.ui.result.ResultScreen.IconTextButton2
 import com.lagradost.quicknovel.ui.result.ResultState
 import com.lagradost.quicknovel.ui.txt
@@ -109,17 +107,9 @@ object MainActivityScreen {
         val sheetState = rememberModalBottomSheetState()
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 10.dp, bottom = 4.dp)
-                        .size(width = 38.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
-                )
-            },
+            dragHandle = {},
             sheetState = sheetState,
         ) {
             val scope = rememberCoroutineScope()
@@ -173,7 +163,7 @@ object MainActivityScreen {
         val message = error.getStackTracePretty()
         val title = error.message ?: stringResource(R.string.error_loading)
         if (descriptionDialogShown) {
-            AlertDialog(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, onDismissRequest = {
+            AlertDialog(containerColor = MaterialTheme.colorScheme.background, onDismissRequest = {
                 descriptionDialogShown = false
             }, title = {
                 Text(text = title)
@@ -196,9 +186,7 @@ object MainActivityScreen {
         }
 
         Column(
-            modifier = Modifier
-                .padding(top = 8.dp, bottom = 18.dp)
-                .navigationBarsPadding(),
+            modifier = Modifier.padding(top = MaterialTheme.padding.large),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -261,15 +249,24 @@ object MainActivityScreen {
                 icon = painterResource(R.drawable.info_24px),
                 text = stringResource(R.string.more_info),
             )
+            /*Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                overflow = TextOverflow.Ellipsis,
+                modifier = modifier.heightIn(max=200.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .rounded()
+                    .clickable {
+                        descriptionDialogShown = true
+                    }.padding(horizontal = MaterialTheme.padding.small))*/
         }
     }
 
     @Composable
     fun LoadingScreen(innerPadding: PaddingValues) {
         Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+            modifier = Modifier.padding(innerPadding),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)
         ) {
             Row(
@@ -278,8 +275,9 @@ object MainActivityScreen {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 66.dp, height = 98.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(width = 50.dp, height = 75.dp)
+                        .width(width = 100.dp)
+                        .fillMaxHeight()
                         .loading()
                 )
 
@@ -288,10 +286,11 @@ object MainActivityScreen {
                         space = MaterialTheme.padding.small,
                         alignment = Alignment.CenterVertically
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
                 ) {
                     LoadingLine()
-                    LoadingLine(0.65f)
+                    LoadingLine(0.7f)
                 }
             }
 
@@ -300,8 +299,11 @@ object MainActivityScreen {
             ) {
                 LoadingLine()
                 LoadingLine()
+                LoadingLine()
                 LoadingLine(0.7f)
 
+                LoadingButton()
+                LoadingButton()
                 LoadingButton()
                 LoadingButton()
             }
@@ -322,17 +324,17 @@ object MainActivityScreen {
         var descriptionDialogShown by remember { mutableStateOf(false) }
         if (descriptionDialogShown && response.synopsis != null) {
             AlertDialog(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = MaterialTheme.colorScheme.background,
                 properties = DialogProperties(usePlatformDefaultWidth = false),
                 onDismissRequest = {
                     descriptionDialogShown = false
                 },
                 title = {
-                    Text(text = response.name, fontWeight = FontWeight.Bold)
+                    Text(text = response.name)
                 },
                 text = {
                     Text(
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onBackground,
                         text = response.synopsis.html(),
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     )
@@ -341,31 +343,21 @@ object MainActivityScreen {
                 dismissButton = {})
         }
 
-        val copyContext = LocalContext.current
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(top = MaterialTheme.padding.large),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)
         ) {
-            // Header row: poster + editorial title + inline badges + copy button
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.large),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)
             ) {
-                val posterShape = RoundedCornerShape(12.dp)
                 AsyncImage(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(width = 68.dp, height = 102.dp)
-                        .clip(posterShape)
-                        .border(
-                            0.8.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            posterShape,
-                        )
+                        .width(width = 50.dp)
+                        .height(height = 75.dp)
+                        .rounded()
                         .clickable {
                             loadResult(url = response.url, apiName = response.apiName)
                             onDismissRequest()
@@ -374,257 +366,186 @@ object MainActivityScreen {
                     contentDescription = stringResource(R.string.poster_descript),
                 )
 
+                val copyContext = LocalContext.current
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(
+                        space = MaterialTheme.padding.extraSmall,
+                        alignment = Alignment.CenterVertically
+                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 90.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .defaultMinSize(minHeight = 75.dp)
+                        .rounded()
                         .clickable(onClick = {
                             loadResult(url = response.url, apiName = response.apiName)
                             onDismissRequest()
                         })
-                        .padding(vertical = 4.dp),
+                        .padding(MaterialTheme.padding.small),
                 ) {
                     Text(
                         text = response.name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 2
-                    )
-                    Text(
-                        text = (response.author?.takeIf { it.isNotBlank() }?.let { "$it · " } ?: "") + response.apiName,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
 
                     val chapters = response.chapters
                     val showChapters = chapters != null && chapters > 1
                     if (response.rating != null || showChapters) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
                             if (response.rating != null) {
                                 Text(
-                                    text = copyContext.getRating(response.rating),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .recessedTrack(CircleShape)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    text = LocalContext.current.getRating(response.rating),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             if (showChapters) {
                                 Text(
                                     text = "$chapters " + stringResource(R.string.chapters),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .recessedTrack(CircleShape)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
+
+                    /*if (!response.synopsis.isNullOrBlank()) {
+                        Text(
+                            text = response.synopsis.html(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }*/
                 }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .recessedTrack(CircleShape)
-                        .clickable {
-                            com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                                copyContext,
-                                response.name,
-                            )
-                        },
+                IconButton(
+                    onClick = {
+                        com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                            copyContext,
+                            response.name,
+                        )
+                    },
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_baseline_content_copy_24),
                         contentDescription = stringResource(R.string.copy_novel_name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
 
-            if (!response.synopsis.isNullOrBlank()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .editorialCard(shape = RoundedCornerShape(18.dp), tone = 1)
-                        .clickable { descriptionDialogShown = true }
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "SYNOPSIS",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.1.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+            val modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium)
+            Column {
+                if (!response.synopsis.isNullOrBlank()) {
                     Text(
                         text = response.synopsis.html(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            // Primary Reading CTA
-            Button(
-                onClick = {
-                    onAction(
-                        ResultPageAction.ResultAction(
-                            SearchResponseAction(
-                                response = response,
-                                operation = SearchResponseOperation.Stream
+                        modifier = Modifier
+                            .padding(
+                                horizontal = MaterialTheme.padding.medium,
                             )
-                        )
-                    )
-                },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-            ) {
-                if (response.generating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.play_circle),
-                        contentDescription = null,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (response.isImported) stringResource(R.string.read) else stringResource(R.string.stream_read),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            // Grouped secondary action bar
-            val dlInfo = when {
-                response.downloadState != null && (!response.downloadState.downloadedChapters.isEmpty || response.downloadState.downloadStatus != BookDownloadStatus.Idle) -> {
-                    Triple(
-                        SearchResponseOperation.AskDelete,
-                        R.string.delete,
-                        R.drawable.delete_sweep
+                            .rounded()
+                            .clickable {
+                                descriptionDialogShown = true
+                            }
+                            .padding(MaterialTheme.padding.small),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                else -> {
-                    Triple(
-                        SearchResponseOperation.Download,
-                        R.string.download,
-                        R.drawable.arrow_circle_down_24px
-                    )
-                }
-            }
-            val isDownloading = response.downloadState?.downloadStatus == BookDownloadStatus.Pending
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .editorialCard(shape = RoundedCornerShape(18.dp), tone = 1)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-            ) {
-                val isBookmarked = state.bookmark != ReadType.NONE
-                SheetUtilityAction(
-                    icon = if (!isBookmarked) R.drawable.bookmark_add else R.drawable.bookmark_added,
-                    label = stringResource(if (!isBookmarked) R.string.bookmark else state.bookmark.stringRes),
-                    isAccent = isBookmarked,
-                    onClick = { onAction(ResultPageAction.OpenBookmark) },
-                    modifier = Modifier.weight(1f),
+                IconTextButton2(
+                    modifier = modifier,
+                    onClick = {
+                        onAction(ResultPageAction.OpenBookmark)
+                    },
+                    icon = painterResource(if (state.bookmark == ReadType.NONE) R.drawable.bookmark_add else R.drawable.bookmark_added),
+                    text = stringResource(if (state.bookmark == ReadType.NONE) R.string.bookmark else state.bookmark.stringRes),
                 )
+
+                /*if (!response.synopsis.isNullOrBlank()) {
+                    IconTextButton2(
+                        modifier = modifier,
+                        onClick = {
+                            descriptionDialogShown = true
+                        },
+                        icon = painterResource(R.drawable.description),
+                        text = stringResource(R.string.synopsis),
+                    )
+                }*/
+
                 if (!response.isImported) {
-                    SheetUtilityAction(
-                        icon = R.drawable.info_24px,
-                        label = stringResource(R.string.more_info),
-                        isAccent = false,
+                    IconTextButton2(
+                        modifier = modifier,
                         onClick = {
                             loadResult(url = response.url, apiName = response.apiName)
                             onDismissRequest()
                         },
-                        modifier = Modifier.weight(1f),
+                        icon = painterResource(R.drawable.info_24px),
+                        text = stringResource(R.string.more_info),
                     )
                 }
-                SheetUtilityAction(
-                    icon = dlInfo.third,
-                    label = if (isDownloading) stringResource(R.string.loading) else stringResource(dlInfo.second),
-                    isAccent = false,
+
+                IconTextButton2(
+                    modifier = modifier,
                     onClick = {
                         onAction(
                             ResultPageAction.ResultAction(
                                 SearchResponseAction(
                                     response = response,
-                                    operation = dlInfo.first
+                                    operation = SearchResponseOperation.Stream
                                 )
                             )
                         )
                     },
-                    modifier = Modifier.weight(1f),
+                    icon = painterResource(R.drawable.play_circle),
+                    text = if (response.isImported) stringResource(R.string.read) else stringResource(
+                        R.string.stream_read
+                    ),
+                    loading = response.generating
                 )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-        }
-    }
 
-    @Composable
-    private fun SheetUtilityAction(
-        icon: Int,
-        label: String,
-        isAccent: Boolean,
-        onClick: () -> Unit,
-        modifier: Modifier = Modifier,
-    ) {
-        val interaction = remember { MutableInteractionSource() }
-        val tint = if (isAccent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        Column(
-            modifier = modifier
-                .fillMaxHeight()
-                .glassPressScale(interaction, pressedScale = 0.92f)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(
-                    interactionSource = interaction,
-                    indication = ripple(),
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(19.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (isAccent) FontWeight.SemiBold else FontWeight.Medium,
-                color = tint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                when {
+                    response.downloadState != null && (!response.downloadState.downloadedChapters.isEmpty || response.downloadState.downloadStatus != BookDownloadStatus.Idle) -> {
+                        Triple(
+                            SearchResponseOperation.AskDelete,
+                            R.string.delete,
+                            R.drawable.delete_sweep
+                        )
+                    }
+
+                    else -> {
+                        Triple(
+                            SearchResponseOperation.Download,
+                            R.string.download,
+                            R.drawable.arrow_circle_down_24px
+                        )
+                    }
+                }.let { (operation, text, icon) ->
+                    val loading =
+                        response.downloadState?.downloadStatus == BookDownloadStatus.Pending
+                    IconTextButton2(
+                        modifier = modifier,
+                        onClick = {
+                            onAction(
+                                ResultPageAction.ResultAction(
+                                    SearchResponseAction(
+                                        response = response,
+                                        operation = operation
+                                    )
+                                )
+                            )
+                        },
+                        loading = loading,
+                        icon = painterResource(icon),
+                        text = if (loading) stringResource(R.string.loading) else stringResource(
+                            text
+                        ),
+                    )
+                }
+            }
         }
     }
 }

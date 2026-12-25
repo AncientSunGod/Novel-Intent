@@ -57,7 +57,7 @@ fun PreferenceScaffold(
                 start = contentPadding.calculateLeftPadding(layoutDirection),
                 top = contentPadding.calculateTopPadding(),
                 end = contentPadding.calculateRightPadding(layoutDirection),
-                bottom = contentPadding.calculateBottomPadding() + 156.dp,
+                bottom = contentPadding.calculateBottomPadding() + 104.dp,
             )
             PreferenceScreen(
                 modifier = Modifier.focusRequester(bottom).focusProperties {

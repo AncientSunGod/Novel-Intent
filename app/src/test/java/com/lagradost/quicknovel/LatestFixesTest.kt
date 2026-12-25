@@ -95,7 +95,7 @@ class LatestFixesTest {
         assertEquals(5, KototoroNavDestinations.size)
         assertEquals(0, kototoroNavSelectedSlot(R.id.navigation_download))
         assertEquals(1, kototoroNavSelectedSlot(R.id.navigation_search))
-        assertEquals(1, kototoroNavSelectedSlot(R.id.navigation_mainpage))
+        assertEquals(1, kototoroNavSelectedSlot(R.id.navigation_homepage))
         assertEquals(2, kototoroNavSelectedSlot(R.id.navigation_history))
         assertEquals(3, kototoroNavSelectedSlot(R.id.navigation_updates))
         assertEquals(4, kototoroNavSelectedSlot(R.id.navigation_settings))

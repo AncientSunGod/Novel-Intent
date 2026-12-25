@@ -90,59 +90,44 @@ fun modeToTheme(mode: CloudStreamThemeMode, primaryColor: CloudStreamPrimaryColo
 
 private fun CloudStreamColorScheme.toMaterial3ColorScheme(): androidx.compose.material3.ColorScheme {
     val onAccent = if (primary.luminance() > 0.62f) Color(0xFF121214) else Color.White
-    val lowest = if (isLight) background else lerp(background, Color.Black, 0.25f)
-    val low = if (isLight) lerp(background, Color(0xFFE9ECF2), 0.55f) else lerp(background, surface, 0.52f)
-    val mid = if (isLight) lerp(background, Color(0xFFE2E6EE), 0.72f) else lerp(surface, surfaceContainer, 0.65f)
-    val high = if (isLight) lerp(surfaceContainer, Color(0xFFD6DCE8), 0.35f) else lerp(surfaceContainer, surfaceVariant, 0.42f)
-    val highest = if (isLight) lerp(surfaceVariant, Color(0xFFCDD4E2), 0.30f) else lerp(surfaceVariant, Color.White, 0.06f)
     return if (isLight) {
         lightColorScheme(
             primary = primary,
             onPrimary = onAccent,
-            primaryContainer = primary.copy(alpha = 0.13f),
+            primaryContainer = primary.copy(alpha = 0.14f),
             onPrimaryContainer = onBackground,
-            secondary = lerp(primary, Color(0xFF5B6B8C), 0.28f),
+            secondary = primary,
             onSecondary = onAccent,
-            secondaryContainer = primary.copy(alpha = 0.10f),
+            secondaryContainer = primary.copy(alpha = 0.12f),
             onSecondaryContainer = onBackground,
-            tertiary = lerp(primary, Color(0xFFD97706), 0.45f),
             background = background,
             surface = surface,
             surfaceVariant = surfaceVariant,
-            surfaceContainerLowest = lowest,
-            surfaceContainerLow = low,
-            surfaceContainer = mid,
-            surfaceContainerHigh = high,
-            surfaceContainerHighest = highest,
+            surfaceContainer = surfaceContainer,
             onBackground = onBackground,
             onSurface = onBackground,
             onSurfaceVariant = onSurfaceVariant,
             outline = onBackground.copy(alpha = 0.16f),
-            outlineVariant = onBackground.copy(alpha = 0.085f),
+            outlineVariant = onBackground.copy(alpha = 0.08f),
         )
     } else {
         darkColorScheme(
             primary = primary,
             onPrimary = onAccent,
-            primaryContainer = primary.copy(alpha = 0.20f),
+            primaryContainer = primary.copy(alpha = 0.22f),
             onPrimaryContainer = onBackground,
-            secondary = lerp(primary, Color(0xFF8CA0C6), 0.24f),
+            secondary = primary,
             onSecondary = onAccent,
-            secondaryContainer = primary.copy(alpha = 0.15f),
+            secondaryContainer = primary.copy(alpha = 0.18f),
             onSecondaryContainer = onBackground,
-            tertiary = lerp(primary, Color(0xFFF59E0B), 0.40f),
             background = background,
             surface = surface,
             surfaceVariant = surfaceVariant,
-            surfaceContainerLowest = lowest,
-            surfaceContainerLow = low,
-            surfaceContainer = mid,
-            surfaceContainerHigh = high,
-            surfaceContainerHighest = highest,
+            surfaceContainer = surfaceContainer,
             onBackground = onBackground,
             onSurface = onBackground,
             onSurfaceVariant = onSurfaceVariant,
-            outline = onBackground.copy(alpha = 0.15f),
+            outline = onBackground.copy(alpha = 0.16f),
             outlineVariant = onBackground.copy(alpha = 0.08f),
         )
     }

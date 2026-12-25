@@ -256,7 +256,7 @@ fun AmbientCrystalBackdrop(
     if (performanceMode || blurPercent <= 0) return
     val factor = (blurPercent.coerceIn(0, 100)) / 100f
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val intensity = if (isLight) 0.08f else 0.13f
+    val intensity = if (isLight) 0.13f else 0.21f
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary

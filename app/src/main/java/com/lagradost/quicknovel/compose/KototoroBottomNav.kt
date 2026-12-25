@@ -1,13 +1,8 @@
 package com.lagradost.quicknovel.compose
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,11 +43,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -63,81 +54,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
-import com.lagradost.cloudstream4.compose.elevatedGlass
-import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
-import com.lagradost.quicknovel.BaseApplication.Companion.getKey
-import com.lagradost.quicknovel.BaseApplication.Companion.getKeys
-import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
-import com.lagradost.quicknovel.HISTORY_FOLDER
 import com.lagradost.quicknovel.R
-import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
-import com.lagradost.quicknovel.util.ResultCached
 import com.mihon.presentation.settings.collectAsState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-data class ActiveReadingSession(
-    val cached: ResultCached,
-    val lastChaptersRead: Int,
-    val lastOpenedMs: Long,
-) {
-    val progressFraction: Float?
-        get() {
-            val total = cached.totalChapters
-            return if (total > 0 && lastChaptersRead > 0) {
-                (lastChaptersRead.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-            } else null
-        }
-}
-
-object ActiveReadingSessionStore {
-    private val _session = MutableStateFlow<ActiveReadingSession?>(null)
-    val session: StateFlow<ActiveReadingSession?> = _session.asStateFlow()
-
-    private val _dismissedId = MutableStateFlow<Int?>(null)
-    val dismissedId: StateFlow<Int?> = _dismissedId.asStateFlow()
-
-    fun refresh() {
-        val keys = getKeys(HISTORY_FOLDER).orEmpty()
-        var latest: ActiveReadingSession? = null
-        for (key in keys) {
-            val cached = runCatching { getKey<ResultCached>(key) }.getOrNull() ?: continue
-            val openedAt = runCatching {
-                getKey<Long>(DOWNLOAD_EPUB_LAST_ACCESS, cached.id.toString())
-            }.getOrNull() ?: 0L
-            val timestamp = maxOf(openedAt, cached.cachedTime)
-            val chaptersRead = runCatching {
-                ImmutableSearchResponse.lastChaptersRead(cached.name, cached.id)
-            }.getOrDefault(0)
-            if (latest == null || timestamp > latest.lastOpenedMs) {
-                latest = ActiveReadingSession(
-                    cached = cached,
-                    lastChaptersRead = chaptersRead,
-                    lastOpenedMs = timestamp,
-                )
-            }
-        }
-        val prevId = _session.value?.cached?.id
-        _session.value = latest
-        if (latest != null && latest.cached.id != prevId) {
-            _dismissedId.value = null
-        }
-    }
-
-    fun dismiss(id: Int) {
-        _dismissedId.value = id
-    }
-}
 
 data class KototoroNavItem(
     val destinationId: Int,
@@ -178,6 +102,7 @@ internal fun kototoroNavSelectedSlot(destinationId: Int?): Int {
     val direct = KototoroNavDestinations.indexOfFirst { it.destinationId == destinationId }
     if (direct >= 0) return direct
     return when (destinationId) {
+        R.id.navigation_homepage,
         R.id.navigation_mainpage -> 1
         else -> -1
     }
@@ -211,11 +136,6 @@ fun KototoroBottomNav(
     onSelectDestination: (Int) -> Unit,
     modifier: Modifier = Modifier,
     unreadUpdatesCount: Int = 0,
-    activeSession: ActiveReadingSession? = null,
-    isMiniBarDismissed: Boolean = false,
-    onDismissMiniBar: (Int) -> Unit = {},
-    onOpenBook: (ActiveReadingSession) -> Unit = {},
-    onResumeBook: (ActiveReadingSession) -> Unit = {},
 ) {
     val settings = rememberAppSettings()
     val glassStyle = LocalGlassStyle.current
@@ -225,84 +145,51 @@ fun KototoroBottomNav(
 
     val items = KototoroNavDestinations
     val settledSlot = kototoroNavSelectedSlot(activeDestinationId)
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
 
     val activeColor = if (glassStyle.navSelectedColor != Color.Unspecified) {
         glassStyle.navSelectedColor
     } else {
         MaterialTheme.colorScheme.primary
     }
-    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
 
     val dockShape = CircleShape
     val pillShape = CircleShape
 
-    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.04f
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
     val dockAlpha = if (glassStyle.hasWallpaper) {
-        (0.76f + glassStyle.containerAlpha * 0.14f + blurBoost).coerceIn(0.78f, 0.92f)
+        (glassStyle.containerAlpha * 0.48f + blurBoost).coerceIn(0.22f, 0.56f)
     } else {
-        (0.90f + glassStyle.containerAlpha * 0.06f + blurBoost).coerceIn(0.92f, 0.97f)
-    }
-    val scrimColor = MaterialTheme.colorScheme.background
-
-    val widthModifier = if (navbarWidthDp >= 415) {
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-    } else {
-        Modifier
-            .widthIn(max = navbarWidthDp.dp)
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+        (glassStyle.containerAlpha * 0.78f + blurBoost * 0.5f).coerceIn(0.44f, 0.86f)
     }
 
-    val showMiniBar = activeSession != null &&
-        !isMiniBarDismissed &&
-        activeDestinationId != R.id.navigation_settings
-
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        scrimColor.copy(alpha = if (glassStyle.hasWallpaper) 0.42f else 0.72f),
-                        scrimColor.copy(alpha = if (glassStyle.hasWallpaper) 0.62f else 0.92f),
-                    )
-                )
-            )
             .navigationBarsPadding()
-            .padding(top = 12.dp, bottom = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+            .padding(bottom = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        AnimatedVisibility(
-            visible = showMiniBar,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
-        ) {
-            if (activeSession != null) {
-                CurrentlyReadingMiniBar(
-                    session = activeSession,
-                    accentColor = activeColor,
-                    onOpen = { onOpenBook(activeSession) },
-                    onResume = { onResumeBook(activeSession) },
-                    onDismiss = { onDismissMiniBar(activeSession.cached.id) },
-                    modifier = widthModifier,
-                )
-            }
+        val widthModifier = if (navbarWidthDp >= 415) {
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+        } else {
+            Modifier
+                .widthIn(max = navbarWidthDp.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
         }
 
         BoxWithConstraints(
             modifier = widthModifier
-                .height(60.dp)
+                .height(66.dp)
                 .liquidGlass(
                     shape = dockShape,
                     containerAlpha = dockAlpha,
-                    tint = Color.Unspecified,
-                    borderAlpha = maxOf(glassStyle.borderAlpha, if (isLight) 0.12f else 0.14f),
-                    accentGlow = false,
+                    tint = activeColor.copy(alpha = 0.07f),
+                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
+                    accentGlow = true,
                 )
                 .interactiveFrostTouch(shape = dockShape),
         ) {
@@ -330,7 +217,7 @@ fun KototoroBottomNav(
                     )
                 } else {
                     spring(
-                        dampingRatio = 0.80f,
+                        dampingRatio = 0.78f,
                         stiffness = Spring.StiffnessMediumLow,
                     )
                 },
@@ -389,10 +276,10 @@ fun KototoroBottomNav(
                     },
             ) {
                 if (isDragging || settledSlot >= 0) {
-                    val horizontalInsetPx = with(density) { 4.dp.toPx() }
+                    val horizontalInsetPx = with(density) { 5.dp.toPx() }
                     val pillLiftScale by animateFloatAsState(
-                        targetValue = if (isDragging && !glassStyle.performanceMode) 1.04f else 1f,
-                        animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium),
+                        targetValue = if (isDragging && !glassStyle.performanceMode) 1.045f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
                         label = "KototoroNavPillLift",
                     )
                     Box(
@@ -404,24 +291,31 @@ fun KototoroBottomNav(
                                     y = 0,
                                 )
                             }
-                            .width((slotWidthDp - 8.dp).coerceAtLeast(40.dp))
-                            .height(48.dp)
+                            .width((slotWidthDp - 10.dp).coerceAtLeast(44.dp))
+                            .height(52.dp)
                             .graphicsLayer {
                                 scaleX = pillLiftScale
                                 scaleY = pillLiftScale
-                                translationY = if (isDragging && !glassStyle.performanceMode) -1.dp.toPx() else 0f
+                                translationY = if (isDragging && !glassStyle.performanceMode) -1.5.dp.toPx() else 0f
                             }
                             .clip(pillShape)
                             .background(
-                                activeColor.copy(alpha = if (isDragging) 0.22f else if (isLight) 0.13f else 0.18f)
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        activeColor.copy(alpha = if (isDragging) 0.40f else 0.28f),
+                                        activeColor.copy(alpha = if (isDragging) 0.18f else 0.11f),
+                                    )
+                                )
                             )
                             .border(
-                                width = 0.75.dp,
-                                color = if (isDragging) {
-                                    activeColor.copy(alpha = 0.42f)
-                                } else {
-                                    Color.White.copy(alpha = if (isLight) 0.28f else 0.12f)
-                                },
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isDragging) 0.44f else 0.30f),
+                                        activeColor.copy(alpha = if (isDragging) 0.74f else 0.54f),
+                                        activeColor.copy(alpha = 0.22f),
+                                    )
+                                ),
                                 shape = pillShape,
                             ),
                     )
@@ -458,24 +352,39 @@ fun KototoroBottomNav(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
+                                if (proximity > 0.25f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = listOf(
+                                                        activeColor.copy(alpha = 0.26f * proximity),
+                                                        Color.Transparent,
+                                                    )
+                                                )
+                                            )
+                                    )
+                                }
                                 Icon(
                                     painter = painterResource(item.iconRes),
                                     contentDescription = stringResource(item.labelRes),
                                     tint = tint,
                                     modifier = Modifier
-                                        .size(19.5.dp)
+                                        .size(21.dp)
                                         .graphicsLayer {
-                                            val s = 1f + 0.08f * proximity
+                                            val s = 1f + 0.10f * proximity
                                             scaleX = s
                                             scaleY = s
-                                            translationY = -1.dp.toPx() * proximity
+                                            translationY = -1.5.dp.toPx() * proximity
                                         },
                                 )
                                 if (item.destinationId == R.id.navigation_updates && unreadUpdatesCount > 0) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .offset(x = 7.dp, y = (-3).dp)
+                                            .offset(x = 8.dp, y = (-4).dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.error)
                                             .border(
@@ -483,14 +392,14 @@ fun KototoroBottomNav(
                                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                                 shape = CircleShape,
                                             )
-                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                            .padding(horizontal = 4.5.dp, vertical = 1.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             text = if (unreadUpdatesCount > 99) "99+" else unreadUpdatesCount.toString(),
                                             color = MaterialTheme.colorScheme.onError,
-                                            fontSize = 7.5.sp,
-                                            lineHeight = 8.5.sp,
+                                            fontSize = 8.sp,
+                                            lineHeight = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
@@ -500,8 +409,8 @@ fun KototoroBottomNav(
                             Text(
                                 text = stringResource(item.labelRes),
                                 color = tint,
-                                fontSize = 10.sp,
-                                lineHeight = 11.5.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = if (proximity > 0.5f) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false,
@@ -511,167 +420,6 @@ fun KototoroBottomNav(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CurrentlyReadingMiniBar(
-    session: ActiveReadingSession,
-    accentColor: Color,
-    onOpen: () -> Unit,
-    onResume: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val openInteraction = remember { MutableInteractionSource() }
-    val playInteraction = remember { MutableInteractionSource() }
-    val closeInteraction = remember { MutableInteractionSource() }
-    val barShape = RoundedCornerShape(18.dp)
-    val posterUrl = session.cached.poster
-    val progress = session.progressFraction
-
-    val glassStyle = LocalGlassStyle.current
-    val miniBarAlpha = if (glassStyle.hasWallpaper) 0.84f else 0.94f
-
-    Row(
-        modifier = modifier
-            .height(50.dp)
-            .glassPressScale(openInteraction, pressedScale = 0.985f)
-            .liquidGlass(
-                shape = barShape,
-                containerAlpha = miniBarAlpha,
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
-                accentGlow = false,
-            )
-            .clickable(
-                interactionSource = openInteraction,
-                indication = ripple(bounded = true),
-                onClick = onOpen,
-            )
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 28.dp, height = 38.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(7.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!posterUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = remember(posterUrl) {
-                        ImageRequest.Builder(context)
-                            .data(posterUrl)
-                            .crossfade(true)
-                            .build()
-                    },
-                    contentDescription = session.cached.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.book_2_24px),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = session.cached.name,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val subText = buildString {
-                if (session.lastChaptersRead > 0) {
-                    append("Ch. ${session.lastChaptersRead}")
-                    if (session.cached.totalChapters > 0) {
-                        append("/${session.cached.totalChapters}")
-                    }
-                    append(" • ")
-                }
-                append(session.cached.apiName)
-            }
-            Text(
-                text = subText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (progress != null && progress > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(accentColor),
-                    )
-                }
-            }
-        }
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(32.dp)
-                .glassPressScale(playInteraction, pressedScale = 0.90f)
-                .clip(CircleShape)
-                .background(accentColor)
-                .clickable(
-                    interactionSource = playInteraction,
-                    indication = ripple(bounded = true),
-                    onClick = onResume,
-                ),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.play_arrow_24px),
-                contentDescription = stringResource(R.string.resume_reading),
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(26.dp)
-                .glassPressScale(closeInteraction, pressedScale = 0.90f)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f))
-                .clickable(
-                    interactionSource = closeInteraction,
-                    indication = ripple(bounded = true),
-                    onClick = onDismiss,
-                ),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.close_24px),
-                contentDescription = stringResource(R.string.close),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
-            )
         }
     }
 }

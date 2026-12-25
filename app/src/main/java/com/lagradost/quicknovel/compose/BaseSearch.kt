@@ -6,6 +6,7 @@ import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateTo
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -22,10 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarColors
@@ -59,7 +62,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.recessedTrack
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
+import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.R
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -142,16 +146,24 @@ fun RootBaseSearchBar(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
     val searchShape = CircleShape
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
+    val glassAlpha = if (glassStyle.hasWallpaper) {
+        (glassStyle.containerAlpha * 0.56f + blurBoost).coerceIn(0.28f, 0.64f)
+    } else {
+        (glassStyle.containerAlpha * 0.88f + blurBoost * 0.6f).coerceIn(0.58f, 0.90f)
+    }
     SearchBar(
         windowInsets = windowInsets,
         shape = searchShape,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .recessedTrack(
+            .liquidGlass(
                 shape = searchShape,
-                borderAlpha = if (glassStyle.hasWallpaper) 0.16f else 0.10f,
+                containerAlpha = glassAlpha,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
             )
+            .interactiveFrostTouch(shape = searchShape)
             .semantics { traversalIndex = 0f },
         colors = SearchBarColors(
             containerColor = if (containerColor == Color.Transparent) {
@@ -203,12 +215,10 @@ fun RootBaseSearchBar(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .padding(end = 4.dp)
-                                        .size(30.dp)
+                                        .size(32.dp)
                                         .glassPressScale(clearInteraction, pressedScale = 0.90f)
-                                        .background(
-                                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-                                            CircleShape,
-                                        )
+                                        .liquidGlass(shape = CircleShape)
+                                        .interactiveFrostTouch(shape = CircleShape)
                                         .clickable(
                                             interactionSource = clearInteraction,
                                             indication = ripple(bounded = true),

@@ -399,7 +399,4 @@
     <string name="updates_mark_all_read">Mark all read</string>
     <string name="updates_channel_name">Chapter Updates</string>
     <string name="updates_channel_desc">Notifications when followed novels release new chapters</string>
-    <string name="title_discover">Home</string>
-    <string name="continue_reading">Continue reading</string>
-    <string name="resume_reading">Resume</string>
 </resources>

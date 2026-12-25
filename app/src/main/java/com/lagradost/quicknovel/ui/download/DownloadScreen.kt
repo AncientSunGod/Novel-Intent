@@ -44,11 +44,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -73,11 +75,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -96,8 +101,6 @@ import com.lagradost.cloudstream4.compose.CoverAuraCache
 import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
 import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
-import com.lagradost.cloudstream4.compose.GroupedActionBar
-import com.lagradost.cloudstream4.compose.GroupedActionSlot
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PosterShape
@@ -106,16 +109,13 @@ import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.applyBlurCompat
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
-import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
-import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.MainActivity
 import com.lagradost.quicknovel.R
-import com.lagradost.quicknovel.compose.ActiveReadingSessionStore
 import com.lagradost.quicknovel.compose.CustomFlexibleTopAppBar
 import com.lagradost.quicknovel.compose.IsScrolling
 import com.lagradost.quicknovel.compose.RootBaseSearchBar
@@ -136,6 +136,7 @@ import coil3.compose.AsyncImage
 import com.mihon.material.padding
 import com.mihon.presentation.settings.collectAsState
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -194,22 +195,6 @@ fun DownloadScreen(
         (glassStyle.containerAlpha * 0.72f + blurBoost * 0.5f).coerceIn(0.48f, 0.84f)
     }
     val searchState = rememberTextFieldState()
-    val pageCount = state.categories.size.coerceAtLeast(1)
-    val pagerState = rememberPagerState(
-        initialPage = state.activePage.coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
-        pageCount = { pageCount }
-    )
-    val currentPage = pagerState.currentPage.coerceIn(0, (state.categories.size - 1).coerceAtLeast(0))
-    LaunchedEffect(state.categories.size) {
-        if (pagerState.currentPage >= state.categories.size && state.categories.isNotEmpty()) {
-            pagerState.scrollToPage(state.categories.lastIndex)
-        }
-    }
-    LaunchedEffect(currentPage) {
-        if (state.categories.isNotEmpty()) {
-            onAction(DownloadPageAction.SelectPage(currentPage))
-        }
-    }
 
     Scaffold(
         containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -261,25 +246,69 @@ fun DownloadScreen(
                         windowInsets = WindowInsets(0),
                     )
 
-                    if (state.categories.isNotEmpty() && !state.selectionMode) {
-                        HorizontalTextTab(
-                            pagerState = pagerState,
-                            labels = tabLabels,
-                            containerColor = Color.Transparent,
-                            edgePadding = 8.dp,
-                        )
+                    if (!state.selectionMode) {
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                items(LibraryQuickFilter.entries, key = { it.name }) { filter ->
+                                    val selected = state.quickFilter == filter
+                                    val chipInteraction = remember { MutableInteractionSource() }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier
+                                            .glassPressScale(chipInteraction, pressedScale = 0.94f)
+                                            .liquidGlass(
+                                                shape = CircleShape,
+                                                containerAlpha = if (selected) 0.56f else 0.40f,
+                                                borderAlpha = if (selected) 0.42f else maxOf(glassStyle.borderAlpha, 0.14f),
+                                                accentGlow = selected,
+                                                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Unspecified,
+                                            )
+                                            .interactiveFrostTouch(shape = CircleShape)
+                                            .clickable(
+                                                interactionSource = chipInteraction,
+                                                indication = ripple(bounded = true),
+                                                onClick = { onAction(DownloadPageAction.SetQuickFilter(filter)) },
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = filter.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                                state.sourceFilter?.let { src ->
+                                    item(key = "active_src") {
+                                        ActiveLibraryFilterPill(
+                                            label = src,
+                                            onClear = { onAction(DownloadPageAction.SetSourceFilter(null)) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(0.75.dp)
+                            .height(1.dp)
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
                                         Color.Transparent,
                                         MaterialTheme.colorScheme.onBackground.copy(
-                                            alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.70f, 0.10f) else 0.09f
+                                            alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.70f, 0.10f) else 0.10f
                                         ),
                                         Color.Transparent,
                                     )
@@ -295,9 +324,20 @@ fun DownloadScreen(
     ) { innerPadding ->
         if (state.pages.isEmpty() || state.categories.isEmpty()) return@Scaffold
 
-        val activeSession by ActiveReadingSessionStore.session.collectAsStateWithLifecycle()
-        val dismissedMiniBarId by ActiveReadingSessionStore.dismissedId.collectAsStateWithLifecycle()
-        val isMiniBarVisible = activeSession != null && activeSession?.cached?.id != dismissedMiniBarId
+        val pagerState = rememberPagerState(
+            initialPage = state.activePage.coerceIn(0, (state.categories.size - 1).coerceAtLeast(0)),
+            pageCount = { state.categories.size }
+        )
+
+        val currentPage = pagerState.currentPage.coerceIn(0, state.categories.lastIndex)
+        LaunchedEffect(state.categories.size) {
+            if (pagerState.currentPage >= state.categories.size && state.categories.isNotEmpty()) {
+                pagerState.scrollToPage(state.categories.lastIndex)
+            }
+        }
+        LaunchedEffect(currentPage) {
+            onAction(DownloadPageAction.SelectPage(currentPage))
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
@@ -327,42 +367,121 @@ fun DownloadScreen(
                 )
             }
 
-            if (!state.selectionMode) {
-                val sortInteraction = remember { MutableInteractionSource() }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(end = 16.dp, bottom = if (isMiniBarVisible) 136.dp else 80.dp)
-                        .size(48.dp)
-                        .glassPressScale(sortInteraction, pressedScale = 0.92f)
-                        .liquidGlass(
-                            shape = CircleShape,
-                            containerAlpha = if (hasWallpaper) 0.84f else 0.94f,
-                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                            accentGlow = false,
-                        )
-                        .interactiveFrostTouch(shape = CircleShape)
-                        .clickable(
-                            interactionSource = sortInteraction,
-                            indication = ripple(bounded = true),
-                            onClick = {
-                                if (glassStyle.tactileResponse) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                onAction(DownloadPageAction.ShowSorting)
-                            },
-                        ),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sort_24dp),
-                        contentDescription = stringResource(R.string.filter_dialog_sort_by),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp),
+            // Single NeoQN-style floating Sort By crystal-glass circle right above the sliding category capsule
+            val sortShape = CircleShape
+            val sortInteraction = remember { MutableInteractionSource() }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 148.dp)
+                    .size(54.dp)
+                    .glassPressScale(sortInteraction, pressedScale = 0.92f)
+                    .clip(sortShape)
+                    .liquidGlass(
+                        shape = sortShape,
+                        containerAlpha = if (hasWallpaper) {
+                            (glassStyle.containerAlpha * 0.64f).coerceIn(0.36f, 0.76f)
+                        } else {
+                            (glassStyle.containerAlpha * 0.90f).coerceIn(0.72f, 0.94f)
+                        },
+                        borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
+                        accentGlow = true,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                     )
-                }
+                    .interactiveFrostTouch(shape = sortShape)
+                    .clickable(
+                        interactionSource = sortInteraction,
+                        indication = ripple(),
+                    ) {
+                        if (glassStyle.tactileResponse) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onAction(DownloadPageAction.ShowSorting)
+                    },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sort_24dp),
+                    contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                    modifier = Modifier.size(23.dp),
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
             }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 82.dp),
+            ) {
+                HorizontalTextTab(
+                    pagerState = pagerState,
+                    labels = tabLabels,
+                    containerColor = Color.Transparent,
+                    edgePadding = 10.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryHeaderActionPill(
+    iconRes: Int,
+    contentDescription: String,
+    active: Boolean = false,
+    showBadgeDot: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val glassStyle = LocalGlassStyle.current
+    val pillShape = CircleShape
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(36.dp)
+            .glassPressScale(interactionSource, pressedScale = 0.90f)
+            .liquidGlass(
+                shape = pillShape,
+                containerAlpha = if (active) {
+                    0.26f
+                } else if (glassStyle.hasWallpaper) {
+                    0.48f
+                } else {
+                    0.76f
+                },
+                borderAlpha = if (active) 0.55f else maxOf(glassStyle.borderAlpha, 0.16f),
+                accentGlow = active,
+            )
+            .interactiveFrostTouch(shape = CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+            ),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-5).dp, y = 5.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = CircleShape,
+                    )
+            )
         }
     }
 }
@@ -450,95 +569,145 @@ private fun LibraryHeaderControls(
             )
         }
 
-        var addMenuExpanded by remember { mutableStateOf(false) }
-        var filterMenuExpanded by remember { mutableStateOf(false) }
-        val slots = listOf(
-            GroupedActionSlot(
+        // Exact requested icon order: Tick, Four-square grid, Folder, Plus, Filter (rightmost)
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            LibraryHeaderActionPill(
+                iconRes = if (selectionMode) R.drawable.close_24px else R.drawable.ic_baseline_check_24,
+                contentDescription = if (selectionMode) "Exit selection" else "Multi-select",
+                active = selectionMode,
+                onClick = {
+                    if (selectionMode) {
+                        onAction(DownloadPageAction.ExitSelectionMode)
+                    } else {
+                        onAction(DownloadPageAction.EnterSelectionMode())
+                    }
+                },
+            )
+            LibraryHeaderActionPill(
                 iconRes = R.drawable.ic_baseline_grid_view_24,
                 contentDescription = "Display mode: ${displayMode.label}",
                 active = displayMode != LibraryDisplayMode.List,
                 onClick = { onAction(DownloadPageAction.CycleDisplayMode) },
-            ),
-            GroupedActionSlot(
+            )
+            LibraryHeaderActionPill(
                 iconRes = R.drawable.folder_24px,
                 contentDescription = "Manage categories",
                 onClick = { onAction(DownloadPageAction.ShowManageCategories) },
-            ),
-            GroupedActionSlot(
-                iconRes = R.drawable.ic_baseline_add_24,
-                contentDescription = stringResource(R.string.import_epub),
-                active = addMenuExpanded,
-                onClick = { addMenuExpanded = true },
-                overlay = {
-                    CrystalDropdownMenu(
-                        expanded = addMenuExpanded,
-                        onDismissRequest = { addMenuExpanded = false },
-                    ) {
+            )
+
+            var addMenuExpanded by remember { mutableStateOf(false) }
+            Box {
+                LibraryHeaderActionPill(
+                    iconRes = R.drawable.ic_baseline_add_24,
+                    contentDescription = stringResource(R.string.import_epub),
+                    onClick = { addMenuExpanded = true },
+                )
+                CrystalDropdownMenu(
+                    expanded = addMenuExpanded,
+                    onDismissRequest = { addMenuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.import_epub)) },
+                        onClick = {
+                            addMenuExpanded = false
+                            MainActivity.importEpub()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.import_epubs)) },
+                        onClick = {
+                            addMenuExpanded = false
+                            MainActivity.importEpubs()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.refresh)) },
+                        onClick = {
+                            addMenuExpanded = false
+                            onAction(DownloadPageAction.Refresh)
+                        }
+                    )
+                }
+            }
+
+            var filterMenuExpanded by remember { mutableStateOf(false) }
+            Box {
+                LibraryHeaderActionPill(
+                    iconRes = R.drawable.ic_baseline_tune_24,
+                    contentDescription = "Filter library",
+                    active = hasActiveFilter,
+                    showBadgeDot = hasActiveFilter,
+                    onClick = { filterMenuExpanded = true },
+                )
+                CrystalDropdownMenu(
+                    expanded = filterMenuExpanded,
+                    onDismissRequest = { filterMenuExpanded = false },
+                ) {
+                    LibraryQuickFilter.entries.forEach { filter ->
+                        val selected = quickFilter == filter
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.import_epub)) },
-                            onClick = {
-                                addMenuExpanded = false
-                                MainActivity.importEpub()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.import_epubs)) },
-                            onClick = {
-                                addMenuExpanded = false
-                                MainActivity.importEpubs()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.refresh)) },
-                            onClick = {
-                                addMenuExpanded = false
-                                onAction(DownloadPageAction.Refresh)
-                            }
-                        )
-                    }
-                },
-            ),
-            GroupedActionSlot(
-                iconRes = R.drawable.ic_baseline_tune_24,
-                contentDescription = "Filter & options",
-                active = hasActiveFilter,
-                activeDot = hasActiveFilter,
-                onClick = { filterMenuExpanded = true },
-                overlay = {
-                    CrystalDropdownMenu(
-                        expanded = filterMenuExpanded,
-                        onDismissRequest = { filterMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(
-                                        if (selectionMode) R.drawable.close_24px else R.drawable.ic_baseline_check_24
-                                    ),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp),
+                            text = {
+                                Text(
+                                    text = filter.label,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
                             },
-                            text = { Text(if (selectionMode) "Exit selection" else "Select items") },
+                            trailingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_baseline_check_24),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else null,
                             onClick = {
                                 filterMenuExpanded = false
-                                if (selectionMode) {
-                                    onAction(DownloadPageAction.ExitSelectionMode)
-                                } else {
-                                    onAction(DownloadPageAction.EnterSelectionMode())
-                                }
+                                onAction(DownloadPageAction.SetQuickFilter(filter))
                             },
                         )
+                    }
+                    if (availableSources.isNotEmpty()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        LibraryQuickFilter.entries.forEach { filter ->
-                            val selected = quickFilter == filter
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "All sources",
+                                    fontWeight = if (sourceFilter == null) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (sourceFilter == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            trailingIcon = if (sourceFilter == null) {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_baseline_check_24),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                filterMenuExpanded = false
+                                onAction(DownloadPageAction.SetSourceFilter(null))
+                            },
+                        )
+                        availableSources.forEach { api ->
+                            val selected = sourceFilter == api
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = filter.label,
+                                        text = api,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 trailingIcon = if (selected) {
@@ -553,105 +722,37 @@ private fun LibraryHeaderControls(
                                 } else null,
                                 onClick = {
                                     filterMenuExpanded = false
-                                    onAction(DownloadPageAction.SetQuickFilter(filter))
+                                    onAction(DownloadPageAction.SetSourceFilter(api))
                                 },
                             )
                         }
-                        if (availableSources.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "All sources",
-                                        fontWeight = if (sourceFilter == null) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (sourceFilter == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    )
-                                },
-                                trailingIcon = if (sourceFilter == null) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_baseline_check_24),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else null,
-                                onClick = {
-                                    filterMenuExpanded = false
-                                    onAction(DownloadPageAction.SetSourceFilter(null))
-                                },
-                            )
-                            availableSources.forEach { api ->
-                                val selected = sourceFilter == api
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = api,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingIcon = if (selected) {
-                                        {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_baseline_check_24),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        filterMenuExpanded = false
-                                        onAction(DownloadPageAction.SetSourceFilter(api))
-                                    },
-                                )
-                            }
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        if (hasActiveFilter) {
-                            DropdownMenuItem(
-                                text = { Text("Clear filters") },
-                                onClick = {
-                                    filterMenuExpanded = false
-                                    onAction(DownloadPageAction.SetQuickFilter(LibraryQuickFilter.All))
-                                    onAction(DownloadPageAction.SetSourceFilter(null))
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            text = {
-                                Text(
-                                    text = "Bulk migrate sources...",
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            onClick = {
-                                filterMenuExpanded = false
-                                onAction(DownloadPageAction.OpenBulkMigrate())
-                            },
-                        )
                     }
-                },
-            ),
-        )
-        GroupedActionBar(
-            actions = slots,
-            height = 38.dp,
-            slotWidth = 36.dp,
-        )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = "Bulk migrate sources...",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        onClick = {
+                            filterMenuExpanded = false
+                            onAction(DownloadPageAction.OpenBulkMigrate())
+                        },
+                    )
+                }
+            }
+        }
+        }
     }
 }
 
@@ -2100,15 +2201,19 @@ fun DownloadRow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
-                        .editorialCard(shape = RoundedCornerShape(24.dp), tone = 1)
+                        .liquidGlass(shape = GlassCardShape(), accentGlow = true)
+                        .interactiveFrostTouch(shape = GlassCardShape())
                         .padding(horizontal = 32.dp, vertical = 28.dp),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(58.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                            .size(64.dp)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                borderAlpha = 0.28f,
+                            ),
                     ) {
                         Icon(
                             painter = painterResource(
@@ -2116,7 +2221,7 @@ fun DownloadRow(
                                 else R.drawable.ic_baseline_bookmark_24
                             ),
                             contentDescription = null,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(30.dp),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -2154,6 +2259,16 @@ fun DownloadRow(
                 }
             }
         } else {
+            val spotlightBook = remember(row, selectionMode) {
+                if (selectionMode || row.sorted.size < 2) {
+                    null
+                } else {
+                    row.sorted
+                        .asSequence()
+                        .mapNotNull { row.data[it] }
+                        .firstOrNull { it.lastChaptersRead > 0 || it.downloadState != null }
+                }
+            }
             SearchList(
                 isRow = isRow,
                 compactGrid = compactGrid,
@@ -2177,7 +2292,27 @@ fun DownloadRow(
                     searchAction(SearchResponseAction(book, SearchResponseOperation.AskDelete))
                 },
                 bottomContentPadding = 160.dp,
-                header = null,
+                header = spotlightBook?.let { book ->
+                    {
+                        ContinueReadingSpotlight(
+                            response = book,
+                            onRead = {
+                                searchAction(
+                                    SearchResponseAction(
+                                        book,
+                                        if (book.downloadState != null) SearchResponseOperation.Read
+                                        else SearchResponseOperation.Open,
+                                    )
+                                )
+                            },
+                            onOpenInfo = {
+                                searchAction(
+                                    SearchResponseAction(book, SearchResponseOperation.Open)
+                                )
+                            },
+                        )
+                    }
+                },
                 footer = if (isDownloadsTab) {
                     if (isRow) ::RowFooter else ::BoxFooter
                 } else {
@@ -2235,7 +2370,17 @@ private fun ContinueReadingSpotlight(
             .fillMaxWidth()
             .padding(bottom = 6.dp)
             .glassPressScale(interactionSource, pressedScale = 0.975f)
-            .editorialCard(shape = cardShape, tone = 1)
+            .liquidGlass(
+                shape = cardShape,
+                containerAlpha = if (glassStyle.hasWallpaper) {
+                    (glassStyle.containerAlpha * 0.72f).coerceIn(0.42f, 0.84f)
+                } else {
+                    (glassStyle.containerAlpha * 0.96f).coerceIn(0.76f, 0.96f)
+                },
+                borderAlpha = maxOf(glassStyle.borderAlpha * 1.25f, 0.24f),
+                accentGlow = true,
+                tint = glowTint.copy(alpha = 0.14f),
+            )
             .interactiveFrostTouch(spotlightColor = glowTint, shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,

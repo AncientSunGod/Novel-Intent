@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,13 +26,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,20 +61,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.ripple
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.compose.ActionDialog
-import com.lagradost.cloudstream4.compose.EditorialSectionHeader
-import com.lagradost.cloudstream4.compose.GroupedActionBar
-import com.lagradost.cloudstream4.compose.GroupedActionSlot
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
 import com.lagradost.cloudstream4.compose.applyBlurCompat
-import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
+import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.R
 import com.lagradost.quicknovel.compose.BaseSearchBar
+import com.lagradost.quicknovel.compose.IsScrolling
 import com.lagradost.quicknovel.ui.common.SearchList
 import com.lagradost.quicknovel.ui.common.SearchResponseAction
 import com.lagradost.quicknovel.ui.common.SearchResponseOperation
@@ -114,16 +118,61 @@ fun HistoryScreen(
     val historyIsRow = settings.history.isRow
     val historyIsRowState by historyIsRow.collectAsState()
 
+    var fabExpanded by remember { mutableStateOf(false) }
     HistoryDialog(state.dialog, action)
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null)
     val hasWallpaper = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.hasWallpaper
     Scaffold(
         containerColor = if (hasWallpaper) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
+        floatingActionButton = {
+            val sortInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(bottom = 86.dp)
+                    .glassPressScale(sortInteraction, pressedScale = 0.96f)
+                    .liquidGlass(
+                        shape = CircleShape,
+                        containerAlpha = 0.80f,
+                        borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha * 1.25f, 0.26f),
+                        accentGlow = true,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                    )
+                    .interactiveFrostTouch(shape = CircleShape)
+                    .clickable(
+                        interactionSource = sortInteraction,
+                        indication = androidx.compose.material3.ripple(),
+                        onClick = { action(ShowSorting) },
+                    )
+                    .padding(
+                        horizontal = if (fabExpanded) 18.dp else 14.dp,
+                        vertical = 13.dp,
+                    ),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sort_24dp),
+                    contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                androidx.compose.animation.AnimatedVisibility(visible = fabExpanded) {
+                    Text(
+                        text = stringResource(R.string.filter_dialog_sort_by),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+        },
         topBar = {
             BaseSearchBar(
                 content = {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                 },
                 onQueryChange = { query ->
                     action(Search(query))
@@ -132,42 +181,60 @@ fun HistoryScreen(
                     action(Search(query))
                 },
                 trailingIcon = {
-                    val sortDescription = stringResource(R.string.filter_dialog_sort_by)
-                    val moreOptionsDescription = stringResource(R.string.history_more_options)
-                    val viewToggleDescription = stringResource(
-                        if (historyIsRowState) R.string.grid_view else R.string.list_view
-                    )
-                    val headerActions = remember(
-                        historyIsRowState,
-                        sortDescription,
-                        moreOptionsDescription,
-                        viewToggleDescription,
-                    ) {
-                        listOf(
-                            GroupedActionSlot(
-                                iconRes = R.drawable.ic_sort_24dp,
-                                contentDescription = sortDescription,
-                                onClick = { action(ShowSorting) },
-                            ),
-                            GroupedActionSlot(
-                                iconRes = R.drawable.clear_all_24px,
-                                contentDescription = moreOptionsDescription,
-                                onClick = { action(AskDeleteAll) },
-                            ),
-                            GroupedActionSlot(
-                                iconRes = if (historyIsRowState) R.drawable.ic_baseline_grid_view_24 else R.drawable.ic_baseline_list_24,
-                                contentDescription = viewToggleDescription,
-                                active = !historyIsRowState,
-                                onClick = { historyIsRow.set(!historyIsRowState) },
-                            ),
-                        )
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier.padding(end = 6.dp),
+                        ) {
+                            val clearAllInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .glassPressScale(clearAllInteraction, pressedScale = 0.90f)
+                                    .liquidGlass(shape = CircleShape)
+                                    .interactiveFrostTouch(shape = CircleShape)
+                                    .clickable(
+                                        interactionSource = clearAllInteraction,
+                                        indication = ripple(bounded = true),
+                                        onClick = { action(AskDeleteAll) },
+                                    ),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.clear_all_24px),
+                                    contentDescription = stringResource(R.string.history_more_options),
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            val layoutInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .glassPressScale(layoutInteraction, pressedScale = 0.90f)
+                                    .liquidGlass(
+                                        shape = CircleShape,
+                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                        borderAlpha = 0.28f,
+                                    )
+                                    .interactiveFrostTouch(shape = CircleShape)
+                                    .clickable(
+                                        interactionSource = layoutInteraction,
+                                        indication = ripple(bounded = true),
+                                        onClick = { historyIsRow.set(!historyIsRowState) },
+                                    ),
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (historyIsRowState) R.drawable.ic_baseline_grid_view_24 else R.drawable.ic_baseline_list_24),
+                                    contentDescription = stringResource(if (historyIsRowState) R.string.grid_view else R.string.list_view),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                        }
                     }
-                    GroupedActionBar(
-                        actions = headerActions,
-                        height = 36.dp,
-                        slotWidth = 36.dp,
-                        modifier = Modifier.padding(end = 6.dp),
-                    )
                 },
                 scrollBehavior = scrollBehavior,
                 leadingIcon = {
@@ -183,6 +250,11 @@ fun HistoryScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { innerPadding ->
         val lazyGridState: LazyGridState = rememberLazyGridState()
+        lazyGridState.IsScrolling(up = {
+            fabExpanded = true
+        }, down = {
+            fabExpanded = false
+        })
 
         val contentPaddingModifier = Modifier
             .fillMaxSize()
@@ -210,13 +282,14 @@ fun HistoryScreen(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                     modifier = Modifier
-                        .editorialCard(shape = RoundedCornerShape(24.dp), tone = 1)
+                        .liquidGlass(shape = RoundedCornerShape(26.dp), accentGlow = true)
+                        .interactiveFrostTouch(shape = RoundedCornerShape(26.dp))
                         .padding(horizontal = 32.dp, vertical = 28.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(56.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -249,11 +322,88 @@ fun HistoryScreen(
                 state = state.history,
                 searchAction = searchAction,
                 header = {
-                    EditorialSectionHeader(
-                        title = "Recently read",
-                        countBadge = "${state.history.sorted.size}",
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-                    )
+                    val featuredBook = remember(state.history) {
+                        state.history.sorted.firstOrNull()?.let { state.history.data[it] }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (featuredBook != null && state.history.sorted.size > 1) {
+                            HistoryJumpBackSpotlight(
+                                item = featuredBook,
+                                onRead = {
+                                    action(
+                                        ResultAction(
+                                            SearchResponseAction(
+                                                featuredBook,
+                                                if (featuredBook.downloadState != null) SearchResponseOperation.Read else SearchResponseOperation.Stream,
+                                            )
+                                        )
+                                    )
+                                },
+                                onOpen = {
+                                    action(ResultAction(SearchResponseAction(featuredBook, SearchResponseOperation.Open)))
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(shape = CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_baseline_history_24),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                                Text(
+                                    text = "RECENTLY READ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = if (historyIsRowState) "List" else "Grid",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
+                                        .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape)
+                                        .padding(horizontal = 9.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = "${state.history.sorted.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 },
                 onSwipeOpen = { item ->
                     action(
@@ -298,7 +448,12 @@ private fun HistoryJumpBackSpotlight(
         modifier = Modifier
             .fillMaxWidth()
             .glassPressScale(interactionSource, pressedScale = 0.975f)
-            .editorialCard(shape = cardShape, tone = 1)
+            .liquidGlass(
+                shape = cardShape,
+                borderAlpha = maxOf(glassStyle.borderAlpha * 1.25f, 0.24f),
+                accentGlow = true,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            )
             .interactiveFrostTouch(shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,

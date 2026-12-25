@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,10 +57,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -92,11 +96,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -120,11 +126,9 @@ import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
-import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
-import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.UIPreferences
 import com.lagradost.cloudstream4.rememberAppSettings
@@ -438,11 +442,20 @@ object SettingScreen : SearchableSettings {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val searchShape = CircleShape
+                    val searchAlpha = if (glassStyle.hasWallpaper) {
+                        (glassStyle.containerAlpha * 0.60f).coerceIn(0.32f, 0.72f)
+                    } else {
+                        (glassStyle.containerAlpha * 0.86f).coerceIn(0.45f, 0.92f)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
-                            .recessedTrack(shape = searchShape)
+                            .height(52.dp)
+                            .liquidGlass(
+                                shape = searchShape,
+                                containerAlpha = searchAlpha,
+                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                            )
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -450,7 +463,7 @@ object SettingScreen : SearchableSettings {
                         Icon(
                             painter = painterResource(R.drawable.search_icon),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
                         Box(
@@ -486,10 +499,11 @@ object SettingScreen : SearchableSettings {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(30.dp)
                                     .glassPressScale(clearInteraction, pressedScale = 0.88f)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .liquidGlass(shape = CircleShape)
+                                    .interactiveFrostTouch(shape = CircleShape)
                                     .clickable(
                                         interactionSource = clearInteraction,
                                         indication = ripple(),
@@ -508,14 +522,19 @@ object SettingScreen : SearchableSettings {
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .border(
+                                        0.75.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                        CircleShape,
+                                    )
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = "v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
@@ -543,13 +562,13 @@ object SettingScreen : SearchableSettings {
                             end = 16.dp,
                         )
                         .verticalScroll(rememberScrollState())
-                        .padding(bottom = 156.dp)
+                        .padding(bottom = 112.dp)
                         .navigationBarsPadding(),
                 ) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1),
+                            .liquidGlass(shape = GlassCardShape()),
                         color = Color.Transparent,
                     ) {
                         SettingSearchResults(
@@ -562,6 +581,8 @@ object SettingScreen : SearchableSettings {
                     }
                 }
             } else {
+                val presets = UIPreferences.APPEARANCE_PRESETS
+
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val columns = if (maxWidth >= 600.dp) 3 else 2
                     val rows = remember(SettingCategory.entries, columns) {
@@ -574,9 +595,9 @@ object SettingScreen : SearchableSettings {
                             start = 16.dp,
                             end = 16.dp,
                             top = innerPadding.calculateTopPadding() + 2.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 156.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 112.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item(key = "hero_control_card") {
                             HeroControlCard(
@@ -589,6 +610,60 @@ object SettingScreen : SearchableSettings {
                                 onCheckUpdates = onCheckUpdates,
                                 onOpenCategory = onSelectCategory,
                             )
+                        }
+
+                        item(key = "chapter_updates_banner") {
+                            val chapterUpdatesEnabled by settings.updates.chapterUpdatesEnabled.collectAsState()
+                            val chapterIntervalHours by settings.updates.chapterUpdateIntervalHours.collectAsState()
+                            ChapterUpdatesQuickCard(
+                                followedCount = updateSnapshot.followed.size,
+                                unreadCount = updateSnapshot.unreadCount,
+                                backgroundEnabled = chapterUpdatesEnabled,
+                                intervalHours = chapterIntervalHours,
+                                onOpenUpdateCentre = {
+                                    activity?.navigate(R.id.navigation_updates)
+                                },
+                                onOpenScheduleSettings = {
+                                    onSelectCategory(SettingCategory.BackupAndUpdates)
+                                },
+                            )
+                        }
+
+                        item(key = "quick_presets_strip") {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                items(presets, key = { it.id }) { preset ->
+                                    AppearancePresetChip(
+                                        preset = preset,
+                                        onClick = {
+                                            settings.ui.applyAppearancePreset(preset.id)
+                                            showToast("Applied ${preset.label} preset", Toast.LENGTH_SHORT)
+                                        },
+                                    )
+                                }
+                                item(key = "quick_clear_cache") {
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidGlass(
+                                                shape = CircleShape,
+                                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                                                accentGlow = true,
+                                            )
+                                            .interactiveFrostTouch(shape = CircleShape)
+                                            .clickable(enabled = !clearingCache, onClick = onClearCache)
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = if (clearingCache) "Clearing…" else "Clear Cache · ${formatByteSize(cacheBytes)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         items(
@@ -2443,6 +2518,7 @@ private fun AppearancePresetChip(
     preset: UIPreferences.AppearancePreset,
     onClick: () -> Unit,
 ) {
+    val glassStyle = LocalGlassStyle.current
     val bgColor = remember(preset.backgroundColor) { Color(preset.backgroundColor) }
     val accentStart = remember(preset.accentColor) { Color(preset.accentColor) }
     val accentEnd = remember(preset.gradientEndColor, preset.accentColor) {
@@ -2451,7 +2527,20 @@ private fun AppearancePresetChip(
 
     Row(
         modifier = Modifier
-            .recessedTrack(shape = CircleShape)
+            .liquidGlass(
+                shape = CircleShape,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+            )
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        accentStart.copy(alpha = 0.12f),
+                        Color.Transparent,
+                    )
+                ),
+                CircleShape,
+            )
+            .interactiveFrostTouch(spotlightColor = accentStart, shape = CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2480,7 +2569,7 @@ private fun AppearancePresetChip(
             text = preset.label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
         )
     }
@@ -2497,85 +2586,161 @@ private fun HeroControlCard(
     onCheckUpdates: () -> Unit,
     onOpenCategory: (SettingCategory) -> Unit,
 ) {
-    val statusSummary = remember(installedExtCount, cacheBytes) {
-        buildString {
-            append("v${BuildConfig.VERSION_NAME}")
-            if (installedExtCount > 0) append(" · $installedExtCount plugins")
-            if (cacheBytes > 0L) append(" · ${formatByteSize(cacheBytes)}")
-        }
-    }
-    Row(
+    val glassStyle = LocalGlassStyle.current
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .liquidGlass(
+                shape = GlassCardShape(),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
+                accentGlow = true,
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0D111A))
+                    .border(
+                        width = 0.75.dp,
+                        color = Color(0xFFA5D8F3).copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(14.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.novel_intent_brand_mark),
+                    contentDescription = "Novel Intent logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "Novel Intent · Crystal Glass Reader",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (updateCheck?.shouldUpdate == true) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        }
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable(enabled = !checkingUpdates, onClick = onCheckUpdates)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = when {
+                        checkingUpdates -> "Checking…"
+                        updateCheck?.shouldUpdate == true -> "Update v${updateCheck.updateVersion}"
+                        updateCheck != null -> "Up to date"
+                        else -> "Check Updates"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (updateCheck?.shouldUpdate == true) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                )
+            }
+        }
+
+        Row(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0D111A))
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HeroStatTile(
+                label = "Extensions",
+                value = "$installedExtCount active",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCategory(SettingCategory.Sources) },
+            )
+            HeroStatTile(
+                label = "Read Time",
+                value = if (totalReadMs > 0L) formatReadingDuration(totalReadMs) else "0m",
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCategory(SettingCategory.Reader) },
+            )
+            HeroStatTile(
+                label = "Cache",
+                value = formatByteSize(cacheBytes),
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenCategory(SettingCategory.Storage) },
+            )
+        }
+
+        val opacityPct = (glassStyle.containerAlpha * 100f).toInt().coerceIn(0, 100)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))
                 .border(
                     width = 0.75.dp,
-                    color = Color(0xFFA5D8F3).copy(alpha = 0.24f),
-                    shape = RoundedCornerShape(12.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painter = painterResource(R.drawable.novel_intent_brand_mark),
-                contentDescription = "Novel Intent logo",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = statusSummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(
-                    if (updateCheck?.shouldUpdate == true) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    }
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f),
+                    shape = CircleShape,
                 )
-                .clickable(enabled = !checkingUpdates, onClick = onCheckUpdates)
+                .clickable { onOpenCategory(SettingCategory.Appearance) }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Text(
+                    text = "Crystal Glass · Blur ${glassStyle.glassBlurPercent}% · Frost $opacityPct%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
-                text = when {
-                    checkingUpdates -> "Checking…"
-                    updateCheck?.shouldUpdate == true -> "Update v${updateCheck.updateVersion}"
-                    updateCheck != null -> "Up to date"
-                    else -> "Check Updates"
-                },
-                style = MaterialTheme.typography.labelMedium,
+                text = "Studio",
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (updateCheck?.shouldUpdate == true) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }
@@ -2590,10 +2755,16 @@ private fun ChapterUpdatesQuickCard(
     onOpenUpdateCentre: () -> Unit,
     onOpenScheduleSettings: () -> Unit,
 ) {
+    val glassStyle = LocalGlassStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
+            .liquidGlass(
+                shape = GlassCardShape(),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                accentGlow = unreadCount > 0,
+            )
+            .interactiveFrostTouch(shape = GlassCardShape())
             .clickable(onClick = onOpenUpdateCentre)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2603,7 +2774,12 @@ private fun ChapterUpdatesQuickCard(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                    shape = RoundedCornerShape(12.dp),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -2643,14 +2819,15 @@ private fun ChapterUpdatesQuickCard(
         }
         Box(
             modifier = Modifier
-                .recessedTrack(shape = CircleShape)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                 .clickable(onClick = onOpenScheduleSettings)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             Text(
                 text = "Schedule",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
@@ -2663,10 +2840,14 @@ private fun CommunityProjectLinksBar(
     onOpenDiscord: () -> Unit,
     onOpenNotices: () -> Unit,
 ) {
+    val glassStyle = LocalGlassStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .editorialCard(shape = RoundedCornerShape(18.dp), tone = 0)
+            .liquidGlass(
+                shape = GlassCardShape(),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+            )
             .padding(vertical = 6.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2747,7 +2928,14 @@ private fun HeroStatTile(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .recessedTrack(shape = RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+            .border(
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                shape = RoundedCornerShape(14.dp),
+            )
+            .interactiveFrostTouch(shape = RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2771,6 +2959,28 @@ private fun HeroStatTile(
     }
 }
 
+private fun folderCardShape(cornerRadiusPx: Float, tabHeightPx: Float): Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val r = cornerRadiusPx.coerceIn(12f, minOf(w, h) * 0.2f)
+    val tabH = tabHeightPx.coerceIn(6f, h * 0.16f)
+    val tabW = (w * 0.44f).coerceAtLeast(r * 2.2f)
+    val slope = tabH * 0.85f
+
+    moveTo(0f, r)
+    quadraticTo(0f, 0f, r, 0f)
+    lineTo((tabW - slope).coerceAtLeast(r), 0f)
+    quadraticTo(tabW, 0f, tabW + slope * 0.6f, tabH * 0.55f)
+    lineTo(tabW + slope, tabH)
+    lineTo(w - r, tabH)
+    quadraticTo(w, tabH, w, tabH + r)
+    lineTo(w, h - r)
+    quadraticTo(w, h, w - r, h)
+    lineTo(r, h)
+    quadraticTo(0f, h, 0f, h - r)
+    close()
+}
+
 @Composable
 private fun SettingCategoryFolderCard(
     category: SettingCategory,
@@ -2781,7 +2991,8 @@ private fun SettingCategoryFolderCard(
 ) {
     val glassStyle = LocalGlassStyle.current
     val compact = glassStyle.compactDensity
-    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val cardRadius = (glassStyle.cornerRadiusDp + 4).coerceIn(18, 28).dp
+    val cardShape = remember(cardRadius) { RoundedCornerShape(cardRadius) }
 
     val categoryAccent = when (category) {
         SettingCategory.Appearance -> MaterialTheme.colorScheme.primary
@@ -2795,7 +3006,12 @@ private fun SettingCategoryFolderCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .editorialCard(shape = cardShape, tone = 1)
+            .liquidGlass(
+                shape = cardShape,
+                tint = categoryAccent.copy(alpha = 0.12f),
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                accentGlow = glassStyle.accentGlow,
+            )
             .clickable(onClick = onClick)
             .padding(if (compact) 14.dp else 16.dp),
     ) {
@@ -2810,21 +3026,27 @@ private fun SettingCategoryFolderCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(if (compact) 38.dp else 42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(categoryAccent.copy(alpha = 0.16f)),
+                        .size(if (compact) 42.dp else 46.dp)
+                        .clip(CircleShape)
+                        .background(categoryAccent.copy(alpha = 0.18f))
+                        .border(
+                            width = 1.dp,
+                            color = categoryAccent.copy(alpha = 0.36f),
+                            shape = CircleShape,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(category.iconRes),
                         contentDescription = null,
                         tint = categoryAccent,
-                        modifier = Modifier.size(21.dp),
+                        modifier = Modifier.size(23.dp),
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .recessedTrack(shape = CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(

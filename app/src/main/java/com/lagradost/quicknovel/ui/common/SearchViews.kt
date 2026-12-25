@@ -36,9 +36,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -79,7 +77,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import coil3.compose.AsyncImage
-import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PillShape
@@ -88,7 +85,6 @@ import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDragHighlight
 import com.lagradost.cloudstream4.compose.crystalSiblingDepth
-import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
@@ -121,7 +117,7 @@ fun SearchList(
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     if (isRow) {
         SearchListRow(
@@ -164,7 +160,7 @@ fun SearchList(
     modifier: Modifier,
     items: ImmutableList<ImmutableSearchResponse>,
     searchAction: (SearchResponseAction) -> Unit,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     if (isRow) {
         SearchListRow(
@@ -191,7 +187,7 @@ fun SearchListRow(
     modifier: Modifier,
     items: ImmutableList<ImmutableSearchResponse>,
     searchAction: (SearchResponseAction) -> Unit,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (isLandscape) 2 else 1),
@@ -226,7 +222,7 @@ fun SearchListRow(
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     val perfMode = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.performanceMode
     var activeDragKey by remember { mutableStateOf<Any?>(null) }
@@ -462,33 +458,19 @@ fun SearchResponseRow(
                     base
                 }
             }
-            .heightIn(min = if (glassStyle.compactDensity) 84.dp else 94.dp)
+            .heightIn(min = if (glassStyle.compactDensity) 88.dp else 98.dp)
             .glassPressScale(rowInteractionSource, pressedScale = 0.976f)
-            .let { mod ->
-                if (activeSwipeProgress > 0.02f) {
-                    mod
-                        .liquidGlass(
-                            shape = rowShape,
-                            containerAlpha = 0.72f,
-                            borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
-                            accentGlow = true,
-                            tint = activeSwipeAccent.copy(alpha = 0.14f * activeSwipeProgress),
-                            drawBorder = !hasStatusRing,
-                        )
-                        .crystalDragHighlight(
-                            dragProgress = activeSwipeProgress,
-                            accentColor = activeSwipeAccent,
-                            shape = rowShape,
-                            dragDirection = if (swipeOffsetX.value >= 0f) 1f else -1f,
-                        )
-                } else {
-                    mod.editorialCard(
-                        shape = rowShape,
-                        tone = 0,
-                        borderAlpha = if (hasStatusRing) 0f else 0.10f,
-                    )
-                }
-            }
+            .liquidGlass(
+                shape = rowShape,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                drawBorder = !hasStatusRing,
+            )
+            .crystalDragHighlight(
+                dragProgress = activeSwipeProgress,
+                accentColor = activeSwipeAccent,
+                shape = rowShape,
+                dragDirection = if (swipeOffsetX.value >= 0f) 1f else -1f,
+            )
             .interactiveFrostTouch(shape = rowShape)
             .combinedClickable(
                 interactionSource = rowInteractionSource,
@@ -650,8 +632,18 @@ fun SearchResponseRow(
                 .align(Alignment.CenterVertically)
                 .padding(horizontal = 12.dp)
                 .weight(1.0f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            if (response.apiName.isNotBlank()) {
+                Text(
+                    text = response.apiName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 response.name,
                 maxLines = 2,
@@ -663,23 +655,40 @@ fun SearchResponseRow(
             )
 
             val chaptersEnding = stringResource(
-                if (response.chapters == 1) R.string.chapter else R.string.chapters
+                if (response.chapters == 1) {
+                    R.string.chapter
+                } else {
+                    R.string.chapters
+                }
             )
 
-            val detailPart = if (response.downloadState != null) {
+            val text = if (response.downloadState != null) {
                 val downloadState = response.downloadState
-                when {
-                    downloadState.chapterProgress != null ->
-                        "${downloadState.chapterProgress.progress}/${downloadState.chapterProgress.total} $chaptersEnding"
-                    downloadState.downloadedBytes != downloadState.totalBytes ->
-                        "${formatFileSize(copyContext, downloadState.downloadedBytes)} / ${formatFileSize(copyContext, downloadState.totalBytes)}"
-                    !response.isImported && response.chapters != null -> {
-                        val downloaded = downloadState.totalDownloadedAfterOffset
-                        val chapters = response.chapters
-                        if (downloaded != chapters) "$downloaded/$chapters $chaptersEnding"
-                        else "$chapters $chaptersEnding"
+
+                if (downloadState.chapterProgress != null) {
+                    "${downloadState.chapterProgress.progress}/${downloadState.chapterProgress.total} $chaptersEnding"
+                } else if (downloadState.downloadedBytes != downloadState.totalBytes) {
+                    val prefixText = "${
+                        formatFileSize(
+                            LocalContext.current,
+                            downloadState.downloadedBytes
+                        )
+                    } / ${formatFileSize(LocalContext.current, downloadState.totalBytes)}"
+                    "$prefixText $chaptersEnding"
+                } else if (!response.isImported) {
+                    val downloaded = downloadState.totalDownloadedAfterOffset
+                    val chapters = response.chapters
+                    if (chapters != null) {
+                        if (downloaded != chapters) {
+                            "$downloaded/$chapters $chaptersEnding"
+                        } else {
+                            "$chapters $chaptersEnding"
+                        }
+                    } else {
+                        null
                     }
-                    else -> null
+                } else {
+                    null
                 }
             } else if (response.chapters != null) {
                 "${response.lastChaptersRead}/${response.chapters} $chaptersEnding"
@@ -687,6 +696,23 @@ fun SearchResponseRow(
                 response.latestChapterName
             }
 
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            response.downloadState?.estimateDownloadTimeFormat?.let { text ->
+                Text(
+                    text = text,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
+            }
             val rowProgress = remember(response.downloadPercentage, response.chapters, response.lastChaptersRead, response.id, response.downloadState) {
                 val raw = when {
                     response.downloadState != null -> response.downloadPercentage
@@ -696,229 +722,167 @@ fun SearchResponseRow(
                 }
                 raw?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
             }
-
-            val secondaryLine = remember(response.apiName, detailPart, response.downloadState?.estimateDownloadTimeFormat) {
-                listOfNotNull(
-                    response.apiName.takeIf { it.isNotBlank() },
-                    detailPart?.takeIf { it.isNotBlank() },
-                    response.downloadState?.estimateDownloadTimeFormat?.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-            }
-
-            if (secondaryLine.isNotEmpty()) {
-                Text(
-                    text = secondaryLine,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
             if (rowProgress != null && rowProgress > 0f) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(rowProgress)
-                            .fillMaxHeight()
+                            .weight(1f)
+                            .height(3.5.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(rowProgress)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                    Text(
+                        text = "${(rowProgress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
         }
 
-        val addedCount = if (response.downloadState != null && response.epubSize != null) {
-            (response.downloadState.totalDownloadedAfterOffset - response.epubSize).takeIf { it > 0 }
-        } else null
-        val isActiveDownload = response.downloadState?.downloadStatus?.let { status ->
-            status == BookDownloadStatus.Downloading ||
-                status == BookDownloadStatus.Pending ||
-                status == BookDownloadStatus.Paused ||
-                status == BookDownloadStatus.Failed
-        } == true
+        Spacer(
+            Modifier
+                .width(5.dp)
+                .weight(0.01f)
+        )
 
-        if (!selectionMode) {
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+        if (response.downloadState != null && response.epubSize != null) {
+            val afterOffset = response.downloadState.totalDownloadedAfterOffset
+            val added = afterOffset - response.epubSize
+            if (added > 0) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .padding(vertical = 3.dp, horizontal = 9.dp)
                 ) {
-                    if (addedCount != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                                .padding(vertical = 2.dp, horizontal = 7.dp)
-                        ) {
-                            Text(
-                                text = "+$addedCount",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
+                    Text(
+                        text = "+$added",
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
 
-                    if (isActiveDownload && response.downloadState != null && !response.isImported) {
-                        RefreshButton(response, action)
-                    }
+        // Exact frosted circular Box pills (eliminating 48dp IconButton hitbox/border overlap)
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                val copyInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .glassPressScale(copyInteraction, pressedScale = 0.90f)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            containerAlpha = 0.52f,
+                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                        )
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = copyInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = {
+                                com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
+                                    copyContext,
+                                    response.name,
+                                )
+                            },
+                        ),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_content_copy_24),
+                        contentDescription = stringResource(R.string.copy_novel_name),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
 
-                    var menuExpanded by remember { mutableStateOf(false) }
-                    val menuInteraction = remember { MutableInteractionSource() }
-                    Box {
+                if (response.downloadState != null) {
+                    RefreshButton(response, action)
+                } else {
+                    if (response.id != null) {
+                        val deleteInteraction = remember { MutableInteractionSource() }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
+                                .glassPressScale(deleteInteraction, pressedScale = 0.90f)
+                                .liquidGlass(
+                                    shape = CircleShape,
+                                    containerAlpha = 0.52f,
+                                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                                )
+                                .interactiveFrostTouch(shape = CircleShape)
                                 .clickable(
-                                    interactionSource = menuInteraction,
+                                    interactionSource = deleteInteraction,
                                     indication = ripple(bounded = true),
-                                    onClick = { menuExpanded = true },
+                                    onClick = {
+                                        action(
+                                            SearchResponseAction(
+                                                response, SearchResponseOperation.AskDelete
+                                            )
+                                        )
+                                    },
                                 ),
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_baseline_more_vert_24),
-                                contentDescription = "More actions",
+                                painter = painterResource(R.drawable.delete_24px),
+                                contentDescription = stringResource(R.string.remove_history),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                         }
-                        CrystalDropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (response.downloadState != null) R.drawable.book_2_24px
-                                            else R.drawable.play_arrow_24px
-                                        ),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                text = {
-                                    Text(
-                                        text = if (response.downloadState != null) {
-                                            stringResource(R.string.read_epub)
-                                        } else {
-                                            stringResource(R.string.stream_read)
-                                        },
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    action(
-                                        SearchResponseAction(
-                                            response,
-                                            if (response.downloadState != null) SearchResponseOperation.Read
-                                            else SearchResponseOperation.Stream,
-                                        )
-                                    )
-                                },
+                    }
+
+                    val streamInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .glassPressScale(streamInteraction, pressedScale = 0.90f)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                containerAlpha = 0.42f,
+                                borderAlpha = 0.40f,
+                                accentGlow = true,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
                             )
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_baseline_menu_book_24),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                text = { Text("Details") },
+                            .interactiveFrostTouch(shape = CircleShape)
+                            .clickable(
+                                interactionSource = streamInteraction,
+                                indication = ripple(bounded = true),
                                 onClick = {
-                                    menuExpanded = false
-                                    action(SearchResponseAction(response, SearchResponseOperation.Open))
+                                    action(SearchResponseAction(response, SearchResponseOperation.Stream))
                                 },
-                            )
-                            val dlState = response.downloadState
-                            if (dlState != null && !response.isImported) {
-                                val dlAction = dlState.action
-                                val iconRes = dlAction.icon
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(iconRes),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = { Text(stringResource(R.string.refresh)) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action(SearchResponseAction(response, dlAction.operation))
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_baseline_content_copy_24),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                text = { Text(stringResource(R.string.copy_novel_name)) },
-                                onClick = {
-                                    menuExpanded = false
-                                    com.lagradost.quicknovel.util.UIHelper.copyNovelTitle(
-                                        copyContext,
-                                        response.name,
-                                    )
-                                },
-                            )
-                            if (onLongPressSelect != null) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_baseline_check_24),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = { Text("Select") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onLongPressSelect(response)
-                                    },
-                                )
-                            }
-                            if (response.id != null) {
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.delete_24px),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = if (response.downloadState != null) "Delete" else stringResource(R.string.remove_history),
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action(SearchResponseAction(response, SearchResponseOperation.AskDelete))
-                                    },
-                                )
-                            }
-                        }
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.play_arrow_24px),
+                            contentDescription = stringResource(R.string.stream_read),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
@@ -1413,7 +1377,7 @@ fun SearchResponseGrid(
     selectedIds: Set<Int> = emptySet(),
     onToggleSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     val columns = when {
         compactGrid && isLandscape -> 7
@@ -1469,7 +1433,7 @@ fun SearchResponseGrid(
     items: ImmutableList<ImmutableSearchResponse>,
     searchAction: (SearchResponseAction) -> Unit,
     modifier: Modifier,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (isLandscape) 6 else 3),

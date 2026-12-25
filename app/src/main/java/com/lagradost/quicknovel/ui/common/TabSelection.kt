@@ -23,6 +23,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -55,7 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
-import com.lagradost.cloudstream4.compose.recessedTrack
+import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.R
 import kotlinx.collections.immutable.PersistentList
@@ -107,6 +109,11 @@ fun HorizontalTextTab(
         MaterialTheme.colorScheme.primary
     }
     val tabShape = CircleShape
+    val glassAlpha = if (containerColor == Color.Transparent || glassStyle.hasWallpaper) {
+        (glassStyle.containerAlpha * 0.46f).coerceIn(0.20f, 0.48f)
+    } else {
+        (glassStyle.containerAlpha * 0.80f).coerceIn(0.44f, 0.84f)
+    }
 
     // Track each tab's rendered (leftPx, widthPx) relative to the fixed-order Row
     val tabBounds = remember(labels.size) { mutableStateMapOf<Int, Pair<Float, Float>>() }
@@ -208,10 +215,11 @@ fun HorizontalTextTab(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 2.dp)
-            .recessedTrack(
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .liquidGlass(
                 shape = tabShape,
-                borderAlpha = if (glassStyle.hasWallpaper) 0.16f else 0.09f,
+                containerAlpha = glassAlpha,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
             )
     ) {
         val minTabWidth = ((maxWidth - edgePadding * 2.0f) / labels.size).coerceAtLeast(80.dp)
@@ -321,15 +329,22 @@ fun HorizontalTextTab(
                         }
                         .clip(CircleShape)
                         .background(
-                            if (isDragging) activeColor.copy(alpha = 0.24f)
-                            else MaterialTheme.colorScheme.surfaceContainerHighest.copy(
-                                alpha = if (glassStyle.hasWallpaper) 0.78f else 0.96f
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    activeColor.copy(alpha = if (isDragging) 0.40f else 0.26f),
+                                    activeColor.copy(alpha = if (isDragging) 0.18f else 0.11f),
+                                )
                             )
                         )
                         .border(
-                            width = 0.75.dp,
-                            color = if (isDragging) activeColor.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (isDragging) 0.42f else 0.28f),
+                                    activeColor.copy(alpha = if (isDragging) 0.74f else 0.52f),
+                                    activeColor.copy(alpha = 0.22f),
+                                )
+                            ),
                             shape = CircleShape,
                         )
                 )
