@@ -2263,7 +2263,12 @@ object ResultScreen {
                     .editorialCard(
                         shape = rowShape,
                         tone = if (isSelected) 2 else if (isRead) 0 else 1,
-                        selected = isSelected,
+                        borderAlpha = if (isSelected) 0.34f else 0.085f,
+                        containerColor = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        } else {
+                            Color.Unspecified
+                        },
                     )
                     .combinedClickable(
                         interactionSource = rowInteractionSource,

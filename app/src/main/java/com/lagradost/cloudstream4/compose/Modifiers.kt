@@ -280,6 +280,7 @@ fun Modifier.editorialCard(
 fun Modifier.recessedTrack(
     shape: Shape = PillShape(),
     alpha: Float = 0.75f,
+    borderAlpha: Float? = null,
 ): Modifier {
     val style = LocalGlassStyle.current
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -290,7 +291,8 @@ fun Modifier.recessedTrack(
     } else {
         MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f)
     }
-    val borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = if (isLight) 0.09f else 0.10f)
+    val resolvedBorderAlpha = borderAlpha ?: if (isLight) 0.09f else 0.10f
+    val borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = resolvedBorderAlpha)
     return this
         .clip(shape)
         .background(trackColor, shape)

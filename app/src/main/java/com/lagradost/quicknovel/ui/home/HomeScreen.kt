@@ -84,7 +84,6 @@ import com.lagradost.quicknovel.ui.history.HistoryViewModel2
 import com.lagradost.quicknovel.ui.mainpage.MainPageFragment
 import com.lagradost.quicknovel.updates.ChapterUpdateEntry
 import com.lagradost.quicknovel.updates.UpdateCenterStore
-import com.lagradost.quicknovel.util.Coroutines.ioSafe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,6 +92,7 @@ object HomeScreen : Screen {
     @Composable
     override fun Content() {
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
         val settings = rememberAppSettings()
         val homeViewModel = viewModel<HomeViewModel>()
         val downloadViewModel = viewModel<DownloadViewModel2> { DownloadViewModel2(settings) }
@@ -157,10 +157,10 @@ object HomeScreen : Screen {
             unreadUpdatesCount = updatesSnapshot.unreadCount,
             apis = apis,
             onOpenBook = { book ->
-                CommonActivity.activity?.loadResult(book.url, book.apiName)
+                MainActivity.loadResult(book.url, book.apiName)
             },
             onResumeBook = { book ->
-                ioSafe {
+                scope.launch(Dispatchers.IO) {
                     if (book.downloadState != null) {
                         BookReader.readEpub(book)
                     } else {
@@ -169,10 +169,10 @@ object HomeScreen : Screen {
                 }
             },
             onOpenUpdate = { entry ->
-                ioSafe {
-                    UpdateCenterStore.markEntryRead(context, entry.id)
+                scope.launch(Dispatchers.IO) {
+                    UpdateCenterStore.markRead(context, entry.id)
                 }
-                CommonActivity.activity?.loadResult(entry.novelUrl, entry.apiName)
+                MainActivity.loadResult(entry.novelUrl, entry.apiName)
             },
             onOpenProvider = { api ->
                 CommonActivity.activity?.navigate(
@@ -1169,7 +1169,15 @@ private fun HomeSourceCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        ProviderIcon(api = api, size = 36.dp)
+        ProviderIcon(
+            iconId = api.iconId,
+            iconUrl = api.iconUrl,
+            iconBackgroundId = api.iconBackgroundId,
+            contentDescription = api.name,
+            containerSize = 36.dp,
+            iconSize = 24.dp,
+            cornerRadius = 10.dp,
+        )
         Text(
             text = api.name,
             style = MaterialTheme.typography.labelMedium,
