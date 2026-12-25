@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -114,6 +115,7 @@ import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.MainActivity
 import com.lagradost.quicknovel.R
+import com.lagradost.quicknovel.compose.ActiveReadingSessionStore
 import com.lagradost.quicknovel.compose.CustomFlexibleTopAppBar
 import com.lagradost.quicknovel.compose.IsScrolling
 import com.lagradost.quicknovel.compose.RootBaseSearchBar
@@ -268,101 +270,6 @@ fun DownloadScreen(
                         )
                     }
 
-                    if (!state.selectionMode) {
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                item(key = "sort_pill") {
-                                    val sortInteraction = remember { MutableInteractionSource() }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier
-                                            .glassPressScale(sortInteraction, pressedScale = 0.94f)
-                                            .recessedTrack(shape = CircleShape)
-                                            .clickable(
-                                                interactionSource = sortInteraction,
-                                                indication = ripple(bounded = true),
-                                                onClick = {
-                                                    if (glassStyle.tactileResponse) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    }
-                                                    onAction(DownloadPageAction.ShowSorting)
-                                                },
-                                            )
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_sort_24dp),
-                                            contentDescription = stringResource(R.string.filter_dialog_sort_by),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Text(
-                                            text = "Sort",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-
-                                items(LibraryQuickFilter.entries, key = { it.name }) { filter ->
-                                    val selected = state.quickFilter == filter
-                                    val chipInteraction = remember { MutableInteractionSource() }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier
-                                            .glassPressScale(chipInteraction, pressedScale = 0.94f)
-                                            .then(
-                                                if (selected) {
-                                                    Modifier
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                                                        .border(
-                                                            0.75.dp,
-                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-                                                            CircleShape,
-                                                        )
-                                                } else {
-                                                    Modifier.recessedTrack(shape = CircleShape)
-                                                }
-                                            )
-                                            .clickable(
-                                                interactionSource = chipInteraction,
-                                                indication = ripple(bounded = true),
-                                                onClick = { onAction(DownloadPageAction.SetQuickFilter(filter)) },
-                                            )
-                                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    ) {
-                                        Text(
-                                            text = filter.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-                                state.sourceFilter?.let { src ->
-                                    item(key = "active_src") {
-                                        ActiveLibraryFilterPill(
-                                            label = src,
-                                            onClear = { onAction(DownloadPageAction.SetSourceFilter(null)) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -388,31 +295,74 @@ fun DownloadScreen(
     ) { innerPadding ->
         if (state.pages.isEmpty() || state.categories.isEmpty()) return@Scaffold
 
-        HorizontalPager(
-            state = pagerState,
-            key = { page -> state.categories.getOrNull(page)?.id ?: page },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
-                    end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
-                    top = innerPadding.calculateTopPadding()
+        val activeSession by ActiveReadingSessionStore.session.collectAsStateWithLifecycle()
+        val dismissedMiniBarId by ActiveReadingSessionStore.dismissedId.collectAsStateWithLifecycle()
+        val isMiniBarVisible = activeSession != null && activeSession?.cached?.id != dismissedMiniBarId
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            HorizontalPager(
+                state = pagerState,
+                key = { page -> state.categories.getOrNull(page)?.id ?: page },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
+                        end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
+                        top = innerPadding.calculateTopPadding()
+                    )
+                    .clipToBounds()
+            ) { page ->
+                val category = state.categories.getOrNull(page)
+                DownloadRow(
+                    isRow = isRow,
+                    compactGrid = compactGrid,
+                    index = page,
+                    isDownloadsTab = category?.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID,
+                    categoryName = category?.name ?: "",
+                    row = state.pages.getOrNull(page) ?: ImmutableSearchList(),
+                    selectionMode = state.selectionMode,
+                    selectedIds = state.selectedIds,
+                    onAction = onAction,
+                    scrollingChange = { }
                 )
-                .clipToBounds()
-        ) { page ->
-            val category = state.categories.getOrNull(page)
-            DownloadRow(
-                isRow = isRow,
-                compactGrid = compactGrid,
-                index = page,
-                isDownloadsTab = category?.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID,
-                categoryName = category?.name ?: "",
-                row = state.pages.getOrNull(page) ?: ImmutableSearchList(),
-                selectionMode = state.selectionMode,
-                selectedIds = state.selectedIds,
-                onAction = onAction,
-                scrollingChange = { }
-            )
+            }
+
+            if (!state.selectionMode) {
+                val sortInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = if (isMiniBarVisible) 136.dp else 80.dp)
+                        .size(48.dp)
+                        .glassPressScale(sortInteraction, pressedScale = 0.92f)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            containerAlpha = if (hasWallpaper) 0.84f else 0.94f,
+                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
+                            accentGlow = false,
+                        )
+                        .interactiveFrostTouch(shape = CircleShape)
+                        .clickable(
+                            interactionSource = sortInteraction,
+                            indication = ripple(bounded = true),
+                            onClick = {
+                                if (glassStyle.tactileResponse) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onAction(DownloadPageAction.ShowSorting)
+                            },
+                        ),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sort_24dp),
+                        contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -504,18 +454,6 @@ private fun LibraryHeaderControls(
         var filterMenuExpanded by remember { mutableStateOf(false) }
         val slots = listOf(
             GroupedActionSlot(
-                iconRes = if (selectionMode) R.drawable.close_24px else R.drawable.ic_baseline_check_24,
-                contentDescription = if (selectionMode) "Exit selection" else "Multi-select",
-                active = selectionMode,
-                onClick = {
-                    if (selectionMode) {
-                        onAction(DownloadPageAction.ExitSelectionMode)
-                    } else {
-                        onAction(DownloadPageAction.EnterSelectionMode())
-                    }
-                },
-            ),
-            GroupedActionSlot(
                 iconRes = R.drawable.ic_baseline_grid_view_24,
                 contentDescription = "Display mode: ${displayMode.label}",
                 active = displayMode != LibraryDisplayMode.List,
@@ -562,7 +500,7 @@ private fun LibraryHeaderControls(
             ),
             GroupedActionSlot(
                 iconRes = R.drawable.ic_baseline_tune_24,
-                contentDescription = "Filter library",
+                contentDescription = "Filter & options",
                 active = hasActiveFilter,
                 activeDot = hasActiveFilter,
                 onClick = { filterMenuExpanded = true },
@@ -571,6 +509,28 @@ private fun LibraryHeaderControls(
                         expanded = filterMenuExpanded,
                         onDismissRequest = { filterMenuExpanded = false },
                     ) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(
+                                        if (selectionMode) R.drawable.close_24px else R.drawable.ic_baseline_check_24
+                                    ),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            text = { Text(if (selectionMode) "Exit selection" else "Select items") },
+                            onClick = {
+                                filterMenuExpanded = false
+                                if (selectionMode) {
+                                    onAction(DownloadPageAction.ExitSelectionMode)
+                                } else {
+                                    onAction(DownloadPageAction.EnterSelectionMode())
+                                }
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         LibraryQuickFilter.entries.forEach { filter ->
                             val selected = quickFilter == filter
                             DropdownMenuItem(
@@ -652,6 +612,16 @@ private fun LibraryHeaderControls(
                             }
                         }
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        if (hasActiveFilter) {
+                            DropdownMenuItem(
+                                text = { Text("Clear filters") },
+                                onClick = {
+                                    filterMenuExpanded = false
+                                    onAction(DownloadPageAction.SetQuickFilter(LibraryQuickFilter.All))
+                                    onAction(DownloadPageAction.SetSourceFilter(null))
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
@@ -2184,16 +2154,6 @@ fun DownloadRow(
                 }
             }
         } else {
-            val spotlightBook = remember(row, selectionMode) {
-                if (selectionMode || row.sorted.size < 2) {
-                    null
-                } else {
-                    row.sorted
-                        .asSequence()
-                        .mapNotNull { row.data[it] }
-                        .firstOrNull { it.lastChaptersRead > 0 || it.downloadState != null }
-                }
-            }
             SearchList(
                 isRow = isRow,
                 compactGrid = compactGrid,
@@ -2217,27 +2177,7 @@ fun DownloadRow(
                     searchAction(SearchResponseAction(book, SearchResponseOperation.AskDelete))
                 },
                 bottomContentPadding = 160.dp,
-                header = spotlightBook?.let { book ->
-                    {
-                        ContinueReadingSpotlight(
-                            response = book,
-                            onRead = {
-                                searchAction(
-                                    SearchResponseAction(
-                                        book,
-                                        if (book.downloadState != null) SearchResponseOperation.Read
-                                        else SearchResponseOperation.Open,
-                                    )
-                                )
-                            },
-                            onOpenInfo = {
-                                searchAction(
-                                    SearchResponseAction(book, SearchResponseOperation.Open)
-                                )
-                            },
-                        )
-                    }
-                },
+                header = null,
                 footer = if (isDownloadsTab) {
                     if (isRow) ::RowFooter else ::BoxFooter
                 } else {

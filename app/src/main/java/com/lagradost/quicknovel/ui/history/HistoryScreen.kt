@@ -249,37 +249,11 @@ fun HistoryScreen(
                 state = state.history,
                 searchAction = searchAction,
                 header = {
-                    val featuredBook = remember(state.history) {
-                        state.history.sorted.firstOrNull()?.let { state.history.data[it] }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (featuredBook != null && state.history.sorted.size > 1) {
-                            HistoryJumpBackSpotlight(
-                                item = featuredBook,
-                                onRead = {
-                                    action(
-                                        ResultAction(
-                                            SearchResponseAction(
-                                                featuredBook,
-                                                if (featuredBook.downloadState != null) SearchResponseOperation.Read else SearchResponseOperation.Stream,
-                                            )
-                                        )
-                                    )
-                                },
-                                onOpen = {
-                                    action(ResultAction(SearchResponseAction(featuredBook, SearchResponseOperation.Open)))
-                                },
-                            )
-                        }
-                        EditorialSectionHeader(
-                            title = "Recently read",
-                            kicker = "Reading log",
-                            countBadge = "${state.history.sorted.size}",
-                            trailingActionLabel = if (historyIsRowState) "Grid" else "List",
-                            onTrailingAction = { historyIsRow.set(!historyIsRowState) },
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
-                        )
-                    }
+                    EditorialSectionHeader(
+                        title = "Recently read",
+                        countBadge = "${state.history.sorted.size}",
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                    )
                 },
                 onSwipeOpen = { item ->
                     action(

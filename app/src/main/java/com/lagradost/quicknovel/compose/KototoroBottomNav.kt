@@ -147,11 +147,6 @@ data class KototoroNavItem(
 
 val KototoroNavDestinations: List<KototoroNavItem> = listOf(
     KototoroNavItem(
-        destinationId = R.id.navigation_homepage,
-        labelRes = R.string.title_discover,
-        iconRes = R.drawable.ic_outline_explore_24,
-    ),
-    KototoroNavItem(
         destinationId = R.id.navigation_download,
         labelRes = R.string.title_download,
         iconRes = R.drawable.ic_baseline_collections_bookmark_24,
@@ -183,7 +178,7 @@ internal fun kototoroNavSelectedSlot(destinationId: Int?): Int {
     val direct = KototoroNavDestinations.indexOfFirst { it.destinationId == destinationId }
     if (direct >= 0) return direct
     return when (destinationId) {
-        R.id.navigation_mainpage -> 2
+        R.id.navigation_mainpage -> 1
         else -> -1
     }
 }
@@ -242,12 +237,13 @@ fun KototoroBottomNav(
     val dockShape = CircleShape
     val pillShape = CircleShape
 
-    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.06f
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.04f
     val dockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.56f + blurBoost).coerceIn(0.28f, 0.64f)
+        (0.76f + glassStyle.containerAlpha * 0.14f + blurBoost).coerceIn(0.78f, 0.92f)
     } else {
-        (glassStyle.containerAlpha * 0.88f + blurBoost * 0.4f).coerceIn(0.68f, 0.92f)
+        (0.90f + glassStyle.containerAlpha * 0.06f + blurBoost).coerceIn(0.92f, 0.97f)
     }
+    val scrimColor = MaterialTheme.colorScheme.background
 
     val widthModifier = if (navbarWidthDp >= 415) {
         Modifier
@@ -267,8 +263,17 @@ fun KototoroBottomNav(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        scrimColor.copy(alpha = if (glassStyle.hasWallpaper) 0.42f else 0.72f),
+                        scrimColor.copy(alpha = if (glassStyle.hasWallpaper) 0.62f else 0.92f),
+                    )
+                )
+            )
             .navigationBarsPadding()
-            .padding(bottom = 8.dp),
+            .padding(top = 12.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -295,8 +300,8 @@ fun KototoroBottomNav(
                 .liquidGlass(
                     shape = dockShape,
                     containerAlpha = dockAlpha,
-                    tint = if (glassStyle.hasWallpaper) activeColor.copy(alpha = 0.06f) else Color.Unspecified,
-                    borderAlpha = maxOf(glassStyle.borderAlpha, if (isLight) 0.14f else 0.18f),
+                    tint = Color.Unspecified,
+                    borderAlpha = maxOf(glassStyle.borderAlpha, if (isLight) 0.12f else 0.14f),
                     accentGlow = false,
                 )
                 .interactiveFrostTouch(shape = dockShape),
@@ -408,21 +413,15 @@ fun KototoroBottomNav(
                             }
                             .clip(pillShape)
                             .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        activeColor.copy(alpha = if (isDragging) 0.28f else if (isLight) 0.16f else 0.22f),
-                                        activeColor.copy(alpha = if (isDragging) 0.14f else if (isLight) 0.08f else 0.10f),
-                                    )
-                                )
+                                activeColor.copy(alpha = if (isDragging) 0.22f else if (isLight) 0.13f else 0.18f)
                             )
                             .border(
-                                width = 0.85.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (isLight) 0.45f else 0.24f),
-                                        activeColor.copy(alpha = if (isDragging) 0.60f else 0.36f),
-                                    )
-                                ),
+                                width = 0.75.dp,
+                                color = if (isDragging) {
+                                    activeColor.copy(alpha = 0.42f)
+                                } else {
+                                    Color.White.copy(alpha = if (isLight) 0.28f else 0.12f)
+                                },
                                 shape = pillShape,
                             ),
                     )
@@ -533,11 +532,19 @@ private fun CurrentlyReadingMiniBar(
     val posterUrl = session.cached.poster
     val progress = session.progressFraction
 
+    val glassStyle = LocalGlassStyle.current
+    val miniBarAlpha = if (glassStyle.hasWallpaper) 0.84f else 0.94f
+
     Row(
         modifier = modifier
             .height(50.dp)
             .glassPressScale(openInteraction, pressedScale = 0.985f)
-            .elevatedGlass(shape = barShape)
+            .liquidGlass(
+                shape = barShape,
+                containerAlpha = miniBarAlpha,
+                borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
+                accentGlow = false,
+            )
             .clickable(
                 interactionSource = openInteraction,
                 indication = ripple(bounded = true),

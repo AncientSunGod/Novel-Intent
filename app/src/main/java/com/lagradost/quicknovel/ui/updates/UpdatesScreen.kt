@@ -35,6 +35,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -262,7 +263,7 @@ object UpdatesScreen : Screen {
                             }
                         }
 
-                        var sortMenuOpen by remember { mutableStateOf(false) }
+                        var optionsMenuOpen by remember { mutableStateOf(false) }
                         val refreshEnabled = !snapshot.status.isRunning
                         val headerSlots = buildList {
                             add(
@@ -291,14 +292,15 @@ object UpdatesScreen : Screen {
                             }
                             add(
                                 GroupedActionSlot(
-                                    iconRes = R.drawable.ic_sort_24dp,
-                                    contentDescription = stringResource(R.string.filter_dialog_sort_by),
-                                    active = sortMenuOpen,
-                                    onClick = { sortMenuOpen = true },
+                                    iconRes = R.drawable.ic_baseline_tune_24,
+                                    contentDescription = "Sort, filter & update settings",
+                                    active = optionsMenuOpen || sourceFilter != null,
+                                    activeDot = sourceFilter != null,
+                                    onClick = { optionsMenuOpen = true },
                                     overlay = {
                                         CrystalDropdownMenu(
-                                            expanded = sortMenuOpen,
-                                            onDismissRequest = { sortMenuOpen = false },
+                                            expanded = optionsMenuOpen,
+                                            onDismissRequest = { optionsMenuOpen = false },
                                         ) {
                                             UpdatesSort.entries.forEach { option ->
                                                 DropdownMenuItem(
@@ -310,28 +312,58 @@ object UpdatesScreen : Screen {
                                                     },
                                                     onClick = {
                                                         sortMode = option
-                                                        sortMenuOpen = false
+                                                        optionsMenuOpen = false
                                                     },
                                                 )
                                             }
+                                            if (visibleSources.isNotEmpty()) {
+                                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = if (sourceFilter == null) "✓ All sources" else "All sources",
+                                                            fontWeight = if (sourceFilter == null) FontWeight.SemiBold else FontWeight.Normal,
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        sourceFilter = null
+                                                        optionsMenuOpen = false
+                                                    },
+                                                )
+                                                visibleSources.forEach { src ->
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = if (sourceFilter == src) "✓ $src" else src,
+                                                                fontWeight = if (sourceFilter == src) FontWeight.SemiBold else FontWeight.Normal,
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            sourceFilter = src
+                                                            optionsMenuOpen = false
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                             if (snapshot.entries.any { it.isRead }) {
                                                 DropdownMenuItem(
                                                     text = { Text("Clear read updates") },
                                                     onClick = {
-                                                        sortMenuOpen = false
+                                                        optionsMenuOpen = false
                                                         UpdateCenterStore.clearReadEntries(context)
                                                     },
                                                 )
                                             }
+                                            DropdownMenuItem(
+                                                text = { Text("Schedule & notifications…") },
+                                                onClick = {
+                                                    optionsMenuOpen = false
+                                                    showSettingsDialog = true
+                                                },
+                                            )
                                         }
                                     },
-                                )
-                            )
-                            add(
-                                GroupedActionSlot(
-                                    iconRes = R.drawable.ic_baseline_tune_24,
-                                    contentDescription = "Update schedule & notification settings",
-                                    onClick = { showSettingsDialog = true },
                                 )
                             )
                         }
@@ -342,13 +374,6 @@ object UpdatesScreen : Screen {
                         status = snapshot.status,
                         followedCount = snapshot.followed.size,
                         unreadCount = snapshot.unreadCount,
-                        sourceFilter = sourceFilter,
-                        visibleSources = visibleSources,
-                        onSelectSource = { sourceFilter = it },
-                        onCheckNow = {
-                            UpdatesWorkScheduler.enqueueManualCheckNow(context)
-                            showToast("Checking followed novels for new chapters…")
-                        },
                     )
 
                     val tabOptions = remember(snapshot.entries, snapshot.followed) {
@@ -489,176 +514,46 @@ private fun UpdateStatusBanner(
     status: UpdateCheckStatus,
     followedCount: Int,
     unreadCount: Int,
-    sourceFilter: String?,
-    visibleSources: List<String>,
-    onSelectSource: (String?) -> Unit,
-    onCheckNow: () -> Unit,
 ) {
     val context = LocalContext.current
     val notifMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
 
+    val summaryText = when {
+        status.isRunning -> "Checking ${status.totalChecked}/$followedCount followed…"
+        notifMissing -> "Notifications off · $followedCount followed"
+        status.lastCompletedAtMs != null -> {
+            val rel = DateUtils.getRelativeTimeSpanString(
+                status.lastCompletedAtMs,
+                System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS,
+            )
+            "Checked $rel · $followedCount followed" +
+                if (status.failedCount > 0) " · ${status.failedCount} failed" else ""
+        }
+        unreadCount > 0 -> "$unreadCount unread chapter drop${if (unreadCount == 1) "" else "s"}"
+        else -> "$followedCount followed · swipe right to read, left to dismiss"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            if (unreadCount > 0 || status.isRunning) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-                            }
-                        ),
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (status.isRunning) R.drawable.refresh
-                            else if (unreadCount > 0) R.drawable.notifications_active_24px
-                            else R.drawable.done_all
-                        ),
-                        contentDescription = null,
-                        tint = if (unreadCount > 0 || status.isRunning) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    val statusLabel = when {
-                        status.isRunning -> "Checking ${status.totalChecked} / $followedCount followed…"
-                        status.lastCompletedAtMs != null -> {
-                            val rel = DateUtils.getRelativeTimeSpanString(
-                                status.lastCompletedAtMs,
-                                System.currentTimeMillis(),
-                                DateUtils.MINUTE_IN_MILLIS,
-                            )
-                            "Updated $rel"
-                        }
-                        else -> "Tracking $followedCount followed novel${if (followedCount == 1) "" else "s"}"
-                    }
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val detailLine = when {
-                        notifMissing -> "Notifications off · updates appear here"
-                        status.isRunning -> "Scanning sources for new chapters"
-                        status.lastCompletedAtMs != null ->
-                            "$followedCount tracked · ${status.succeededCount} ok" +
-                                if (status.failedCount > 0) " · ${status.failedCount} failed" else ""
-                        else -> if (unreadCount > 0) "$unreadCount unread chapter drop${if (unreadCount == 1) "" else "s"}" else "Swipe right to read · left to dismiss"
-                    }
-                    Text(
-                        text = detailLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (notifMissing) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (visibleSources.isNotEmpty()) {
-                    var sourceMenuExpanded by remember { mutableStateOf(false) }
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .recessedTrack(shape = CircleShape)
-                                .clickable { sourceMenuExpanded = true }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                        ) {
-                            Text(
-                                text = sourceFilter ?: "All",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (sourceFilter != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        CrystalDropdownMenu(
-                            expanded = sourceMenuExpanded,
-                            onDismissRequest = { sourceMenuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All sources") },
-                                onClick = {
-                                    onSelectSource(null)
-                                    sourceMenuExpanded = false
-                                },
-                            )
-                            visibleSources.forEach { src ->
-                                DropdownMenuItem(
-                                    text = { Text(src) },
-                                    onClick = {
-                                        onSelectSource(src)
-                                        sourceMenuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                val checkActionEnabled = !status.isRunning && followedCount > 0
-                Surface(
-                    shape = CircleShape,
-                    color = if (checkActionEnabled) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
-                    },
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(enabled = checkActionEnabled, onClick = onCheckNow),
-                ) {
-                    Text(
-                        text = if (status.isRunning) "Checking…" else stringResource(R.string.updates_check_now),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (checkActionEnabled) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                        },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
+        Text(
+            text = summaryText,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (notifMissing) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (status.isRunning) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .height(2.5.dp)
                     .clip(RoundedCornerShape(2.dp)),
             )
         }

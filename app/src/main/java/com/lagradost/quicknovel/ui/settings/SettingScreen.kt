@@ -562,8 +562,6 @@ object SettingScreen : SearchableSettings {
                     }
                 }
             } else {
-                val presets = UIPreferences.APPEARANCE_PRESETS
-
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val columns = if (maxWidth >= 600.dp) 3 else 2
                     val rows = remember(SettingCategory.entries, columns) {
@@ -578,7 +576,7 @@ object SettingScreen : SearchableSettings {
                             top = innerPadding.calculateTopPadding() + 2.dp,
                             bottom = innerPadding.calculateBottomPadding() + 156.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(key = "hero_control_card") {
                             HeroControlCard(
@@ -591,55 +589,6 @@ object SettingScreen : SearchableSettings {
                                 onCheckUpdates = onCheckUpdates,
                                 onOpenCategory = onSelectCategory,
                             )
-                        }
-
-                        item(key = "chapter_updates_banner") {
-                            val chapterUpdatesEnabled by settings.updates.chapterUpdatesEnabled.collectAsState()
-                            val chapterIntervalHours by settings.updates.chapterUpdateIntervalHours.collectAsState()
-                            ChapterUpdatesQuickCard(
-                                followedCount = updateSnapshot.followed.size,
-                                unreadCount = updateSnapshot.unreadCount,
-                                backgroundEnabled = chapterUpdatesEnabled,
-                                intervalHours = chapterIntervalHours,
-                                onOpenUpdateCentre = {
-                                    activity?.navigate(R.id.navigation_updates)
-                                },
-                                onOpenScheduleSettings = {
-                                    onSelectCategory(SettingCategory.BackupAndUpdates)
-                                },
-                            )
-                        }
-
-                        item(key = "quick_presets_strip") {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                items(presets, key = { it.id }) { preset ->
-                                    AppearancePresetChip(
-                                        preset = preset,
-                                        onClick = {
-                                            settings.ui.applyAppearancePreset(preset.id)
-                                            showToast("Applied ${preset.label} preset", Toast.LENGTH_SHORT)
-                                        },
-                                    )
-                                }
-                                item(key = "quick_clear_cache") {
-                                    Box(
-                                        modifier = Modifier
-                                            .recessedTrack(shape = CircleShape)
-                                            .clickable(enabled = !clearingCache, onClick = onClearCache)
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    ) {
-                                        Text(
-                                            text = if (clearingCache) "Clearing…" else "Clear Cache · ${formatByteSize(cacheBytes)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            }
                         }
 
                         items(
@@ -2548,157 +2497,85 @@ private fun HeroControlCard(
     onCheckUpdates: () -> Unit,
     onOpenCategory: (SettingCategory) -> Unit,
 ) {
-    val glassStyle = LocalGlassStyle.current
-    Column(
+    val statusSummary = remember(installedExtCount, cacheBytes) {
+        buildString {
+            append("v${BuildConfig.VERSION_NAME}")
+            if (installedExtCount > 0) append(" · $installedExtCount plugins")
+            if (cacheBytes > 0L) append(" · ${formatByteSize(cacheBytes)}")
+        }
+    }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .editorialCard(shape = RoundedCornerShape(22.dp), tone = 1)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF0D111A))
-                    .border(
-                        width = 0.75.dp,
-                        color = Color(0xFFA5D8F3).copy(alpha = 0.28f),
-                        shape = RoundedCornerShape(14.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.novel_intent_brand_mark),
-                    contentDescription = "Novel Intent logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "Novel Intent · Crystal Glass Reader",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (updateCheck?.shouldUpdate == true) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                        }
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    .clickable(enabled = !checkingUpdates, onClick = onCheckUpdates)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = when {
-                        checkingUpdates -> "Checking…"
-                        updateCheck?.shouldUpdate == true -> "Update v${updateCheck.updateVersion}"
-                        updateCheck != null -> "Up to date"
-                        else -> "Check Updates"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (updateCheck?.shouldUpdate == true) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                )
-            }
-        }
-
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HeroStatTile(
-                label = "Extensions",
-                value = "$installedExtCount active",
-                modifier = Modifier.weight(1f),
-                onClick = { onOpenCategory(SettingCategory.Sources) },
-            )
-            HeroStatTile(
-                label = "Read Time",
-                value = if (totalReadMs > 0L) formatReadingDuration(totalReadMs) else "0m",
-                modifier = Modifier.weight(1f),
-                onClick = { onOpenCategory(SettingCategory.Reader) },
-            )
-            HeroStatTile(
-                label = "Cache",
-                value = formatByteSize(cacheBytes),
-                modifier = Modifier.weight(1f),
-                onClick = { onOpenCategory(SettingCategory.Storage) },
-            )
-        }
-
-        val opacityPct = (glassStyle.containerAlpha * 100f).toInt().coerceIn(0, 100)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF0D111A))
                 .border(
                     width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f),
-                    shape = CircleShape,
-                )
-                .clickable { onOpenCategory(SettingCategory.Appearance) }
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                    color = Color(0xFFA5D8F3).copy(alpha = 0.24f),
+                    shape = RoundedCornerShape(12.dp),
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-                Text(
-                    text = "Crystal Glass · Blur ${glassStyle.glassBlurPercent}% · Frost $opacityPct%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Image(
+                painter = painterResource(R.drawable.novel_intent_brand_mark),
+                contentDescription = "Novel Intent logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
-                text = "Studio",
-                style = MaterialTheme.typography.labelSmall,
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = statusSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(
+                    if (updateCheck?.shouldUpdate == true) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    }
+                )
+                .clickable(enabled = !checkingUpdates, onClick = onCheckUpdates)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Text(
+                text = when {
+                    checkingUpdates -> "Checking…"
+                    updateCheck?.shouldUpdate == true -> "Update v${updateCheck.updateVersion}"
+                    updateCheck != null -> "Up to date"
+                    else -> "Check Updates"
+                },
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (updateCheck?.shouldUpdate == true) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
             )
         }
     }

@@ -329,69 +329,24 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val hasMultipleLangs = remember(state.shownMainPageApis) {
+                    state.shownMainPageApis.map { it.lang.lowercase() }.filter { it.isNotBlank() }.distinct().size > 1
+                }
                 if (state.shownMainPageApis.isNotEmpty()) {
-                    item(key = "search_overview_banner", span = { GridItemSpan(maxLineSpan) }) {
-                        val configureInteraction = remember { MutableInteractionSource() }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 2.dp)
-                                .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = "Browse & Search",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                Text(
-                                    text = "${state.shownMainPageApis.size} active catalogs · search across all or tap to browse",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .glassPressScale(configureInteraction, pressedScale = 0.94f)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                    .clickable(
-                                        interactionSource = configureInteraction,
-                                        indication = ripple(bounded = true),
-                                        onClick = { action(HomeAction.ConfigureApis) },
-                                    )
-                                    .padding(horizontal = 13.dp, vertical = 7.dp),
-                            ) {
-                                Text(
-                                    text = "Filter",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
                     item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
                         EditorialSectionHeader(
-                            title = "Catalog sources",
+                            title = "Sources",
                             countBadge = "${state.shownMainPageApis.size}",
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
                         )
                     }
                 }
                 items(state.shownMainPageApis, key = { item -> item.name }) { api ->
-                    MainAPIItem(api = api, action = action)
+                    MainAPIItem(
+                        api = api,
+                        showLanguageBadge = hasMultipleLangs,
+                        action = action,
+                    )
                 }
             }
         }
@@ -444,6 +399,7 @@ fun ShowDialog(
 fun MainAPIItem(
     api: MainAPI,
     modifier: Modifier = Modifier,
+    showLanguageBadge: Boolean = true,
     action: (HomeAction) -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -467,9 +423,9 @@ fun MainAPIItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(112.dp)
+            .height(108.dp)
             .glassPressScale(interactionSource, pressedScale = 0.95f)
-            .editorialCard(shape = cardShape, tone = 0, borderAlpha = 0.10f)
+            .editorialCard(shape = cardShape, tone = 0, borderAlpha = 0.09f)
             .interactiveFrostTouch(spotlightColor = subtleTint, shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -479,18 +435,18 @@ fun MainAPIItem(
                 },
             ),
     ) {
-        if (api.lang.isNotBlank()) {
+        if (showLanguageBadge && api.lang.isNotBlank()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 7.dp, end = 7.dp)
+                    .padding(top = 6.dp, end = 6.dp)
                     .clip(CircleShape)
                     .background(subtleTint.copy(alpha = 0.16f))
-                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
             ) {
                 Text(
                     text = api.lang.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                 )
             }
@@ -500,7 +456,7 @@ fun MainAPIItem(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(horizontal = 5.dp, vertical = 10.dp),
         ) {
             ProviderIcon(
                 iconId = api.iconId,
@@ -519,9 +475,9 @@ fun MainAPIItem(
                 text = api.name,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
-                    lineHeight = 13.sp,
+                    lineHeight = 12.5.sp,
                 ),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
