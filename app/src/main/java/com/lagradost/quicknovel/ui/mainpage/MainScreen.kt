@@ -114,6 +114,7 @@ fun MainScreenDialog(
         })*/
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainPageScreen(state: MainPageState, action: (MainPageAction) -> Unit) {
     if (state.openQuery) {
@@ -530,6 +531,7 @@ fun SearchResponseDialog(
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainPageSearchBar(
     openQuery: Boolean,

@@ -1441,9 +1441,10 @@ private fun UpdateScheduleDialog(
             }
         },
         confirmButton = {
-            WhiteButton(onClick = onDismiss) {
-                Text(stringResource(R.string.done))
-            }
+            WhiteButton(
+                text = stringResource(R.string.done),
+                onClick = onDismiss,
+            )
         },
     )
 }

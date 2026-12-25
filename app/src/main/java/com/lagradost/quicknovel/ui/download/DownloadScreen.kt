@@ -527,6 +527,7 @@ private fun ActiveLibraryFilterPill(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryHeaderControls(
     totalUniqueBooks: Int,
@@ -1368,7 +1369,7 @@ private fun ManageCategoriesDialog(
             }
         },
         confirmButton = {
-            WhiteButton(onClick = onDismiss) { Text("Done") }
+            WhiteButton(text = "Done", onClick = onDismiss)
         },
     )
 }
@@ -1488,7 +1489,7 @@ private fun AssignCategoriesDialog(
             }
         },
         confirmButton = {
-            WhiteButton(onClick = onDismiss) { Text("Done") }
+            WhiteButton(text = "Done", onClick = onDismiss)
         },
     )
 }
@@ -1573,7 +1574,7 @@ private fun BatchSetStatusDialog(
             }
         },
         confirmButton = {
-            BlackButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            BlackButton(text = stringResource(R.string.cancel), onClick = onDismiss)
         },
     )
 }
@@ -2137,6 +2138,7 @@ fun SortDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadRow(
     isRow: Boolean,
