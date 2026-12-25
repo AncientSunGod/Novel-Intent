@@ -132,21 +132,31 @@ fun HistoryScreen(
                     action(Search(query))
                 },
                 trailingIcon = {
-                    val headerActions = remember(historyIsRowState) {
+                    val sortDescription = stringResource(R.string.filter_dialog_sort_by)
+                    val moreOptionsDescription = stringResource(R.string.history_more_options)
+                    val viewToggleDescription = stringResource(
+                        if (historyIsRowState) R.string.grid_view else R.string.list_view
+                    )
+                    val headerActions = remember(
+                        historyIsRowState,
+                        sortDescription,
+                        moreOptionsDescription,
+                        viewToggleDescription,
+                    ) {
                         listOf(
                             GroupedActionSlot(
                                 iconRes = R.drawable.ic_sort_24dp,
-                                contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                                contentDescription = sortDescription,
                                 onClick = { action(ShowSorting) },
                             ),
                             GroupedActionSlot(
                                 iconRes = R.drawable.clear_all_24px,
-                                contentDescription = stringResource(R.string.history_more_options),
+                                contentDescription = moreOptionsDescription,
                                 onClick = { action(AskDeleteAll) },
                             ),
                             GroupedActionSlot(
                                 iconRes = if (historyIsRowState) R.drawable.ic_baseline_grid_view_24 else R.drawable.ic_baseline_list_24,
-                                contentDescription = stringResource(if (historyIsRowState) R.string.grid_view else R.string.list_view),
+                                contentDescription = viewToggleDescription,
                                 active = !historyIsRowState,
                                 onClick = { historyIsRow.set(!historyIsRowState) },
                             ),

@@ -61,6 +61,8 @@ import com.lagradost.cloudstream4.compose.GroupedActionSlot
 import com.lagradost.cloudstream4.compose.SingleSelectDialog
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
+import com.lagradost.cloudstream4.compose.interactiveFrostTouch
+import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme

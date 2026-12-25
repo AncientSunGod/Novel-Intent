@@ -89,9 +89,11 @@ import com.lagradost.cloudstream4.compose.GroupedActionBar
 import com.lagradost.cloudstream4.compose.GroupedActionSlot
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.OvalRowShape
+import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SegmentOption
 import com.lagradost.cloudstream4.compose.SegmentedControl
+import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.crystalDragHighlight
 import com.lagradost.cloudstream4.compose.crystalSiblingDepth
