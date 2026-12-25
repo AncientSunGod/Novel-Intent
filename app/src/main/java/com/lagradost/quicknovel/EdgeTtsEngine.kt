@@ -1,0 +1,1033 @@
+package com.lagradost.quicknovel
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonProperty
+import com.fasterxml.jackson.core.type.TypeReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.charset.StandardCharsets
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Collections
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/**
+ * Microsoft Edge Read Aloud neural voice descriptor returned by the Edge TTS voices endpoint.
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class EdgeTtsVoice(
+    @field:JsonProperty("ShortName")
+    @param:JsonProperty("ShortName")
+    val shortName: String = "",
+    @field:JsonProperty("FriendlyName")
+    @param:JsonProperty("FriendlyName")
+    val friendlyName: String = "",
+    @field:JsonProperty("Gender")
+    @param:JsonProperty("Gender")
+    val gender: String = "",
+    @field:JsonProperty("Locale")
+    @param:JsonProperty("Locale")
+    val locale: String = "",
+    @field:JsonProperty("LocaleName")
+    @param:JsonProperty("LocaleName")
+    val localeName: String = "",
+) {
+    /** Compact human-readable name, e.g. "Emma Multilingual (Female · en-US)". */
+    fun displayLabel(): String {
+        val baseName = shortName
+            .removePrefix("$locale-")
+            .removeSuffix("Neural")
+            .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+            .trim()
+            .ifEmpty { friendlyName.ifEmpty { shortName } }
+        val meta = listOfNotNull(
+            gender.takeIf { it.isNotBlank() },
+            locale.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        return if (meta.isNotEmpty()) "$baseName ($meta)" else baseName
+    }
+
+    /** Short voice name shown in compact menus, e.g. "Emma Multilingual (en-US)". */
+    fun compactLabel(): String {
+        val baseName = shortName
+            .removePrefix("$locale-")
+            .removeSuffix("Neural")
+            .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+            .trim()
+            .ifEmpty { shortName }
+        return if (locale.isNotBlank()) "$baseName ($locale)" else baseName
+    }
+}
+
+/**
+ * Protocol constants matching Microsoft Edge Read Aloud (rany2/edge-tts).
+ */
+object EdgeTtsConstants {
+    const val ENGINE_SYSTEM = "system"
+    const val ENGINE_EDGE = "edge"
+
+    const val TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
+    private const val BASE_URL = "speech.platform.bing.com/consumer/speech/synthesize/readaloud"
+    const val WSS_URL = "wss://$BASE_URL/edge/v1?TrustedClientToken=$TRUSTED_CLIENT_TOKEN"
+    const val VOICE_LIST_URL = "https://$BASE_URL/voices/list?trustedclienttoken=$TRUSTED_CLIENT_TOKEN"
+
+    const val DEFAULT_VOICE = "en-US-EmmaMultilingualNeural"
+    const val CHROMIUM_FULL_VERSION = "143.0.3650.75"
+    const val CHROMIUM_MAJOR_VERSION = "143"
+    const val SEC_MS_GEC_VERSION = "2-$CHROMIUM_FULL_VERSION"
+
+    const val ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold"
+    const val USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/$CHROMIUM_MAJOR_VERSION.0.0.0 Safari/537.36 " +
+            "Edg/$CHROMIUM_MAJOR_VERSION.0.0.0"
+
+    const val OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3"
+    const val WIN_EPOCH_SECONDS = 11644473600L
+    const val TICKS_PER_SECOND = 10_000_000L
+}
+
+/**
+ * Implements Microsoft Edge TTS Sec-MS-GEC v2 token generation (CS64 + adjusted SHA-256),
+ * clock skew correction from server Date headers, and MUID generation.
+ * Constants and algorithm mirror rany2/edge-tts `drm.py`.
+ */
+object EdgeTtsDrm {
+    private const val U32_MASK = 0xFFFF_FFFFL
+
+    private val SHA256_INITIAL = longArrayOf(
+        0x6A09E667L, 0xBB67AE85L, 0x3C6EF372L, 0xA54FF53AL,
+        0x510E527FL, 0x9B05688CL, 0x1F83D9ABL, 0x5BE0CD19L,
+    )
+
+    private val SHA256_STATE = longArrayOf(
+        0xFD9FBEA2L, 0x91243CE7L, 0xBE499094L, 0xCD2E1E0AL,
+        0x6C006F49L, 0x04BD35ABL, 0xFEB0A7E4L, 0x03EFFBD2L,
+    )
+
+    private val SHA256_SCHEDULE = longArrayOf(
+        0xEB24BF9EL, 0x1558691FL, 0xA0C09EE2L, 0x0CFA32BAL,
+        0xA622EE8CL, 0xD1DD9491L, 0xC0DD25A0L, 0xF9E70AB6L,
+        0xF0C31573L, 0x7058CE4EL, 0x7188E606L, 0x00E5AB33L,
+        0xD258B060L, 0x72766564L,
+    )
+
+    private val SHA256_ROUND_CONSTANTS = longArrayOf(
+        0x428A2F98L, 0x71374491L, 0xB5C0FBCFL, 0xE9B5DBA5L, 0x3956C25BL, 0x59F111F1L, 0x923F82A4L, 0xAB1C5ED5L,
+        0xD807AA98L, 0x12835B01L, 0x243185BEL, 0x550C7DC3L, 0x72BE5D74L, 0x80DEB1FEL, 0x9BDC06A7L, 0xC19BF174L,
+        0xE49B69C1L, 0xEFBE4786L, 0x0FC19DC6L, 0x240CA1CCL, 0x2DE92C6FL, 0x4A7484AAL, 0x5CB0A9DCL, 0x76F988DAL,
+        0x983E5152L, 0xA831C66DL, 0xB00327C8L, 0xBF597FC7L, 0xC6E00BF3L, 0xD5A79147L, 0x06CA6351L, 0x14292967L,
+        0x27B70A85L, 0x2E1B2138L, 0x4D2C6DFCL, 0x53380D13L, 0x650A7354L, 0x766A0ABBL, 0x81C2C92EL, 0x92722C85L,
+        0xA2BFE8A1L, 0xA81A664BL, 0xC24B8B70L, 0xC76C51A3L, 0xD192E819L, 0xD6990624L, 0xF40E3585L, 0x106AA070L,
+        0x19A4C116L, 0x1E376C08L, 0x2748774CL, 0x34B0BCB5L, 0x391C0CB3L, 0x4ED8AA4AL, 0x5B9CCA4FL, 0x682E6FF3L,
+        0x748F82EEL, 0x78A5636FL, 0x84C87814L, 0x8CC70208L, 0x90BEFFFAL, 0xA4506CEBL, 0xBEF9A3F7L, 0xC67178F2L,
+    )
+
+    private const val SHA256_ADJUSTMENT = 0xC9DC06A7L
+    private const val SHA256_SIGMA0_ADJUSTMENT = 0x059C0B80L
+    private const val SHA256_SIGMA1_ADJUSTMENT = 0x000B92C0L
+
+    private val SHA256_BLOCK_CONSTANTS = SHA256_ROUND_CONSTANTS.copyOf().also {
+        it[14] = SHA256_ADJUSTMENT
+    }
+
+    private val CS64_COEFFICIENTS = arrayOf(
+        0xE82E91B1L to 0xB32700D0L,
+        0x44DE24C6L to 0x88DFF51DL,
+        0x3BEB65BCL to 0x29514038L,
+        0xC89C5933L to 0xB328CBDFL,
+        0x8D1EC211L to 0xD405B4D5L,
+        0x314EF5D5L to 0x26E55F3CL,
+        0xE92491B1L to 0x607801C6L,
+        0xF0A5B9D5L to 0x82B2C1FBL,
+        0x06064CF3L to 0xFA51A3DAL,
+        0xDA79FA60L to 0x207CC464L,
+        0xBED20560L to 0x3C3C74F3L,
+        0x89F9C9F8L to 0xD2D14B61L,
+        0x35FA38C6L to 0xBB04A2C1L,
+        0xCB49E3C6L to 0xC5626167L,
+    )
+
+    private const val CS64_FACTOR = 0x82893933L
+    private const val CS64_ADJUSTMENT0 = 0xF2F90B1AL
+    private const val CS64_ADJUSTMENT1 = 0x0B1A0000L
+
+    private val secureRandom = SecureRandom()
+
+    @Volatile
+    private var clockSkewSeconds: Double = 0.0
+
+    fun getUnixTimestamp(): Double = (System.currentTimeMillis() / 1000.0) + clockSkewSeconds
+
+    fun adjustClockSkewFromRfcDate(serverDateHeader: String?): Boolean {
+        val serverUnix = parseRfcDateToUnixSeconds(serverDateHeader) ?: return false
+        val clientUnix = getUnixTimestamp()
+        clockSkewSeconds += (serverUnix - clientUnix)
+        return true
+    }
+
+    fun parseRfcDateToUnixSeconds(dateHeader: String?): Double? {
+        if (dateHeader.isNullOrBlank()) return null
+        val trimmed = dateHeader.trim()
+        val patterns = arrayOf(
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "EEEE, dd-MMM-yy HH:mm:ss zzz",
+            "EEE MMM d HH:mm:ss yyyy",
+            "EEE, dd MMM yyyy HH:mm:ss Z",
+        )
+        for (pattern in patterns) {
+            try {
+                val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("GMT")
+                    isLenient = true
+                }
+                val parsed = parser.parse(trimmed) ?: continue
+                return parsed.time / 1000.0
+            } catch (_: Exception) {
+                // try next RFC date format
+            }
+        }
+        return null
+    }
+
+    fun generateMuid(): String {
+        val bytes = ByteArray(16)
+        secureRandom.nextBytes(bytes)
+        return bytesToUpperHex(bytes)
+    }
+
+    fun generateSecMsGecV2(unixTimestamp: Double? = null): String {
+        val rawUnix = unixTimestamp ?: getUnixTimestamp()
+        val winSeconds = rawUnix + EdgeTtsConstants.WIN_EPOCH_SECONDS.toDouble()
+        val roundedSeconds = floor(winSeconds / 300.0).toLong() * 300L
+        val ticks = roundedSeconds * EdgeTtsConstants.TICKS_PER_SECOND
+        val data = "${ticks}${EdgeTtsConstants.TRUSTED_CLIENT_TOKEN}"
+            .toByteArray(StandardCharsets.US_ASCII)
+        val shaDigest = sha256Digest(data)
+        val (csA, csB) = cs64Digest(data, shaDigest)
+        val csBytes = ByteArray(8)
+        writeLe32(csBytes, 0, csA)
+        writeLe32(csBytes, 4, csB)
+        return "${bytesToUpperHex(csBytes)}-${bytesToUpperHex(shaDigest)}"
+    }
+
+    private fun rotr32(value: Long, bits: Int): Long {
+        val v = value and U32_MASK
+        return ((v ushr bits) or (v shl (32 - bits))) and U32_MASK
+    }
+
+    private fun rol16(value: Long): Long {
+        val v = value and U32_MASK
+        return ((v shl 16) or (v ushr 16)) and U32_MASK
+    }
+
+    private fun sigma0(value: Long): Long {
+        val v = value and U32_MASK
+        return (rotr32(v, 7) xor rotr32(v, 18) xor (v ushr 3)) and U32_MASK
+    }
+
+    private fun sigma1(value: Long): Long {
+        val v = value and U32_MASK
+        return (rotr32(v, 17) xor rotr32(v, 19) xor (v ushr 10)) and U32_MASK
+    }
+
+    private fun expandSha256Schedule(words: LongArray, firstWord: Int) {
+        for (index in firstWord until 64) {
+            val s1 = sigma1(words[index - 2])
+            val s0 = sigma0(words[index - 15])
+            words[index] = (s1 + words[index - 7] + s0 + words[index - 16]) and U32_MASK
+        }
+    }
+
+    private fun sha256Rounds(state: LongArray, words: LongArray, firstRound: Int): LongArray {
+        var a = state[0]
+        var b = state[1]
+        var c = state[2]
+        var d = state[3]
+        var e = state[4]
+        var f = state[5]
+        var g = state[6]
+        var h = state[7]
+        val constants = if (firstRound == 14) SHA256_BLOCK_CONSTANTS else SHA256_ROUND_CONSTANTS
+        for (index in firstRound until 64) {
+            val bigSigma1 = rotr32(e, 6) xor rotr32(e, 11) xor rotr32(e, 25)
+            val ch = g xor (e and (f xor g))
+            val t1 = (h + bigSigma1 + ch + constants[index] + words[index]) and U32_MASK
+            val bigSigma0 = rotr32(a, 2) xor rotr32(a, 13) xor rotr32(a, 22)
+            val maj = (a and b) or (c and (a or b))
+            val t2 = (bigSigma0 + maj) and U32_MASK
+            h = g
+            g = f
+            f = e
+            e = (d + t1) and U32_MASK
+            d = c
+            c = b
+            b = a
+            a = (t1 + t2) and U32_MASK
+        }
+        return longArrayOf(a, b, c, d, e, f, g, h)
+    }
+
+    private fun sha256Init(data: ByteArray): LongArray {
+        val words = LongArray(64)
+        words[14] = ((data[0].toLong() and 0xFFL) shl 16) or
+            ((data[1].toLong() and 0xFFL) shl 8) or
+            (data[2].toLong() and 0xFFL)
+        words[15] = ((data[3].toLong() and 0xFFL) shl 24) or
+            ((data[4].toLong() and 0xFFL) shl 16) or
+            ((data[5].toLong() and 0xFFL) shl 8) or
+            (data[6].toLong() and 0xFFL)
+
+        for (index in 16 until 30) {
+            var value = SHA256_SCHEDULE[index - 16]
+            if (index - 2 >= 14) {
+                val s1 = sigma1(words[index - 2])
+                value += if (index == 16) (s1 xor SHA256_SIGMA1_ADJUSTMENT) else s1
+            }
+            if (index - 7 >= 14) {
+                value += words[index - 7]
+            }
+            if (index - 15 >= 14) {
+                val s0 = sigma0(words[index - 15])
+                value += if (index == 29) (s0 xor SHA256_SIGMA0_ADJUSTMENT) else s0
+            }
+            words[index] = value and U32_MASK
+        }
+
+        words[30] = (
+            sigma1(words[28]) +
+                words[23] +
+                sigma0(words[15]) +
+                words[14] +
+                SHA256_ADJUSTMENT -
+                SHA256_ROUND_CONSTANTS[14]
+            ) and U32_MASK
+
+        expandSha256Schedule(words, 31)
+        val working = sha256Rounds(SHA256_STATE, words, 14)
+        return LongArray(8) { i -> (SHA256_INITIAL[i] + working[i]) and U32_MASK }
+    }
+
+    private fun sha256Digest(data: ByteArray): ByteArray {
+        require(data.size >= 7) { "Token data must contain at least 7 bytes" }
+        val totalLength = 57 + data.size
+        val tailLen = data.size - 7
+        val zeroPadLen = (((55 - totalLength) % 64) + 64) % 64
+        val padded = ByteArray(tailLen + 1 + zeroPadLen + 8)
+        System.arraycopy(data, 7, padded, 0, tailLen)
+        padded[tailLen] = 0x80.toByte()
+        val bitLen = totalLength.toLong() * 8L
+        val lenOffset = padded.size - 8
+        for (i in 0 until 8) {
+            padded[lenOffset + i] = ((bitLen ushr ((7 - i) * 8)) and 0xFFL).toByte()
+        }
+
+        var state = sha256Init(data.copyOfRange(0, 7))
+        val words = LongArray(64)
+        var offset = 0
+        while (offset < padded.size) {
+            for (i in 0 until 16) {
+                val idx = offset + i * 4
+                words[i] = ((padded[idx].toLong() and 0xFFL) shl 24) or
+                    ((padded[idx + 1].toLong() and 0xFFL) shl 16) or
+                    ((padded[idx + 2].toLong() and 0xFFL) shl 8) or
+                    (padded[idx + 3].toLong() and 0xFFL)
+            }
+            expandSha256Schedule(words, 16)
+            val working = sha256Rounds(state, words, 0)
+            state = LongArray(8) { i -> (state[i] + working[i]) and U32_MASK }
+            offset += 64
+        }
+
+        val out = ByteArray(32)
+        for (i in 0 until 8) {
+            val w = state[i]
+            out[i * 4] = ((w ushr 24) and 0xFFL).toByte()
+            out[i * 4 + 1] = ((w ushr 16) and 0xFFL).toByte()
+            out[i * 4 + 2] = ((w ushr 8) and 0xFFL).toByte()
+            out[i * 4 + 3] = (w and 0xFFL).toByte()
+        }
+        return out
+    }
+
+    private fun readLe32(bytes: ByteArray, offset: Int): Long {
+        val b0 = if (offset < bytes.size) bytes[offset].toLong() and 0xFFL else 0L
+        val b1 = if (offset + 1 < bytes.size) bytes[offset + 1].toLong() and 0xFFL else 0L
+        val b2 = if (offset + 2 < bytes.size) bytes[offset + 2].toLong() and 0xFFL else 0L
+        val b3 = if (offset + 3 < bytes.size) bytes[offset + 3].toLong() and 0xFFL else 0L
+        return b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+    }
+
+    private fun writeLe32(bytes: ByteArray, offset: Int, value: Long) {
+        bytes[offset] = (value and 0xFFL).toByte()
+        bytes[offset + 1] = ((value ushr 8) and 0xFFL).toByte()
+        bytes[offset + 2] = ((value ushr 16) and 0xFFL).toByte()
+        bytes[offset + 3] = ((value ushr 24) and 0xFFL).toByte()
+    }
+
+    private fun wordsLe4Even(data: ByteArray): LongArray {
+        val paddedWordCount = (data.size + 3) / 4
+        val evenCount = if (paddedWordCount % 2 == 1) paddedWordCount + 1 else paddedWordCount
+        return LongArray(evenCount) { i -> readLe32(data, i * 4) }
+    }
+
+    private fun cs64Digest(data: ByteArray, digest: ByteArray): Pair<Long, Long> {
+        val keyA = readLe32(digest, 0) or 1L
+        val keyB = readLe32(digest, 4) or 1L
+        val factorA = (keyA * CS64_FACTOR) and U32_MASK
+        val factorB = (keyB * CS64_FACTOR) and U32_MASK
+
+        val prefixed = ByteArray(1 + data.size)
+        prefixed[0] = 0
+        System.arraycopy(data, 0, prefixed, 1, data.size)
+        val inputWords = wordsLe4Even(prefixed)
+
+        val totalTerms = CS64_COEFFICIENTS.size + inputWords.size
+        val terms = LongArray(totalTerms)
+        val offsets = LongArray(totalTerms)
+
+        for (index in CS64_COEFFICIENTS.indices) {
+            val (coeff, offset) = CS64_COEFFICIENTS[index]
+            val factor = if (index % 2 == 0) factorA else factorB
+            terms[index] = (coeff * factor) and U32_MASK
+            offsets[index] = offset
+        }
+
+        for (index in inputWords.indices) {
+            val word = inputWords[index]
+            val key = if (index % 2 == 0) keyA else keyB
+            val mult = if (index % 2 == 0) 0xEF0569FBL else 0xC31713DBL
+            var term = word * key
+            var offset = rol16(word) * mult
+            if (index == 0) {
+                term += CS64_ADJUSTMENT0 * factorA
+                offset += CS64_ADJUSTMENT1
+            }
+            val pos = CS64_COEFFICIENTS.size + index
+            terms[pos] = term and U32_MASK
+            offsets[pos] = offset and U32_MASK
+        }
+
+        var swapAcc = 0L
+        var swapLast = 0L
+        var state = 0L
+        var acc = 0L
+
+        var index = 0
+        while (index < totalTerms) {
+            val x = terms[index]
+            val y = terms[index + 1]
+
+            var t = rol16((offsets[index] + x) and U32_MASK)
+            var q = (t * 0x76F50F34L) and U32_MASK
+            swapAcc = (swapAcc + ((rol16(q) * 0xC3EFEA97L + q) and U32_MASK)) and U32_MASK
+
+            t = rol16((offsets[index + 1] + y) and U32_MASK)
+            q = (t * 0x1881CE3CL) and U32_MASK
+            swapLast = (rol16(q) * 0x35BD1EC9L + q) and U32_MASK
+            swapAcc = (swapAcc + swapLast) and U32_MASK
+
+            state = (state * keyA + x) and U32_MASK
+            state = (rol16(state) * 0xCF98B111L) and U32_MASK
+            state = (rol16(state) * 0x87085B9FL) and U32_MASK
+            state = (rol16(state) * 0x12CEB96DL) and U32_MASK
+            state = (rol16(state) * 0x257E1D83L) and U32_MASK
+            acc = (acc + state) and U32_MASK
+
+            t = (state * keyB + y) and U32_MASK
+            t = (rol16(t) * 0xA27416F5L) and U32_MASK
+            t = (rol16(t) * 0xD38396FFL) and U32_MASK
+            state = (rol16((rol16(t) * 0x7C932B89L) and U32_MASK) * 0xBFA49F69L) and U32_MASK
+            acc = (acc + state) and U32_MASK
+
+            index += 2
+        }
+
+        return ((swapLast xor state) and U32_MASK) to ((swapAcc xor acc) and U32_MASK)
+    }
+
+    private fun bytesToUpperHex(bytes: ByteArray): String {
+        val hexChars = "0123456789ABCDEF"
+        val out = CharArray(bytes.size * 2)
+        for (i in bytes.indices) {
+            val v = bytes[i].toInt() and 0xFF
+            out[i * 2] = hexChars[v ushr 4]
+            out[i * 2 + 1] = hexChars[v and 0x0F]
+        }
+        return String(out)
+    }
+}
+
+/**
+ * Pure protocol formatting and frame parsing helpers for Edge TTS.
+ */
+object EdgeTtsProtocol {
+    private val DAYS = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+    private val MONTHS = arrayOf(
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    )
+    private val SHORT_VOICE_REGEX =
+        Regex("^([a-z]{2,}(?:-[A-Z][a-z]{3})?)-([A-Z]{2,})-(.+Neural)$")
+
+    fun newRequestId(): String = UUID.randomUUID().toString().replace("-", "")
+
+    fun formatJsUtcDate(epochMillis: Long = System.currentTimeMillis()): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply {
+            timeInMillis = epochMillis
+        }
+        val day = DAYS[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        val month = MONTHS[cal.get(Calendar.MONTH)]
+        val date = cal.get(Calendar.DAY_OF_MONTH)
+        val year = cal.get(Calendar.YEAR)
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
+        val second = cal.get(Calendar.SECOND)
+        return String.format(
+            Locale.US,
+            "%s %s %02d %04d %02d:%02d:%02d GMT+0000 (Coordinated Universal Time)",
+            day, month, date, year, hour, minute, second,
+        )
+    }
+
+    /** Formats Android TTS speed multiplier (1.0f = normal) into Edge SSML rate (e.g. "+25%", "-20%"). */
+    fun formatEdgeRate(speed: Float): String {
+        val safe = speed.takeIf { it.isFinite() }?.coerceIn(0.25f, 3.0f) ?: 1.0f
+        val percent = ((safe - 1.0f) * 100f).roundToInt().coerceIn(-75, 200)
+        return if (percent >= 0) "+$percent%" else "$percent%"
+    }
+
+    /** Formats Android TTS pitch multiplier (1.0f = normal) into Edge SSML pitch (e.g. "+0Hz", "+20Hz", "-15Hz"). */
+    fun formatEdgePitch(pitch: Float): String {
+        val safe = pitch.takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f
+        val hz = ((safe - 1.0f) * 50f).roundToInt().coerceIn(-50, 50)
+        return if (hz >= 0) "+${hz}Hz" else "${hz}Hz"
+    }
+
+    /** Replaces control characters rejected by Edge TTS (ASCII 0..8, 11, 12, 14..31) with spaces. */
+    fun stripIncompatibleEdgeChars(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            val code = ch.code
+            if (code in 0..8 || code == 11 || code == 12 || code in 14..31) {
+                sb.append(' ')
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    fun escapeXml(text: String): String {
+        val sb = StringBuilder(text.length + 16)
+        for (ch in text) {
+            when (ch) {
+                '&' -> sb.append("&amp;")
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '"' -> sb.append("&quot;")
+                '\'' -> sb.append("&apos;")
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Converts a ShortName like "en-US-EmmaMultilingualNeural" into the canonical Edge format
+     * "Microsoft Server Speech Text to Speech Voice (en-US, EmmaMultilingualNeural)".
+     */
+    fun toCanonicalVoiceName(voice: String): String {
+        val trimmed = voice.trim()
+        if (trimmed.startsWith("Microsoft Server Speech Text to Speech Voice (")) {
+            return trimmed
+        }
+        val match = SHORT_VOICE_REGEX.matchEntire(trimmed) ?: return trimmed
+        val lang = match.groupValues[1]
+        var region = match.groupValues[2]
+        var name = match.groupValues[3]
+        val dashIdx = name.indexOf('-')
+        if (dashIdx != -1) {
+            region = "$region-${name.substring(0, dashIdx)}"
+            name = name.substring(dashIdx + 1)
+        }
+        return "Microsoft Server Speech Text to Speech Voice ($lang-$region, $name)"
+    }
+
+    fun buildSsml(
+        text: String,
+        voice: String,
+        rate: String,
+        pitch: String,
+        volume: String = "+0%",
+        locale: String = "en-US",
+    ): String {
+        val safeText = escapeXml(stripIncompatibleEdgeChars(text))
+        val safeVoice = escapeXml(toCanonicalVoiceName(voice))
+        val safeLocale = escapeXml(locale.ifBlank { "en-US" })
+        return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='$safeLocale'>" +
+            "<voice name='$safeVoice'>" +
+            "<prosody pitch='$pitch' rate='$rate' volume='$volume'>$safeText</prosody>" +
+            "</voice>" +
+            "</speak>"
+    }
+
+    fun buildSpeechConfigMessage(timestamp: String = formatJsUtcDate()): String {
+        return "X-Timestamp:$timestamp\r\n" +
+            "Content-Type:application/json; charset=utf-8\r\n" +
+            "Path:speech.config\r\n\r\n" +
+            "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{" +
+            "\"sentenceBoundaryEnabled\":\"true\",\"wordBoundaryEnabled\":\"false\"}," +
+            "\"outputFormat\":\"${EdgeTtsConstants.OUTPUT_FORMAT}\"}}}}\r\n"
+    }
+
+    fun buildSsmlMessage(
+        requestId: String,
+        ssml: String,
+        timestamp: String = formatJsUtcDate(),
+    ): String {
+        return "X-RequestId:$requestId\r\n" +
+            "Content-Type:application/ssml+xml\r\n" +
+            "X-Timestamp:${timestamp}Z\r\n" +
+            "Path:ssml\r\n\r\n" +
+            ssml
+    }
+
+    /** Extracts raw MP3 bytes from a binary Edge WebSocket frame, or null if not an audio frame. */
+    fun extractAudioFromBinaryFrame(bytes: ByteArray): ByteArray? {
+        if (bytes.size < 2) return null
+        val headerLength = ((bytes[0].toInt() and 0xFF) shl 8) or (bytes[1].toInt() and 0xFF)
+        val payloadStart = 2 + headerLength
+        if (payloadStart > bytes.size) return null
+        val headersText = String(bytes, 2, headerLength, StandardCharsets.UTF_8)
+        if (!headersText.lineSequence().any { it.trim().equals("Path:audio", ignoreCase = true) }) {
+            return null
+        }
+        if (payloadStart >= bytes.size) return null
+        return bytes.copyOfRange(payloadStart, bytes.size)
+    }
+
+    /** Returns true when a text WebSocket frame signals the end of the synthesis turn. */
+    fun isTurnEndMessage(text: String): Boolean {
+        val headerEnd = text.indexOf("\r\n\r\n")
+        val headers = if (headerEnd >= 0) text.substring(0, headerEnd) else text
+        return headers.lineSequence().any { it.trim().equals("Path:turn.end", ignoreCase = true) }
+    }
+}
+
+/**
+ * Fetches, caches, and provides curated offline fallback neural voices for Edge TTS.
+ */
+object EdgeTtsVoiceCatalog {
+    private val voiceListType = object : TypeReference<List<EdgeTtsVoice>>() {}
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Curated offline fallback list shown instantly when no cache or network is available. */
+    val fallbackVoices: List<EdgeTtsVoice> = listOf(
+        EdgeTtsVoice("en-US-EmmaMultilingualNeural", "Microsoft Emma Multilingual Online (Natural) - English (United States)", "Female", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-AndrewMultilingualNeural", "Microsoft Andrew Multilingual Online (Natural) - English (United States)", "Male", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-AriaNeural", "Microsoft Aria Online (Natural) - English (United States)", "Female", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-AvaMultilingualNeural", "Microsoft Ava Multilingual Online (Natural) - English (United States)", "Female", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-BrianMultilingualNeural", "Microsoft Brian Multilingual Online (Natural) - English (United States)", "Male", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-GuyNeural", "Microsoft Guy Online (Natural) - English (United States)", "Male", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-JennyNeural", "Microsoft Jenny Online (Natural) - English (United States)", "Female", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-ChristopherNeural", "Microsoft Christopher Online (Natural) - English (United States)", "Male", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-EricNeural", "Microsoft Eric Online (Natural) - English (United States)", "Male", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-MichelleNeural", "Microsoft Michelle Online (Natural) - English (United States)", "Female", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-RogerNeural", "Microsoft Roger Online (Natural) - English (United States)", "Male", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-US-SteffanNeural", "Microsoft Steffan Online (Natural) - English (United States)", "Male", "en-US", "English (United States)"),
+        EdgeTtsVoice("en-GB-HollieNeural", "Microsoft Hollie Online (Natural) - English (United Kingdom)", "Female", "en-GB", "English (United Kingdom)"),
+        EdgeTtsVoice("en-GB-OliverNeural", "Microsoft Oliver Online (Natural) - English (United Kingdom)", "Male", "en-GB", "English (United Kingdom)"),
+        EdgeTtsVoice("en-AU-NatashaNeural", "Microsoft Natasha Online (Natural) - English (Australia)", "Female", "en-AU", "English (Australia)"),
+        EdgeTtsVoice("en-AU-WilliamMultilingualNeural", "Microsoft William Multilingual Online (Natural) - English (Australia)", "Male", "en-AU", "English (Australia)"),
+        EdgeTtsVoice("en-CA-ClaraNeural", "Microsoft Clara Online (Natural) - English (Canada)", "Female", "en-CA", "English (Canada)"),
+        EdgeTtsVoice("en-IN-NeerjaExpressiveNeural", "Microsoft Neerja Expressive Online (Natural) - English (India)", "Female", "en-IN", "English (India)"),
+        EdgeTtsVoice("en-IN-PrabhatNeural", "Microsoft Prabhat Online (Natural) - English (India)", "Male", "en-IN", "English (India)"),
+    )
+
+    @Volatile
+    private var memoryVoices: List<EdgeTtsVoice>? = null
+
+    fun parseVoicesJson(json: String): List<EdgeTtsVoice> {
+        if (json.isBlank()) return emptyList()
+        return try {
+            val parsed: List<EdgeTtsVoice> = DataStore.mapper.readValue(json, voiceListType)
+            parsed.filter { it.shortName.isNotBlank() && it.locale.isNotBlank() }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** Returns cached voices immediately (memory → DataStore → curated fallback). */
+    fun getCachedVoices(): List<EdgeTtsVoice> {
+        memoryVoices?.takeIf { it.isNotEmpty() }?.let { return it }
+        val cachedJson = runCatching { BaseApplication.getKey<String>(EPUB_EDGE_VOICES_CACHE) }.getOrNull()
+        if (!cachedJson.isNullOrBlank()) {
+            val parsed = parseVoicesJson(cachedJson)
+            if (parsed.isNotEmpty()) {
+                memoryVoices = parsed
+                return parsed
+            }
+        }
+        return fallbackVoices
+    }
+
+    /** Fetches live Edge TTS voices, caching on success and falling back cleanly offline. */
+    suspend fun fetchVoices(forceRefresh: Boolean = false): List<EdgeTtsVoice> =
+        withContext(Dispatchers.IO) {
+            if (!forceRefresh) {
+                memoryVoices?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
+                val cachedJson =
+                    runCatching { BaseApplication.getKey<String>(EPUB_EDGE_VOICES_CACHE) }.getOrNull()
+                if (!cachedJson.isNullOrBlank()) {
+                    val parsed = parseVoicesJson(cachedJson)
+                    if (parsed.isNotEmpty()) {
+                        memoryVoices = parsed
+                        return@withContext parsed
+                    }
+                }
+            }
+
+            try {
+                val request = Request.Builder()
+                    .url(EdgeTtsConstants.VOICE_LIST_URL)
+                    .header("User-Agent", EdgeTtsConstants.USER_AGENT)
+                    .header("Accept", "*/*")
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .header("Sec-Fetch-Site", "none")
+                    .header("Sec-Fetch-Mode", "cors")
+                    .header("Sec-Fetch-Dest", "empty")
+                    .header("Sec-CH-UA-Mobile", "?0")
+                    .header(
+                        "Sec-CH-UA",
+                        "\" Not;A Brand\";v=\"99\", \"Microsoft Edge\";v=\"${EdgeTtsConstants.CHROMIUM_MAJOR_VERSION}\", " +
+                            "\"Chromium\";v=\"${EdgeTtsConstants.CHROMIUM_MAJOR_VERSION}\""
+                    )
+                    .build()
+
+                httpClient.newCall(request).execute().use { response ->
+                    response.header("Date")?.let { EdgeTtsDrm.adjustClockSkewFromRfcDate(it) }
+                    if (response.isSuccessful) {
+                        val body = response.body?.string().orEmpty()
+                        val parsed = parseVoicesJson(body)
+                        if (parsed.isNotEmpty()) {
+                            memoryVoices = parsed
+                            runCatching { BaseApplication.setKey(EPUB_EDGE_VOICES_CACHE, body) }
+                            return@withContext parsed
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Fall back to cached or curated voices below
+            }
+
+            getCachedVoices()
+        }
+
+    fun findVoice(shortName: String?): EdgeTtsVoice? {
+        if (shortName.isNullOrBlank()) return null
+        return getCachedVoices().firstOrNull { it.shortName.equals(shortName, ignoreCase = true) }
+            ?: fallbackVoices.firstOrNull { it.shortName.equals(shortName, ignoreCase = true) }
+    }
+
+    /** Sorts voices with English (and preferred locale) first, then alphabetically by locale and name. */
+    fun sortedVoices(voices: List<EdgeTtsVoice>, preferredLocale: String? = null): List<EdgeTtsVoice> {
+        val pref = preferredLocale?.lowercase(Locale.US)
+        return voices.sortedWith(
+            compareBy<EdgeTtsVoice>(
+                {
+                    when {
+                        pref != null && it.locale.lowercase(Locale.US) == pref -> 0
+                        pref != null && it.locale.lowercase(Locale.US).startsWith(pref.substringBefore('-')) -> 1
+                        it.locale.equals("en-US", ignoreCase = true) -> 2
+                        it.locale.startsWith("en-", ignoreCase = true) -> 3
+                        else -> 4
+                    }
+                },
+                { it.localeName.ifBlank { it.locale } },
+                { it.shortName },
+            )
+        )
+    }
+}
+
+/**
+ * OkHttp WebSocket client that synthesizes Edge TTS neural audio into MP3 bytes,
+ * with clock-skew retry on HTTP 403, in-memory LRU caching, and background prefetch.
+ */
+class EdgeTtsSynthesizer {
+    private data class CacheKey(
+        val voice: String,
+        val rate: String,
+        val pitch: String,
+        val text: String,
+    )
+
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+
+    private val maxCacheEntries = 16
+    private val audioCache: MutableMap<CacheKey, ByteArray> = Collections.synchronizedMap(
+        object : LinkedHashMap<CacheKey, ByteArray>(maxCacheEntries + 2, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, ByteArray>?): Boolean {
+                return size > maxCacheEntries
+            }
+        }
+    )
+
+    private val inFlight = ConcurrentHashMap<CacheKey, CompletableDeferred<ByteArray>>()
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun clearCache() {
+        audioCache.clear()
+    }
+
+    fun prefetch(text: String, voice: String, speed: Float, pitch: Float) {
+        val cleaned = EdgeTtsProtocol.stripIncompatibleEdgeChars(text).trim()
+        if (cleaned.isEmpty()) return
+        val rate = EdgeTtsProtocol.formatEdgeRate(speed)
+        val pitchStr = EdgeTtsProtocol.formatEdgePitch(pitch)
+        val key = CacheKey(voice, rate, pitchStr, cleaned)
+        if (audioCache.containsKey(key) || inFlight.containsKey(key)) return
+        prefetchScope.launch {
+            try {
+                synthesize(cleaned, voice, speed, pitch) { !isActive }
+            } catch (_: Throwable) {
+                // Best-effort prefetch; errors are surfaced when playback actually requests this line
+            }
+        }
+    }
+
+    /**
+     * Synthesizes [text] into MP3 bytes using Microsoft Edge TTS.
+     * Cancels promptly if [shouldAbort] returns true.
+     */
+    suspend fun synthesize(
+        text: String,
+        voice: String,
+        speed: Float,
+        pitch: Float,
+        shouldAbort: () -> Boolean = { false },
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val cleaned = EdgeTtsProtocol.stripIncompatibleEdgeChars(text).trim()
+        if (cleaned.isEmpty()) return@withContext ByteArray(0)
+
+        val rate = EdgeTtsProtocol.formatEdgeRate(speed)
+        val pitchStr = EdgeTtsProtocol.formatEdgePitch(pitch)
+        val key = CacheKey(voice, rate, pitchStr, cleaned)
+
+        audioCache[key]?.let { return@withContext it }
+
+        var lastError: Throwable? = null
+        for (attempt in 0..1) {
+            if (shouldAbort()) throw CancellationException("Edge TTS aborted")
+            try {
+                val bytes = synthesizeOnce(key, cleaned, shouldAbort)
+                audioCache[key] = bytes
+                return@withContext bytes
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Http403Exception) {
+                lastError = e
+                // Adjust clock skew from server Date header and retry once
+                if (attempt == 0 && EdgeTtsDrm.adjustClockSkewFromRfcDate(e.serverDateHeader)) {
+                    continue
+                }
+                throw e
+            } catch (e: Throwable) {
+                lastError = e
+                if (attempt == 0 && !shouldAbort()) {
+                    delay(250)
+                    continue
+                }
+                throw e
+            }
+        }
+        throw lastError ?: IOException("Edge TTS synthesis failed")
+    }
+
+    private class Http403Exception(
+        val serverDateHeader: String?,
+        message: String,
+    ) : IOException(message)
+
+    private suspend fun synthesizeOnce(
+        key: CacheKey,
+        text: String,
+        shouldAbort: () -> Boolean,
+    ): ByteArray {
+        val deferred = CompletableDeferred<ByteArray>()
+        val existing = inFlight.putIfAbsent(key, deferred)
+        if (existing != null) {
+            return awaitDeferred(existing, shouldAbort)
+        }
+
+        val audioStream = ByteArrayOutputStream(16_384)
+        val completed = AtomicBoolean(false)
+        val wsRef = AtomicReference<WebSocket?>()
+
+        val connectId = EdgeTtsProtocol.newRequestId()
+        val gec = EdgeTtsDrm.generateSecMsGecV2()
+        val url = "${EdgeTtsConstants.WSS_URL}" +
+            "&ConnectionId=$connectId" +
+            "&Sec-MS-GEC=$gec" +
+            "&Sec-MS-GEC-Version=${EdgeTtsConstants.SEC_MS_GEC_VERSION}"
+
+        val request = Request.Builder()
+            .url(url)
+            .header("Pragma", "no-cache")
+            .header("Cache-Control", "no-cache")
+            .header("Origin", EdgeTtsConstants.ORIGIN)
+            .header("Sec-WebSocket-Version", "13")
+            .header("User-Agent", EdgeTtsConstants.USER_AGENT)
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .header("Cookie", "muid=${EdgeTtsDrm.generateMuid()};")
+            .build()
+
+        val locale = EdgeTtsVoiceCatalog.findVoice(key.voice)?.locale ?: "en-US"
+        val ssml = EdgeTtsProtocol.buildSsml(
+            text = text,
+            voice = key.voice,
+            rate = key.rate,
+            pitch = key.pitch,
+            volume = "+0%",
+            locale = locale,
+        )
+
+        val listener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                val timestamp = EdgeTtsProtocol.formatJsUtcDate()
+                webSocket.send(EdgeTtsProtocol.buildSpeechConfigMessage(timestamp))
+                webSocket.send(
+                    EdgeTtsProtocol.buildSsmlMessage(
+                        requestId = EdgeTtsProtocol.newRequestId(),
+                        ssml = ssml,
+                        timestamp = timestamp,
+                    )
+                )
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                val audio = EdgeTtsProtocol.extractAudioFromBinaryFrame(bytes.toByteArray()) ?: return
+                synchronized(audioStream) {
+                    audioStream.write(audio)
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (EdgeTtsProtocol.isTurnEndMessage(text) && completed.compareAndSet(false, true)) {
+                    val result = synchronized(audioStream) { audioStream.toByteArray() }
+                    webSocket.close(1000, null)
+                    if (result.isEmpty()) {
+                        deferred.completeExceptionally(IOException("Edge TTS returned empty audio"))
+                    } else {
+                        deferred.complete(result)
+                    }
+                }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, reason)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (completed.compareAndSet(false, true)) {
+                    val result = synchronized(audioStream) { audioStream.toByteArray() }
+                    if (result.isNotEmpty() && code == 1000) {
+                        deferred.complete(result)
+                    } else {
+                        deferred.completeExceptionally(
+                            IOException("Edge TTS connection closed ($code): $reason")
+                        )
+                    }
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (completed.compareAndSet(false, true)) {
+                    if (response?.code == 403) {
+                        deferred.completeExceptionally(
+                            Http403Exception(
+                                serverDateHeader = response.header("Date"),
+                                message = "Edge TTS rejected handshake (HTTP 403)",
+                            )
+                        )
+                    } else {
+                        deferred.completeExceptionally(t)
+                    }
+                }
+            }
+        }
+
+        return try {
+            val ws = client.newWebSocket(request, listener)
+            wsRef.set(ws)
+            awaitDeferred(deferred, shouldAbort, wsRef)
+        } finally {
+            inFlight.remove(key, deferred)
+            if (!deferred.isCompleted) {
+                wsRef.get()?.cancel()
+            }
+        }
+    }
+
+    private suspend fun awaitDeferred(
+        deferred: CompletableDeferred<ByteArray>,
+        shouldAbort: () -> Boolean,
+        wsRef: AtomicReference<WebSocket?>? = null,
+    ): ByteArray {
+        return withTimeout(30_000L) {
+            while (!deferred.isCompleted) {
+                if (shouldAbort()) {
+                    wsRef?.get()?.cancel()
+                    throw CancellationException("Edge TTS aborted")
+                }
+                delay(40)
+            }
+            deferred.await()
+        }
+    }
+
+    fun release() {
+        prefetchScope.cancel()
+        audioCache.clear()
+        inFlight.values.forEach { it.cancel() }
+        inFlight.clear()
+    }
+}

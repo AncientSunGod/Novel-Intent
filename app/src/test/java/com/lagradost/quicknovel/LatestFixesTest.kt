@@ -15,6 +15,7 @@ import com.lagradost.quicknovel.providers.NovelArrowProvider
 import com.lagradost.quicknovel.providers.ReadNovelFullProvider
 import com.lagradost.quicknovel.providers.ReadOnlineFreeBookProvider
 import com.lagradost.quicknovel.providers.RedditProvider
+import com.lagradost.quicknovel.providers.WeTriedTlsProvider
 import com.lagradost.quicknovel.providers.WtrLabProvider
 import com.lagradost.quicknovel.ui.settings.SettingCategory
 import com.lagradost.quicknovel.ui.settings.formatByteSize
@@ -127,6 +128,7 @@ class LatestFixesTest {
             RedditProvider,
             NovLoveProvider,
             FenrirRealProvider,
+            WeTriedTlsProvider,
             WtrLabProvider,
         ).forEach { provider ->
             assertNotNull("Expected iconId for ${provider.name}", provider.iconId)

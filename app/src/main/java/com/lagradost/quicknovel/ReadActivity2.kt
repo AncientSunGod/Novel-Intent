@@ -2867,7 +2867,87 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     "${binding.readMlTitle.context.getString(R.string.google_translate)} (${mlSettings.fromDisplay} -> ${mlSettings.toDisplay}$engineNote)"
             }
 
-            binding.readLanguage.setOnClickListener { _ ->
+            fun showEdgeVoicePicker(filterLocale: String? = null) {
+                val ctx = binding.readVoice.context ?: return
+                val currentEdgeVoice = viewModel.getSelectedEdgeTTSVoiceName()
+                val isEdgeActive = viewModel.isEdgeTTSEngine()
+                ioSafe {
+                    val allVoices = EdgeTtsVoiceCatalog.fetchVoices()
+                    val filtered = if (!filterLocale.isNullOrBlank()) {
+                        allVoices.filter { it.locale.equals(filterLocale, ignoreCase = true) }
+                            .ifEmpty { allVoices }
+                    } else {
+                        allVoices
+                    }
+                    val sorted = EdgeTtsVoiceCatalog.sortedVoices(
+                        filtered,
+                        preferredLocale = filterLocale ?: Locale.getDefault().toLanguageTag(),
+                    )
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        val labels = sorted.map { it.displayLabel() }
+                        val selectedIdx = if (isEdgeActive) {
+                            sorted.indexOfFirst { it.shortName.equals(currentEdgeVoice, ignoreCase = true) }
+                        } else {
+                            -1
+                        }
+                        val title = if (!filterLocale.isNullOrBlank()) {
+                            "Edge TTS Voices ($filterLocale)"
+                        } else {
+                            "Edge TTS (Neural Voices)"
+                        }
+                        ctx.showDialog(labels, selectedIdx, title, false, {}) { index ->
+                            val chosen = sorted.getOrNull(index) ?: return@showDialog
+                            viewModel.setEdgeTTSVoice(chosen)
+                            showToast("Edge TTS: ${chosen.compactLabel()}")
+                        }
+                    }
+                }
+            }
+
+            fun showSystemVoicePicker() {
+                ioSafe {
+                    val tts = viewModel.ttsSession?.requireTTS() ?: return@ioSafe
+
+                    runOnUiThread {
+                        val matchAgainst = tts.voice.locale
+                        val ctx = binding.readLanguage.context ?: return@runOnUiThread
+                        val voices =
+                            mutableListOf<Pair<String, Voice?>>(ctx.getString(R.string.default_text) to null).apply {
+                                val systemVoices =
+                                    tts.voices.filter { it != null && it.locale == matchAgainst }
+                                        .map {
+                                            ("${it.name} ${
+                                                if (it.isNetworkConnectionRequired) {
+                                                    "(☁)"
+                                                } else {
+                                                    ""
+                                                }
+                                            }") to it
+                                        }
+
+                                addAll(systemVoices.sortedBy { (name, _) -> name })
+                            }
+
+                        val selectedIdx = if (!viewModel.isEdgeTTSEngine()) {
+                            voices.map { it.second }.indexOf(tts.voice)
+                        } else {
+                            -1
+                        }
+
+                        ctx.showDialog(
+                            voices.map { it.first },
+                            selectedIdx,
+                            ctx.getString(R.string.tts_locale), false, {}
+                        ) { index ->
+                            val voice = voices.getOrNull(index)?.second
+                            viewModel.setTTSVoice(voice)
+                        }
+                    }
+                }
+            }
+
+            fun showSystemLanguagePicker() {
                 ioSafe {
                     val tts = viewModel.ttsSession?.requireTTS() ?: return@ioSafe
 
@@ -2886,6 +2966,61 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                             viewModel.setTTSLanguage(languages.getOrNull(index))
                         }
                     }
+                }
+            }
+
+            binding.readLanguage.setOnClickListener { _ ->
+                if (viewModel.isEdgeTTSEngine()) {
+                    val ctx = binding.readLanguage.context ?: return@setOnClickListener
+                    ioSafe {
+                        val voices = EdgeTtsVoiceCatalog.fetchVoices()
+                        val locales = voices
+                            .map { it.locale to it.localeName.ifBlank { it.locale } }
+                            .distinctBy { it.first }
+                            .sortedWith(
+                                compareBy<Pair<String, String>>(
+                                    {
+                                        when {
+                                            it.first.equals("en-US", ignoreCase = true) -> 0
+                                            it.first.startsWith("en-", ignoreCase = true) -> 1
+                                            else -> 2
+                                        }
+                                    },
+                                    { it.second },
+                                )
+                            )
+                        val currentLocale = EdgeTtsVoiceCatalog
+                            .findVoice(viewModel.getSelectedEdgeTTSVoiceName())
+                            ?.locale
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            val options = mutableListOf("All Edge TTS Voices").apply {
+                                addAll(locales.map { (code, name) -> "$name ($code)" })
+                                add("System TTS Languages")
+                            }
+                            val selectedIdx = if (currentLocale != null) {
+                                locales.indexOfFirst { it.first.equals(currentLocale, ignoreCase = true) }
+                                    .let { if (it >= 0) it + 1 else 0 }
+                            } else {
+                                0
+                            }
+                            ctx.showDialog(
+                                options,
+                                selectedIdx,
+                                "Edge TTS Language",
+                                false,
+                                {}
+                            ) { index ->
+                                when {
+                                    index == 0 -> showEdgeVoicePicker(null)
+                                    index == options.lastIndex -> showSystemLanguagePicker()
+                                    else -> locales.getOrNull(index - 1)?.first?.let { showEdgeVoicePicker(it) }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    showSystemLanguagePicker()
                 }
             }
 
@@ -2936,38 +3071,33 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
 
             binding.readVoice.setOnClickListener {
-                ioSafe {
-                    val tts = viewModel.ttsSession?.requireTTS() ?: return@ioSafe
-
-                    runOnUiThread {
-                        val matchAgainst = tts.voice.locale
-                        val ctx = binding.readLanguage.context ?: return@runOnUiThread
-                        val voices =
-                            mutableListOf<Pair<String, Voice?>>(ctx.getString(R.string.default_text) to null).apply {
-                                val voices =
-                                    tts.voices.filter { it != null && it.locale == matchAgainst }
-                                        .map {
-                                            // ${"★".repeat(it.quality / 100) }
-                                            ("${it.name} ${
-                                                if (it.isNetworkConnectionRequired) {
-                                                    "(☁)"
-                                                } else {
-                                                    ""
-                                                }
-                                            }") to it
-                                        }
-
-                                addAll(voices.sortedBy { (name, _) -> name })
-                            }
-
-                        ctx.showDialog(
-                            voices.map { it.first },
-                            voices.map { it.second }.indexOf(tts.voice),
-                            ctx.getString(R.string.tts_locale), false, {}
-                        ) { index ->
-                            val voice = voices.getOrNull(index)?.second
-                            viewModel.setTTSVoice(voice)
-                        }
+                val ctx = binding.readVoice.context ?: return@setOnClickListener
+                val isEdgeActive = viewModel.isEdgeTTSEngine()
+                val activeEdgeLabel = EdgeTtsVoiceCatalog
+                    .findVoice(viewModel.getSelectedEdgeTTSVoiceName())
+                    ?.compactLabel()
+                    ?: viewModel.getSelectedEdgeTTSVoiceName()
+                val edgeOption = if (isEdgeActive) {
+                    "★ Edge TTS • $activeEdgeLabel"
+                } else {
+                    "★ Edge TTS (Neural Voices)"
+                }
+                val options = listOf(
+                    edgeOption,
+                    "System TTS Voices",
+                    "${ctx.getString(R.string.default_text)} (System)",
+                )
+                ctx.showDialog(
+                    options,
+                    if (isEdgeActive) 0 else 1,
+                    ctx.getString(R.string.tts_locale),
+                    false,
+                    {}
+                ) { index ->
+                    when (index) {
+                        0 -> showEdgeVoicePicker(null)
+                        1 -> showSystemVoicePicker()
+                        2 -> viewModel.setTTSVoice(null)
                     }
                 }
             }

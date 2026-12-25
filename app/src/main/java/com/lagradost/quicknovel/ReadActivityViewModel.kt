@@ -1708,6 +1708,20 @@ class ReadActivityViewModel : ViewModel() {
         ttsSession?.setVoice(voice)
     }
 
+    fun setEdgeTTSVoice(voice: EdgeTtsVoice) {
+        ttsSession?.setEdgeVoice(voice)
+    }
+
+    fun isEdgeTTSEngine(): Boolean {
+        return ttsSession?.isEdgeEngine()
+            ?: (BaseApplication.getKey<String>(EPUB_TTS_ENGINE) == EdgeTtsConstants.ENGINE_EDGE)
+    }
+
+    fun getSelectedEdgeTTSVoiceName(): String {
+        return ttsSession?.getSelectedEdgeVoiceName()
+            ?: (BaseApplication.getKey<String>(EPUB_EDGE_VOICE) ?: EdgeTtsConstants.DEFAULT_VOICE)
+    }
+
     fun pauseTTS() {
         ttsSession?.clearTransientFocusPause()
         if (currentTTSStatus == TTSHelper.TTSStatus.IsRunning) {

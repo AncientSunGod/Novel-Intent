@@ -1,0 +1,136 @@
+package com.lagradost.quicknovel
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.charset.StandardCharsets
+
+class EdgeTtsTest {
+    @Test
+    fun generateSecMsGecV2_matchesReferenceVectors() {
+        assertEquals(
+            "2CD23A2CA0B2595A-F3C846C370E05F9CC83ACC5F995C5F5D87A4D0F14CE8936A0F902E64099E38A2",
+            EdgeTtsDrm.generateSecMsGecV2(1700000000.0),
+        )
+        assertEquals(
+            "EC5617674015E4FB-2DA558EB184B3A5CEEF8EE6C02A651C9F5555F1A3BDB4B62B9EAFE9BD4908935",
+            EdgeTtsDrm.generateSecMsGecV2(1766680000.0),
+        )
+    }
+
+    @Test
+    fun generateMuid_is32UpperHex() {
+        val muid = EdgeTtsDrm.generateMuid()
+        assertEquals(32, muid.length)
+        assertTrue(muid.matches(Regex("[0-9A-F]{32}")))
+    }
+
+    @Test
+    fun formatEdgeRateAndPitch() {
+        assertEquals("+0%", EdgeTtsProtocol.formatEdgeRate(1.0f))
+        assertEquals("+25%", EdgeTtsProtocol.formatEdgeRate(1.25f))
+        assertEquals("-25%", EdgeTtsProtocol.formatEdgeRate(0.75f))
+        assertEquals("+0%", EdgeTtsProtocol.formatEdgeRate(Float.NaN))
+        assertEquals("+0Hz", EdgeTtsProtocol.formatEdgePitch(1.0f))
+        assertEquals("+25Hz", EdgeTtsProtocol.formatEdgePitch(1.5f))
+        assertEquals("-25Hz", EdgeTtsProtocol.formatEdgePitch(0.5f))
+    }
+
+    @Test
+    fun textSanitizationAndXmlEscaping() {
+        assertEquals("a b c\td\ne", EdgeTtsProtocol.stripIncompatibleEdgeChars("a\u0007b\u000bc\td\ne"))
+        assertEquals(
+            "&lt;tag attr=&quot;a&apos;b&quot;&gt;&amp;",
+            EdgeTtsProtocol.escapeXml("<tag attr=\"a'b\">&"),
+        )
+    }
+
+    @Test
+    fun toCanonicalVoiceName_formatsShortAndScriptNames() {
+        assertEquals(
+            "Microsoft Server Speech Text to Speech Voice (en-US, EmmaMultilingualNeural)",
+            EdgeTtsProtocol.toCanonicalVoiceName("en-US-EmmaMultilingualNeural"),
+        )
+        assertEquals(
+            "Microsoft Server Speech Text to Speech Voice (iu-Latn-CA, TaqqiqNeural)",
+            EdgeTtsProtocol.toCanonicalVoiceName("iu-Latn-CA-TaqqiqNeural"),
+        )
+    }
+
+    @Test
+    fun buildSsml_containsCanonicalVoiceProsodyAndEscapedText() {
+        val ssml = EdgeTtsProtocol.buildSsml(
+            text = "Hello & <world>",
+            voice = "en-US-AriaNeural",
+            rate = "+10%",
+            pitch = "-5Hz",
+            locale = "en-US",
+        )
+        assertTrue(ssml.contains("xml:lang='en-US'"))
+        assertTrue(ssml.contains("name='Microsoft Server Speech Text to Speech Voice (en-US, AriaNeural)'"))
+        assertTrue(ssml.contains("pitch='-5Hz' rate='+10%' volume='+0%'"))
+        assertTrue(ssml.contains("Hello &amp; &lt;world&gt;"))
+    }
+
+    @Test
+    fun extractAudioFromBinaryFrame_parsesAudioAndIgnoresOtherPaths() {
+        val headers = "X-RequestId:abc\r\nContent-Type:audio/mpeg\r\nPath:audio\r\n"
+            .toByteArray(StandardCharsets.UTF_8)
+        val mp3 = byteArrayOf(0xFF.toByte(), 0xF3.toByte(), 0x44, 0x00)
+        val frame = ByteArray(2 + headers.size + mp3.size)
+        frame[0] = ((headers.size ushr 8) and 0xFF).toByte()
+        frame[1] = (headers.size and 0xFF).toByte()
+        System.arraycopy(headers, 0, frame, 2, headers.size)
+        System.arraycopy(mp3, 0, frame, 2 + headers.size, mp3.size)
+
+        assertArrayEquals(mp3, EdgeTtsProtocol.extractAudioFromBinaryFrame(frame))
+
+        val nonAudioHeaders = "Path:audio.metadata\r\n".toByteArray(StandardCharsets.UTF_8)
+        val nonAudioFrame = ByteArray(2 + nonAudioHeaders.size + 2)
+        nonAudioFrame[0] = ((nonAudioHeaders.size ushr 8) and 0xFF).toByte()
+        nonAudioFrame[1] = (nonAudioHeaders.size and 0xFF).toByte()
+        System.arraycopy(nonAudioHeaders, 0, nonAudioFrame, 2, nonAudioHeaders.size)
+        assertNull(EdgeTtsProtocol.extractAudioFromBinaryFrame(nonAudioFrame))
+    }
+
+    @Test
+    fun isTurnEndMessage_detectsTurnEndOnly() {
+        assertTrue(EdgeTtsProtocol.isTurnEndMessage("X-RequestId:123\r\nPath:turn.end\r\n\r\n{}"))
+        assertFalse(EdgeTtsProtocol.isTurnEndMessage("X-RequestId:123\r\nPath:turn.start\r\n\r\n{}"))
+    }
+
+    @Test
+    fun parseVoicesJson_andFallbackVoices() {
+        val json = """
+            [
+              {
+                "ShortName": "en-US-EmmaMultilingualNeural",
+                "FriendlyName": "Microsoft Emma Multilingual Online (Natural) - English (United States)",
+                "Gender": "Female",
+                "Locale": "en-US",
+                "LocaleName": "English (United States)",
+                "Status": "GA"
+              }
+            ]
+        """.trimIndent()
+        val parsed = EdgeTtsVoiceCatalog.parseVoicesJson(json)
+        assertEquals(1, parsed.size)
+        assertEquals("en-US-EmmaMultilingualNeural", parsed[0].shortName)
+        assertEquals("Female", parsed[0].gender)
+        assertEquals("en-US", parsed[0].locale)
+        assertTrue(EdgeTtsVoiceCatalog.fallbackVoices.size >= 15)
+        assertNotNull(EdgeTtsVoiceCatalog.findVoice(EdgeTtsConstants.DEFAULT_VOICE))
+    }
+
+    @Test
+    fun parseRfcDateToUnixSeconds_parsesValidHttpDate() {
+        val unix = EdgeTtsDrm.parseRfcDateToUnixSeconds("Tue, 14 Nov 2023 22:13:20 GMT")
+        assertNotNull(unix)
+        assertEquals(1700000000.0, unix!!, 1.0)
+        assertNull(EdgeTtsDrm.parseRfcDateToUnixSeconds("not-a-date"))
+    }
+}
