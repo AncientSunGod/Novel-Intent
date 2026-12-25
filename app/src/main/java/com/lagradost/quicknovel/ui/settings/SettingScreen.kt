@@ -47,7 +47,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -57,13 +56,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -96,13 +92,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -126,9 +120,11 @@ import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
+import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
+import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.UIPreferences
 import com.lagradost.cloudstream4.rememberAppSettings
@@ -442,20 +438,11 @@ object SettingScreen : SearchableSettings {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val searchShape = CircleShape
-                    val searchAlpha = if (glassStyle.hasWallpaper) {
-                        (glassStyle.containerAlpha * 0.60f).coerceIn(0.32f, 0.72f)
-                    } else {
-                        (glassStyle.containerAlpha * 0.86f).coerceIn(0.45f, 0.92f)
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .liquidGlass(
-                                shape = searchShape,
-                                containerAlpha = searchAlpha,
-                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                            )
+                            .height(50.dp)
+                            .recessedTrack(shape = searchShape)
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -463,7 +450,7 @@ object SettingScreen : SearchableSettings {
                         Icon(
                             painter = painterResource(R.drawable.search_icon),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                         Box(
@@ -499,11 +486,10 @@ object SettingScreen : SearchableSettings {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(28.dp)
                                     .glassPressScale(clearInteraction, pressedScale = 0.88f)
                                     .clip(CircleShape)
-                                    .liquidGlass(shape = CircleShape)
-                                    .interactiveFrostTouch(shape = CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .clickable(
                                         interactionSource = clearInteraction,
                                         indication = ripple(),
@@ -522,19 +508,14 @@ object SettingScreen : SearchableSettings {
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                    .border(
-                                        0.75.dp,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
-                                        CircleShape,
-                                    )
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = "v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
                         }
@@ -562,13 +543,13 @@ object SettingScreen : SearchableSettings {
                             end = 16.dp,
                         )
                         .verticalScroll(rememberScrollState())
-                        .padding(bottom = 112.dp)
+                        .padding(bottom = 156.dp)
                         .navigationBarsPadding(),
                 ) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .liquidGlass(shape = GlassCardShape()),
+                            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1),
                         color = Color.Transparent,
                     ) {
                         SettingSearchResults(
@@ -595,7 +576,7 @@ object SettingScreen : SearchableSettings {
                             start = 16.dp,
                             end = 16.dp,
                             top = innerPadding.calculateTopPadding() + 2.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 112.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 156.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -646,12 +627,7 @@ object SettingScreen : SearchableSettings {
                                 item(key = "quick_clear_cache") {
                                     Box(
                                         modifier = Modifier
-                                            .liquidGlass(
-                                                shape = CircleShape,
-                                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                                                accentGlow = true,
-                                            )
-                                            .interactiveFrostTouch(shape = CircleShape)
+                                            .recessedTrack(shape = CircleShape)
                                             .clickable(enabled = !clearingCache, onClick = onClearCache)
                                             .padding(horizontal = 14.dp, vertical = 8.dp),
                                     ) {
@@ -2518,7 +2494,6 @@ private fun AppearancePresetChip(
     preset: UIPreferences.AppearancePreset,
     onClick: () -> Unit,
 ) {
-    val glassStyle = LocalGlassStyle.current
     val bgColor = remember(preset.backgroundColor) { Color(preset.backgroundColor) }
     val accentStart = remember(preset.accentColor) { Color(preset.accentColor) }
     val accentEnd = remember(preset.gradientEndColor, preset.accentColor) {
@@ -2527,20 +2502,7 @@ private fun AppearancePresetChip(
 
     Row(
         modifier = Modifier
-            .liquidGlass(
-                shape = CircleShape,
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-            )
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        accentStart.copy(alpha = 0.12f),
-                        Color.Transparent,
-                    )
-                ),
-                CircleShape,
-            )
-            .interactiveFrostTouch(spotlightColor = accentStart, shape = CircleShape)
+            .recessedTrack(shape = CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2569,7 +2531,7 @@ private fun AppearancePresetChip(
             text = preset.label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
     }
@@ -2590,11 +2552,7 @@ private fun HeroControlCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(
-                shape = GlassCardShape(),
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
-                accentGlow = true,
-            )
+            .editorialCard(shape = RoundedCornerShape(22.dp), tone = 1)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2755,16 +2713,10 @@ private fun ChapterUpdatesQuickCard(
     onOpenUpdateCentre: () -> Unit,
     onOpenScheduleSettings: () -> Unit,
 ) {
-    val glassStyle = LocalGlassStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(
-                shape = GlassCardShape(),
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                accentGlow = unreadCount > 0,
-            )
-            .interactiveFrostTouch(shape = GlassCardShape())
+            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
             .clickable(onClick = onOpenUpdateCentre)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2774,12 +2726,7 @@ private fun ChapterUpdatesQuickCard(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
-                    shape = RoundedCornerShape(12.dp),
-                ),
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -2819,15 +2766,14 @@ private fun ChapterUpdatesQuickCard(
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                .recessedTrack(shape = CircleShape)
                 .clickable(onClick = onOpenScheduleSettings)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(
                 text = "Schedule",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
@@ -2840,14 +2786,10 @@ private fun CommunityProjectLinksBar(
     onOpenDiscord: () -> Unit,
     onOpenNotices: () -> Unit,
 ) {
-    val glassStyle = LocalGlassStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(
-                shape = GlassCardShape(),
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-            )
+            .editorialCard(shape = RoundedCornerShape(18.dp), tone = 0)
             .padding(vertical = 6.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2928,14 +2870,7 @@ private fun HeroStatTile(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
-            .border(
-                width = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                shape = RoundedCornerShape(14.dp),
-            )
-            .interactiveFrostTouch(shape = RoundedCornerShape(14.dp))
+            .recessedTrack(shape = RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2959,28 +2894,6 @@ private fun HeroStatTile(
     }
 }
 
-private fun folderCardShape(cornerRadiusPx: Float, tabHeightPx: Float): Shape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    val r = cornerRadiusPx.coerceIn(12f, minOf(w, h) * 0.2f)
-    val tabH = tabHeightPx.coerceIn(6f, h * 0.16f)
-    val tabW = (w * 0.44f).coerceAtLeast(r * 2.2f)
-    val slope = tabH * 0.85f
-
-    moveTo(0f, r)
-    quadraticTo(0f, 0f, r, 0f)
-    lineTo((tabW - slope).coerceAtLeast(r), 0f)
-    quadraticTo(tabW, 0f, tabW + slope * 0.6f, tabH * 0.55f)
-    lineTo(tabW + slope, tabH)
-    lineTo(w - r, tabH)
-    quadraticTo(w, tabH, w, tabH + r)
-    lineTo(w, h - r)
-    quadraticTo(w, h, w - r, h)
-    lineTo(r, h)
-    quadraticTo(0f, h, 0f, h - r)
-    close()
-}
-
 @Composable
 private fun SettingCategoryFolderCard(
     category: SettingCategory,
@@ -2991,8 +2904,7 @@ private fun SettingCategoryFolderCard(
 ) {
     val glassStyle = LocalGlassStyle.current
     val compact = glassStyle.compactDensity
-    val cardRadius = (glassStyle.cornerRadiusDp + 4).coerceIn(18, 28).dp
-    val cardShape = remember(cardRadius) { RoundedCornerShape(cardRadius) }
+    val cardShape = remember { RoundedCornerShape(20.dp) }
 
     val categoryAccent = when (category) {
         SettingCategory.Appearance -> MaterialTheme.colorScheme.primary
@@ -3006,12 +2918,7 @@ private fun SettingCategoryFolderCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .liquidGlass(
-                shape = cardShape,
-                tint = categoryAccent.copy(alpha = 0.12f),
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                accentGlow = glassStyle.accentGlow,
-            )
+            .editorialCard(shape = cardShape, tone = 1)
             .clickable(onClick = onClick)
             .padding(if (compact) 14.dp else 16.dp),
     ) {
@@ -3026,27 +2933,21 @@ private fun SettingCategoryFolderCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(if (compact) 42.dp else 46.dp)
-                        .clip(CircleShape)
-                        .background(categoryAccent.copy(alpha = 0.18f))
-                        .border(
-                            width = 1.dp,
-                            color = categoryAccent.copy(alpha = 0.36f),
-                            shape = CircleShape,
-                        ),
+                        .size(if (compact) 38.dp else 42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(categoryAccent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(category.iconRes),
                         contentDescription = null,
                         tint = categoryAccent,
-                        modifier = Modifier.size(23.dp),
+                        modifier = Modifier.size(21.dp),
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+                        .recessedTrack(shape = CircleShape)
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(

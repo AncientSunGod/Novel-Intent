@@ -7,7 +7,6 @@ import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -36,10 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.focusOutline
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.mihon.presentation.settings.LocalPreferenceHighlighted
 import com.mihon.presentation.settings.LocalPreferenceMinHeight
 import kotlinx.coroutines.delay
@@ -56,16 +53,15 @@ internal fun BasePreferenceWidget(
 ) {
     val highlighted = LocalPreferenceHighlighted.current
     val minHeight = LocalPreferenceMinHeight.current
-    val rowShape = OvalRowShape(20.dp)
+    val rowShape = RoundedCornerShape(14.dp)
     val rowInteractionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .glassPressScale(rowInteractionSource, pressedScale = 0.985f)
+            .padding(horizontal = 4.dp, vertical = 1.dp)
+            .glassPressScale(rowInteractionSource, pressedScale = 0.99f)
             .clip(rowShape)
             .highlightBackground(highlighted)
             .focusOutline(shape = rowShape)
-            .interactiveFrostTouch(shape = rowShape)
             .sizeIn(minHeight = minHeight)
             .clickable(
                 enabled = onClick != null,
@@ -79,15 +75,10 @@ internal fun BasePreferenceWidget(
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .padding(start = PrefsHorizontalPadding, end = 4.dp)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
-                    .border(
-                        width = 0.75.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                        shape = CircleShape,
-                    ),
+                    .padding(start = 14.dp, end = 2.dp)
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
                 content = { icon() },
             )

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,20 +36,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,17 +85,21 @@ import androidx.compose.ui.draw.shadow
 import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
 import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
+import com.lagradost.cloudstream4.compose.GroupedActionBar
+import com.lagradost.cloudstream4.compose.GroupedActionSlot
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.OvalRowShape
-import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
-import com.lagradost.cloudstream4.compose.WhiteButton
+import com.lagradost.cloudstream4.compose.SegmentOption
+import com.lagradost.cloudstream4.compose.SegmentedControl
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.crystalDragHighlight
 import com.lagradost.cloudstream4.compose.crystalSiblingDepth
+import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
+import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.quicknovel.CommonActivity.showToast
 import com.lagradost.quicknovel.MainActivity
@@ -117,8 +116,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class UpdatesTab(val label: String) {
-    Unread("New Updates"),
-    All("All Updates"),
+    Unread("Unread"),
+    All("All"),
     Read("Read"),
     Followed("Followed"),
     Errors("Errors"),
@@ -261,208 +260,118 @@ object UpdatesScreen : Screen {
                             }
                         }
 
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            val refreshInteraction = remember { MutableInteractionSource() }
-                            val refreshEnabled = !snapshot.status.isRunning
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .glassPressScale(refreshInteraction, pressedScale = 0.92f)
-                                    .liquidGlass(shape = CircleShape)
-                                    .interactiveFrostTouch(enabled = refreshEnabled, shape = CircleShape)
-                                    .clickable(
-                                        enabled = refreshEnabled,
-                                        interactionSource = refreshInteraction,
-                                        indication = ripple(bounded = true),
-                                        onClick = {
-                                            UpdatesWorkScheduler.enqueueManualCheckNow(context)
-                                            showToast("Checking followed novels for new chapters…")
-                                        },
-                                    ),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.refresh),
+                        var sortMenuOpen by remember { mutableStateOf(false) }
+                        val refreshEnabled = !snapshot.status.isRunning
+                        val headerSlots = buildList {
+                            add(
+                                GroupedActionSlot(
+                                    iconRes = R.drawable.refresh,
                                     contentDescription = stringResource(R.string.updates_check_now),
+                                    active = false,
                                     tint = if (refreshEnabled) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                    modifier = Modifier.size(18.dp),
+                                    onClick = {
+                                        if (refreshEnabled) {
+                                            UpdatesWorkScheduler.enqueueManualCheckNow(context)
+                                            showToast("Checking followed novels for new chapters…")
+                                        }
+                                    },
                                 )
-                            }
-
+                            )
                             if (snapshot.unreadCount > 0) {
-                                val markAllInteraction = remember { MutableInteractionSource() }
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .glassPressScale(markAllInteraction, pressedScale = 0.92f)
-                                        .liquidGlass(shape = CircleShape)
-                                        .interactiveFrostTouch(shape = CircleShape)
-                                        .clickable(
-                                            interactionSource = markAllInteraction,
-                                            indication = ripple(bounded = true),
-                                            onClick = { UpdateCenterStore.markAllRead(context) },
-                                        ),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.done_all),
+                                add(
+                                    GroupedActionSlot(
+                                        iconRes = R.drawable.done_all,
                                         contentDescription = stringResource(R.string.updates_mark_all_read),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp),
+                                        onClick = { UpdateCenterStore.markAllRead(context) },
                                     )
-                                }
-                            }
-
-                            var sortMenuOpen by remember { mutableStateOf(false) }
-                            Box {
-                                val sortInteraction = remember { MutableInteractionSource() }
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .glassPressScale(sortInteraction, pressedScale = 0.92f)
-                                        .liquidGlass(shape = CircleShape)
-                                        .interactiveFrostTouch(shape = CircleShape)
-                                        .clickable(
-                                            interactionSource = sortInteraction,
-                                            indication = ripple(bounded = true),
-                                            onClick = { sortMenuOpen = true },
-                                        ),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_sort_24dp),
-                                        contentDescription = stringResource(R.string.filter_dialog_sort_by),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                CrystalDropdownMenu(
-                                    expanded = sortMenuOpen,
-                                    onDismissRequest = { sortMenuOpen = false },
-                                ) {
-                                    UpdatesSort.entries.forEach { option ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = if (option == sortMode) "✓ ${option.label}" else option.label
-                                                )
-                                            },
-                                            onClick = {
-                                                sortMode = option
-                                                sortMenuOpen = false
-                                            },
-                                        )
-                                    }
-                                    if (snapshot.entries.any { it.isRead }) {
-                                        DropdownMenuItem(
-                                            text = { Text("Clear read updates") },
-                                            onClick = {
-                                                sortMenuOpen = false
-                                                UpdateCenterStore.clearReadEntries(context)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            val tuneInteraction = remember { MutableInteractionSource() }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .glassPressScale(tuneInteraction, pressedScale = 0.92f)
-                                    .liquidGlass(shape = CircleShape)
-                                    .interactiveFrostTouch(shape = CircleShape)
-                                    .clickable(
-                                        interactionSource = tuneInteraction,
-                                        indication = ripple(bounded = true),
-                                        onClick = { showSettingsDialog = true },
-                                    ),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_baseline_tune_24),
-                                    contentDescription = "Update schedule & notification settings",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp),
                                 )
                             }
+                            add(
+                                GroupedActionSlot(
+                                    iconRes = R.drawable.ic_sort_24dp,
+                                    contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                                    active = sortMenuOpen,
+                                    onClick = { sortMenuOpen = true },
+                                    overlay = {
+                                        CrystalDropdownMenu(
+                                            expanded = sortMenuOpen,
+                                            onDismissRequest = { sortMenuOpen = false },
+                                        ) {
+                                            UpdatesSort.entries.forEach { option ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = if (option == sortMode) "✓ ${option.label}" else option.label,
+                                                            fontWeight = if (option == sortMode) FontWeight.SemiBold else FontWeight.Normal,
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        sortMode = option
+                                                        sortMenuOpen = false
+                                                    },
+                                                )
+                                            }
+                                            if (snapshot.entries.any { it.isRead }) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Clear read updates") },
+                                                    onClick = {
+                                                        sortMenuOpen = false
+                                                        UpdateCenterStore.clearReadEntries(context)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                            )
+                            add(
+                                GroupedActionSlot(
+                                    iconRes = R.drawable.ic_baseline_tune_24,
+                                    contentDescription = "Update schedule & notification settings",
+                                    onClick = { showSettingsDialog = true },
+                                )
+                            )
                         }
-                        }
+                        GroupedActionBar(actions = headerSlots)
                     }
 
                     UpdateStatusBanner(
                         status = snapshot.status,
                         followedCount = snapshot.followed.size,
                         unreadCount = snapshot.unreadCount,
+                        sourceFilter = sourceFilter,
+                        visibleSources = visibleSources,
+                        onSelectSource = { sourceFilter = it },
                         onCheckNow = {
                             UpdatesWorkScheduler.enqueueManualCheckNow(context)
                             showToast("Checking followed novels for new chapters…")
                         },
                     )
 
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(end = 8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            items(UpdatesTab.entries, key = { it.name }) { tab ->
-                                val badge = when (tab) {
-                                    UpdatesTab.Unread -> snapshot.entries.count { !it.isRead && !it.isDismissed }
-                                    UpdatesTab.All -> snapshot.entries.count { !it.isDismissed }
-                                    UpdatesTab.Read -> snapshot.entries.count { it.isRead && !it.isDismissed }
-                                    UpdatesTab.Followed -> snapshot.followed.size
-                                    UpdatesTab.Errors -> snapshot.followed.count { !it.lastError.isNullOrBlank() }
-                                }
-                                UpdatesFilterPill(
-                                    label = tab.label,
-                                    count = badge.takeIf { it > 0 },
-                                    selected = activeTab == tab,
-                                    onClick = { activeTab = tab },
-                                )
+                    val tabOptions = remember(snapshot.entries, snapshot.followed) {
+                        UpdatesTab.entries.map { tab ->
+                            val badge = when (tab) {
+                                UpdatesTab.Unread -> snapshot.entries.count { !it.isRead && !it.isDismissed }
+                                UpdatesTab.All -> snapshot.entries.count { !it.isDismissed }
+                                UpdatesTab.Read -> snapshot.entries.count { it.isRead && !it.isDismissed }
+                                UpdatesTab.Followed -> snapshot.followed.size
+                                UpdatesTab.Errors -> snapshot.followed.count { !it.lastError.isNullOrBlank() }
                             }
-
-                            if (visibleSources.isNotEmpty()) {
-                                item(key = "source_filter") {
-                                    var sourceMenuExpanded by remember { mutableStateOf(false) }
-                                    Box {
-                                        UpdatesFilterPill(
-                                            label = sourceFilter ?: "All sources",
-                                            count = null,
-                                            selected = sourceFilter != null,
-                                            onClick = { sourceMenuExpanded = true },
-                                        )
-                                        CrystalDropdownMenu(
-                                            expanded = sourceMenuExpanded,
-                                            onDismissRequest = { sourceMenuExpanded = false },
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text("All sources") },
-                                                onClick = {
-                                                    sourceFilter = null
-                                                    sourceMenuExpanded = false
-                                                },
-                                            )
-                                            visibleSources.forEach { src ->
-                                                DropdownMenuItem(
-                                                    text = { Text(src) },
-                                                    onClick = {
-                                                        sourceFilter = src
-                                                        sourceMenuExpanded = false
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            SegmentOption(
+                                value = tab,
+                                label = tab.label,
+                                badgeCount = badge.takeIf { it > 0 },
+                            )
                         }
                     }
+                    SegmentedControl(
+                        options = tabOptions,
+                        selected = activeTab,
+                        onSelect = { activeTab = it },
+                        scrollable = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -519,7 +428,7 @@ object UpdatesScreen : Screen {
                             start = 14.dp,
                             end = 14.dp,
                             top = 6.dp,
-                            bottom = 112.dp,
+                            bottom = 156.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -574,70 +483,13 @@ object UpdatesScreen : Screen {
 }
 
 @Composable
-private fun UpdatesFilterPill(
-    label: String,
-    count: Int?,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val glassStyle = LocalGlassStyle.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .glassPressScale(interactionSource, pressedScale = 0.94f)
-            .liquidGlass(
-                shape = CircleShape,
-                containerAlpha = if (selected) 0.56f else 0.42f,
-                borderAlpha = if (selected) 0.44f else maxOf(glassStyle.borderAlpha, 0.16f),
-                accentGlow = selected,
-                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Unspecified,
-            )
-            .interactiveFrostTouch(shape = CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true),
-                onClick = onClick,
-            )
-            .padding(horizontal = 13.dp, vertical = 8.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            softWrap = false,
-        )
-        if (count != null) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-                    )
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-            ) {
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun UpdateStatusBanner(
     status: UpdateCheckStatus,
     followedCount: Int,
     unreadCount: Int,
+    sourceFilter: String?,
+    visibleSources: List<String>,
+    onSelectSource: (String?) -> Unit,
     onCheckNow: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -648,9 +500,9 @@ private fun UpdateStatusBanner(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = RoundedCornerShape(24.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -665,16 +517,14 @@ private fun UpdateStatusBanner(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(34.dp)
-                        .liquidGlass(
-                            shape = CircleShape,
-                            containerAlpha = 0.48f,
-                            borderAlpha = 0.28f,
-                            tint = if (unreadCount > 0 || status.isRunning) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            if (unreadCount > 0 || status.isRunning) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                             } else {
-                                Color.Unspecified
-                            },
+                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                            }
                         ),
                 ) {
                     Icon(
@@ -689,7 +539,7 @@ private fun UpdateStatusBanner(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -718,7 +568,7 @@ private fun UpdateStatusBanner(
                         status.lastCompletedAtMs != null ->
                             "$followedCount tracked · ${status.succeededCount} ok" +
                                 if (status.failedCount > 0) " · ${status.failedCount} failed" else ""
-                        else -> if (unreadCount > 0) "$unreadCount unread chapter drop${if (unreadCount == 1) "" else "s"}" else "Swipe rows right to mark read, left to dismiss"
+                        else -> if (unreadCount > 0) "$unreadCount unread chapter drop${if (unreadCount == 1) "" else "s"}" else "Swipe right to read · left to dismiss"
                     }
                     Text(
                         text = detailLine,
@@ -730,29 +580,76 @@ private fun UpdateStatusBanner(
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
-            val checkActionEnabled = !status.isRunning && followedCount > 0
-            Surface(
-                shape = CircleShape,
-                color = if (checkActionEnabled) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = checkActionEnabled, onClick = onCheckNow),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = if (status.isRunning) "Checking…" else stringResource(R.string.updates_check_now),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
+                if (visibleSources.isNotEmpty()) {
+                    var sourceMenuExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .recessedTrack(shape = CircleShape)
+                                .clickable { sourceMenuExpanded = true }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = sourceFilter ?: "All",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (sourceFilter != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        CrystalDropdownMenu(
+                            expanded = sourceMenuExpanded,
+                            onDismissRequest = { sourceMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All sources") },
+                                onClick = {
+                                    onSelectSource(null)
+                                    sourceMenuExpanded = false
+                                },
+                            )
+                            visibleSources.forEach { src ->
+                                DropdownMenuItem(
+                                    text = { Text(src) },
+                                    onClick = {
+                                        onSelectSource(src)
+                                        sourceMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                val checkActionEnabled = !status.isRunning && followedCount > 0
+                Surface(
+                    shape = CircleShape,
                     color = if (checkActionEnabled) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
                     },
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                )
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(enabled = checkActionEnabled, onClick = onCheckNow),
+                ) {
+                    Text(
+                        text = if (status.isRunning) "Checking…" else stringResource(R.string.updates_check_now),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (checkActionEnabled) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
             }
         }
         if (status.isRunning) {
@@ -936,18 +833,30 @@ private fun UpdateEntryCard(
                     spotColor = railColor.copy(alpha = 0.34f),
                 )
                 .glassPressScale(interactionSource, pressedScale = 0.976f)
-                .liquidGlass(
-                    shape = cardShape,
-                    borderAlpha = if (!entry.isRead) maxOf(LocalGlassStyle.current.borderAlpha * 1.25f, 0.22f)
-                    else maxOf(LocalGlassStyle.current.borderAlpha, 0.14f),
-                    accentGlow = !entry.isRead || revealProgress > 0.05f,
-                )
-                .crystalDragHighlight(
-                    dragProgress = revealProgress,
-                    accentColor = railColor,
-                    shape = cardShape,
-                    dragDirection = if (offsetX.value >= 0f) 1f else -1f,
-                )
+                .let { mod ->
+                    if (revealProgress > 0.02f) {
+                        mod
+                            .liquidGlass(
+                                shape = cardShape,
+                                containerAlpha = 0.72f,
+                                borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha * 1.35f, 0.28f),
+                                accentGlow = true,
+                                tint = railColor.copy(alpha = 0.14f * revealProgress),
+                            )
+                            .crystalDragHighlight(
+                                dragProgress = revealProgress,
+                                accentColor = railColor,
+                                shape = cardShape,
+                                dragDirection = if (offsetX.value >= 0f) 1f else -1f,
+                            )
+                    } else {
+                        mod.editorialCard(
+                            shape = cardShape,
+                            tone = if (!entry.isRead) 1 else 0,
+                            borderAlpha = if (!entry.isRead) 0.18f else 0.09f,
+                        )
+                    }
+                }
                 .interactiveFrostTouch(shape = cardShape)
                 .clickable(
                     interactionSource = interactionSource,
@@ -1113,10 +1022,7 @@ private fun FollowedNovelCard(
         modifier = Modifier
             .fillMaxWidth()
             .glassPressScale(rowInteraction, pressedScale = 0.976f)
-            .liquidGlass(
-                shape = cardShape,
-                borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.15f),
-            )
+            .editorialCard(shape = cardShape, tone = 0)
             .clickable(
                 interactionSource = rowInteraction,
                 indication = ripple(),
@@ -1254,18 +1160,15 @@ private fun UpdatesEmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .liquidGlass(shape = GlassCardShape(), accentGlow = true)
+                .editorialCard(shape = RoundedCornerShape(24.dp), tone = 1)
                 .padding(horizontal = 28.dp, vertical = 26.dp),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(64.dp)
-                    .liquidGlass(
-                        shape = CircleShape,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        borderAlpha = 0.28f,
-                    ),
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
             ) {
                 Icon(
                     painter = painterResource(
@@ -1274,7 +1177,7 @@ private fun UpdatesEmptyState(
                     ),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
             val title = when (activeTab) {

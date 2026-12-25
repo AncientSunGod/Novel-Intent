@@ -46,12 +46,14 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.lagradost.cloudstream4.compose.CloudStreamThemeAppSettings
+import com.lagradost.quicknovel.compose.ActiveReadingSessionStore
 import com.lagradost.quicknovel.compose.KototoroBottomNav
 import com.lagradost.quicknovel.compose.NovelIntentLaunchSplash
 import com.lagradost.nicehttp.Requests
 import com.lagradost.nicehttp.ResponseParser
 import com.lagradost.nicehttp.ignoreAllSSLErrors
 import com.lagradost.quicknovel.APIRepository.Companion.providersActive
+import com.lagradost.quicknovel.BookDownloader2
 import com.lagradost.quicknovel.BookDownloader2.openQuickStream
 import com.lagradost.quicknovel.BookDownloader2Helper.IMPORT_SOURCE
 import com.lagradost.quicknovel.BookDownloader2Helper.checkWrite
@@ -65,6 +67,7 @@ import com.lagradost.quicknovel.databinding.ActivityMainBinding
 import com.lagradost.quicknovel.databinding.BottomPreviewBinding
 import com.lagradost.quicknovel.downloader.BookDownloadPackage
 import com.lagradost.quicknovel.downloader.BookDownloader
+import com.lagradost.quicknovel.downloader.BookReader
 import com.lagradost.quicknovel.downloader.BookState
 import com.lagradost.quicknovel.mvvm.logError
 import com.lagradost.quicknovel.mvvm.safe
@@ -524,6 +527,9 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         activity = this
         mainActivity = this
+        ioSafe {
+            ActiveReadingSessionStore.refresh()
+        }
     }
 
     /*override fun onBackPressed() {
@@ -637,10 +643,31 @@ class MainActivity : AppCompatActivity() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val unreadUpdatesCount by UpdateCenterStore.unreadCount.collectAsState()
+                val activeSession by ActiveReadingSessionStore.session.collectAsState()
+                val dismissedMiniBarId by ActiveReadingSessionStore.dismissedId.collectAsState()
                 CloudStreamThemeAppSettings(renderWallpaperBackdrop = false) {
                     KototoroBottomNav(
                         activeDestinationId = activeNavDestinationId,
                         unreadUpdatesCount = unreadUpdatesCount,
+                        activeSession = activeSession,
+                        isMiniBarDismissed = activeSession?.let { it.cached.id == dismissedMiniBarId } == true,
+                        onDismissMiniBar = { id ->
+                            ActiveReadingSessionStore.dismiss(id)
+                        },
+                        onOpenBook = { session ->
+                            loadResult(session.cached.source, session.cached.apiName)
+                        },
+                        onResumeBook = { session ->
+                            val response = ImmutableSearchResponse.from(session.cached)
+                            val isDownloaded = BookState.downloadStatus(session.cached.id) != null
+                            ioSafe {
+                                if (isDownloaded) {
+                                    BookReader.readEpub(response)
+                                } else {
+                                    BookReader.streamRead(response)
+                                }
+                            }
+                        },
                         onSelectDestination = { destinationId ->
                             val controller = navController ?: return@KototoroBottomNav
                             if (controller.currentDestination?.id == destinationId) {
@@ -901,6 +928,13 @@ class MainActivity : AppCompatActivity() {
             ioSafe {
                 UpdateCenterStore.ensureLoaded(applicationContext)
                 UpdatesWorkScheduler.syncFromSettings(applicationContext)
+                ActiveReadingSessionStore.refresh()
+            }
+
+            BookDownloader2.openChanged += {
+                ioSafe {
+                    ActiveReadingSessionStore.refresh()
+                }
             }
 
             printProviders()

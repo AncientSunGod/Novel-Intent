@@ -245,6 +245,80 @@ fun Modifier.interactiveFrostTouch(
 }
 
 @Composable
+fun Modifier.editorialCard(
+    shape: Shape = GlassCardShape(),
+    tone: Int = 0,
+    borderAlpha: Float = 0.085f,
+    containerColor: Color = Color.Unspecified,
+): Modifier {
+    val style = LocalGlassStyle.current
+    if (style.hasWallpaper) {
+        return liquidGlass(
+            shape = shape,
+            containerAlpha = (style.containerAlpha * 0.72f).coerceIn(0.42f, 0.78f),
+            borderAlpha = maxOf(style.borderAlpha, borderAlpha),
+            accentGlow = false,
+        )
+    }
+    val base = when {
+        containerColor != Color.Unspecified -> containerColor
+        tone <= 0 -> MaterialTheme.colorScheme.surfaceContainerLow
+        tone == 1 -> MaterialTheme.colorScheme.surfaceContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val outlineColor = MaterialTheme.colorScheme.onBackground.copy(alpha = borderAlpha.coerceIn(0f, 0.25f))
+    return this
+        .clip(shape)
+        .background(base, shape)
+        .let { mod ->
+            if (style.borderStyle == "none" || borderAlpha <= 0.005f) mod
+            else mod.border(0.75.dp, outlineColor, shape)
+        }
+}
+
+@Composable
+fun Modifier.recessedTrack(
+    shape: Shape = PillShape(),
+    alpha: Float = 0.75f,
+): Modifier {
+    val style = LocalGlassStyle.current
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val trackColor = if (style.hasWallpaper) {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = (style.containerAlpha * 0.62f).coerceIn(0.32f, 0.72f))
+    } else if (isLight) {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = alpha)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f)
+    }
+    val borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = if (isLight) 0.09f else 0.10f)
+    return this
+        .clip(shape)
+        .background(trackColor, shape)
+        .border(0.75.dp, borderColor, shape)
+}
+
+@Composable
+fun Modifier.elevatedGlass(
+    shape: Shape = GlassCardShape(),
+    tint: Color = Color.Unspecified,
+    accentGlow: Boolean = false,
+): Modifier {
+    val style = LocalGlassStyle.current
+    val resolvedAlpha = if (style.hasWallpaper) {
+        (style.containerAlpha * 0.56f).coerceIn(0.28f, 0.68f)
+    } else {
+        (style.containerAlpha * 0.90f).coerceIn(0.68f, 0.92f)
+    }
+    return liquidGlass(
+        shape = shape,
+        containerAlpha = resolvedAlpha,
+        borderAlpha = maxOf(style.borderAlpha, 0.16f),
+        accentGlow = accentGlow,
+        tint = tint,
+    )
+}
+
+@Composable
 fun Modifier.liquidGlass(
     shape: Shape = GlassCardShape(),
     containerAlpha: Float = LocalGlassStyle.current.containerAlpha,
@@ -257,22 +331,28 @@ fun Modifier.liquidGlass(
     val blurFactor = (style.glassBlurPercent.coerceIn(0, 100)) / 100f
     val hasCustomTint = tint != Color.Unspecified && tint != Color.Transparent
     val clampedAlpha = if (style.performanceMode) {
-        containerAlpha.coerceIn(0.82f, 0.99f)
+        containerAlpha.coerceIn(0.84f, 0.99f)
     } else {
-        val frostShift = if (style.hasWallpaper) blurFactor * 0.08f else blurFactor * 0.04f
+        val frostShift = if (style.hasWallpaper) blurFactor * 0.07f else blurFactor * 0.02f
         (containerAlpha + frostShift).coerceIn(0.32f, 0.99f)
     }
-    val clampedBorder = borderAlpha.coerceIn(0f, 0.45f)
+    val clampedBorder = borderAlpha.coerceIn(0f, 0.42f)
     val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val rawContainer = MaterialTheme.colorScheme.surfaceContainer
+    // Neutral obsidian-graphite / smokey crystal lift instead of washing every surface blue
     val liftedSubstrate = if (!isLightSurface && rawContainer.luminance() < 0.08f) {
-        val lift = (0.065f + blurFactor * 0.055f).coerceIn(0.05f, 0.12f)
-        lerp(rawContainer, Color(0xFFB8C9E8), lift)
+        val neutralFrost = if (style.hasWallpaper) Color(0xFFD6DCE8) else Color(0xFF282B33)
+        val lift = if (style.hasWallpaper) {
+            (0.055f + blurFactor * 0.05f).coerceIn(0.04f, 0.11f)
+        } else {
+            (0.18f + blurFactor * 0.18f).coerceIn(0.14f, 0.36f)
+        }
+        lerp(rawContainer, neutralFrost, lift)
     } else {
         rawContainer
     }
     val frostedSubstrate = if (hasCustomTint) {
-        lerp(liftedSubstrate, tint.copy(alpha = 1f), (tint.alpha.coerceIn(0.08f, 0.48f)) * 0.72f)
+        lerp(liftedSubstrate, tint.copy(alpha = 1f), (tint.alpha.coerceIn(0.06f, 0.45f)) * 0.68f)
     } else {
         liftedSubstrate
     }

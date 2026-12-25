@@ -1093,9 +1093,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
 
         val pageAlignedSurface = if (isLightPage) {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF6F8FC.toInt(), 0.72f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF9FAFB.toInt(), 0.76f)
         } else {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF141824.toInt(), 0.62f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF14161B.toInt(), 0.68f)
         }
         val baseSurface = if (uiPrefs.customSurfaceEnabled.get()) {
             androidx.core.graphics.ColorUtils.blendARGB(pageAlignedSurface, uiPrefs.customSurfaceColor.get(), 0.62f)

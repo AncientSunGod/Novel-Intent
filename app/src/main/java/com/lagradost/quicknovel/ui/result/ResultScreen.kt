@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.text.format.Formatter.formatFileSize
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -55,11 +54,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -68,7 +65,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -119,7 +115,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -133,27 +128,27 @@ import com.lagradost.cloudstream4.compose.BlackTextField
 import com.lagradost.cloudstream4.compose.Colors
 import com.lagradost.cloudstream4.compose.CoverAuraCache
 import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
+import com.lagradost.cloudstream4.compose.EditorialSectionHeader
 import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PillShape
-import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
-import com.lagradost.cloudstream4.compose.SingleSelectDialog
 import com.lagradost.cloudstream4.compose.WhiteButton
 import com.lagradost.cloudstream4.compose.WhiteFilterChip
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
+import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
+import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.APIRepository
 import com.lagradost.quicknovel.CommonActivity.activity
-import com.lagradost.quicknovel.MainActivity
 import com.lagradost.quicknovel.MainActivity.Companion.navigate
 import com.lagradost.quicknovel.R
 import com.lagradost.quicknovel.compose.RootBaseSearchBar
@@ -184,9 +179,7 @@ import com.lagradost.quicknovel.ui.common.SearchResponseOperation
 import com.lagradost.quicknovel.ui.common.chapterSortingMethods
 import com.lagradost.quicknovel.ui.common.html
 import com.lagradost.quicknovel.ui.common.loading
-import com.lagradost.quicknovel.ui.download.DownloadPageAction
 import com.lagradost.quicknovel.ui.download.LibraryCategoryDefaults
-import com.lagradost.quicknovel.ui.mainpage.MainPageAction
 import com.lagradost.quicknovel.ui.mainpage.MainPageFragment
 import com.lagradost.quicknovel.ui.result.ResultPageAction.ChapterAction
 import com.lagradost.quicknovel.ui.result.ResultPageAction.CreateAndAssignCategory
@@ -1269,30 +1262,30 @@ object ResultScreen {
                         bottom = padding.calculateBottomPadding()
                     )
                     .fillMaxWidth()
-                    .height(height = 246.dp + padding.calculateTopPadding())
+                    .height(height = 266.dp + padding.calculateTopPadding())
                     .alpha(1.0f - scrollAlpha.value * 0.45f)
             ) {
-                // Full-bleed atmospheric blurred backdrop that melts seamlessly into the page surface
+                // Full-bleed atmospheric blurred backdrop melting cleanly into page surface
                 AsyncImage(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     model = response.blurImageRequest(),
                     contentDescription = stringResource(R.string.poster_descript),
-                    alpha = 0.52f,
+                    alpha = 0.50f,
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithCache {
                             val verticalFade = Brush.verticalGradient(
-                                0.0f to bgColor.copy(alpha = 0.16f),
-                                0.52f to bgColor.copy(alpha = 0.46f),
-                                0.88f to bgColor.copy(alpha = 0.90f),
+                                0.0f to bgColor.copy(alpha = 0.22f),
+                                0.48f to bgColor.copy(alpha = 0.54f),
+                                0.86f to bgColor.copy(alpha = 0.92f),
                                 1.0f to bgColor,
                             )
                             val auraGlow = Brush.radialGradient(
                                 colors = listOf(
-                                    auraTint.copy(alpha = if (auraEnabled) 0.34f else 0.14f),
+                                    auraTint.copy(alpha = if (auraEnabled) 0.28f else 0.12f),
                                     Color.Transparent,
                                 ),
                                 center = Offset(size.width * 0.22f, size.height * 0.52f),
@@ -1311,25 +1304,15 @@ object ResultScreen {
                         .padding(top = padding.calculateTopPadding() + 14.dp, start = 16.dp, end = 16.dp, bottom = 24.dp)
                         .scale(1.0f - scrollAlpha.value * 0.05f)
                 ) {
-                    val heroPosterShape = RoundedCornerShape(20.dp)
+                    val heroPosterShape = RoundedCornerShape(16.dp)
                     Box(
                         modifier = Modifier
-                            .size(width = 114.dp, height = 168.dp)
+                            .size(width = 114.dp, height = 171.dp)
                             .glassPressScale(posterInteractionSource, pressedScale = 0.96f)
                             .clip(heroPosterShape)
                             .border(
-                                width = 1.2.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.46f),
-                                        auraTint.copy(alpha = 0.32f),
-                                        Color.White.copy(alpha = 0.12f),
-                                    )
-                                ),
-                                shape = heroPosterShape,
-                            )
-                            .interactiveFrostTouch(
-                                spotlightColor = auraTint,
+                                width = 0.8.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                 shape = heroPosterShape,
                             )
                             .indication(
@@ -1390,18 +1373,13 @@ object ResultScreen {
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                                        .border(
-                                            width = 0.8.dp,
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.44f),
-                                            shape = CircleShape,
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
                                     Text(
                                         text = stringResource(status.resource),
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                     )
@@ -1410,19 +1388,13 @@ object ResultScreen {
                             response.loadData?.chapters?.size?.takeIf { it > 0 }?.let { totalCh ->
                                 Box(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
-                                        .border(
-                                            width = 0.8.dp,
-                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f),
-                                            shape = CircleShape,
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                        .recessedTrack(shape = CircleShape)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
                                     Text(
                                         text = "$totalCh ch",
                                         fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onBackground,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                     )
@@ -1467,7 +1439,7 @@ object ResultScreen {
                 item(key = "top spacer") {
                     Box(
                         Modifier
-                            .height(210.dp + padding.calculateTopPadding())
+                            .height(228.dp + padding.calculateTopPadding())
                             .fillMaxWidth()
                     ) {
                         Box(
@@ -1664,13 +1636,13 @@ object ResultScreen {
                                 )
                             )
                             .background(color = MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (canStream || canReadOffline || dlState != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 val readInteraction = remember { MutableInteractionSource() }
@@ -1683,17 +1655,14 @@ object ResultScreen {
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
-                                        .glassPressScale(readInteraction, pressedScale = 0.96f)
-                                        .clip(PillShape())
-                                        .liquidGlass(
-                                            shape = PillShape(),
-                                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.24f),
-                                            accentGlow = true,
-                                        )
-                                        .interactiveFrostTouch(
-                                            spotlightColor = MaterialTheme.colorScheme.primary,
-                                            shape = PillShape(),
+                                        .glassPressScale(readInteraction, pressedScale = 0.97f)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (canStream || canReadOffline) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            }
                                         )
                                         .clickable(
                                             enabled = canStream || canReadOffline,
@@ -1708,23 +1677,31 @@ object ResultScreen {
                                                 )
                                             },
                                         )
-                                        .padding(horizontal = 16.dp),
+                                        .padding(horizontal = 18.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                                 ) {
                                     Icon(
                                         painter = painterResource(
                                             if (canStream) R.drawable.netflix_play else R.drawable.book_2_24px
                                         ),
                                         contentDescription = primaryReadLabel,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = if (canStream || canReadOffline) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
                                         text = primaryReadLabel,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onBackground,
+                                        color = if (canStream || canReadOffline) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1759,19 +1736,8 @@ object ResultScreen {
                                     Row(
                                         modifier = Modifier
                                             .height(48.dp)
-                                            .glassPressScale(dlQuickInteraction, pressedScale = 0.95f)
-                                            .clip(PillShape())
-                                            .liquidGlass(
-                                                shape = PillShape(),
-                                                tint = if (isFullyDownloaded || isActivelyDownloading) {
-                                                    auraTint.copy(alpha = 0.14f)
-                                                } else {
-                                                    Color.Unspecified
-                                                },
-                                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
-                                                accentGlow = isActivelyDownloading,
-                                            )
-                                            .interactiveFrostTouch(shape = PillShape())
+                                            .glassPressScale(dlQuickInteraction, pressedScale = 0.96f)
+                                            .editorialCard(shape = CircleShape, tone = 1)
                                             .clickable(
                                                 interactionSource = dlQuickInteraction,
                                                 indication = ripple(),
@@ -1784,7 +1750,7 @@ object ResultScreen {
                                                     )
                                                 },
                                             )
-                                            .padding(horizontal = 14.dp),
+                                            .padding(horizontal = 16.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
@@ -1794,15 +1760,15 @@ object ResultScreen {
                                             tint = if (isFullyDownloaded || isActivelyDownloading) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
-                                                MaterialTheme.colorScheme.onBackground
+                                                MaterialTheme.colorScheme.onSurface
                                             },
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
                                             text = quickDlLabel,
                                             style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                         )
                                     }
@@ -1814,12 +1780,8 @@ object ResultScreen {
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(84.dp)
-                                .liquidGlass(
-                                    shape = PillShape(),
-                                    tint = auraTint.copy(alpha = 0.08f),
-                                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                                )
+                                .height(68.dp)
+                                .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                         ) {
                             val isBookmarked = state.bookmark != ReadType.NONE
@@ -2075,16 +2037,10 @@ object ResultScreen {
             )
         }
 
-        val glassStyle = LocalGlassStyle.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp)
-                .clip(PillShape())
-                .liquidGlass(
-                    shape = PillShape(),
-                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
-                ),
+                .padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp),
         ) {
             RootBaseSearchBar(
                 windowInsets = WindowInsets(),
@@ -2097,8 +2053,8 @@ object ResultScreen {
                     Icon(
                         painter = painterResource(R.drawable.search_icon),
                         contentDescription = stringResource(R.string.search),
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 trailingIcon = {
@@ -2106,15 +2062,10 @@ object ResultScreen {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .glassPressScale(sortInteraction, pressedScale = 0.90f)
                             .clip(CircleShape)
-                            .liquidGlass(
-                                shape = CircleShape,
-                                containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
-                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
-                            )
-                            .interactiveFrostTouch(shape = CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .clickable(
                                 interactionSource = sortInteraction,
                                 indication = ripple(),
@@ -2124,13 +2075,13 @@ object ResultScreen {
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_sort_24dp),
-                            tint = MaterialTheme.colorScheme.onBackground,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             contentDescription = stringResource(R.string.mainpage_sort_by_button_text),
-                            modifier = Modifier.size(19.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 placeholder = stringResource(R.string.search_chapters_hint)
             )
         }
@@ -2139,7 +2090,6 @@ object ResultScreen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun FilterHeader(chapters: ImmutableChapterList, onAction: (ResultPageAction) -> Unit) {
-        val glassStyle = LocalGlassStyle.current
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2172,37 +2122,17 @@ object ResultScreen {
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.padding.medium),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-                modifier = Modifier.liquidGlass(
-                    shape = CircleShape,
-                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
-                ),
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.read_action_chapters_formatted,
-                        if (chapters.filtered.size == chapters.data.size) {
-                            chapters.filtered.size.toString()
-                        } else {
-                            "${chapters.filtered.size}/${chapters.data.size}"
-                        }
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-        }
+        EditorialSectionHeader(
+            title = stringResource(
+                R.string.read_action_chapters_formatted,
+                if (chapters.filtered.size == chapters.data.size) {
+                    chapters.filtered.size.toString()
+                } else {
+                    "${chapters.filtered.size}/${chapters.data.size}"
+                }
+            ),
+            modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+        )
     }
 
     @Composable
@@ -2311,22 +2241,11 @@ object ResultScreen {
             ChapterStroke((chapter.index + 1).toString())
         }
 
-        val glassStyle = LocalGlassStyle.current
         val isRead = response.chaptersRead?.get(chapter.index) == true
         val downloadState = response.downloadState
         val isDownloaded = downloadState?.downloadedChapters?.get(chapter.index)
-        val rowShape = OvalRowShape(28.dp)
+        val rowShape = RoundedCornerShape(16.dp)
         val rowInteractionSource = remember { MutableInteractionSource() }
-        val rowContainerAlpha = when {
-            isSelected -> 0.72f
-            isRead -> (glassStyle.containerAlpha * 0.62f).coerceAtLeast(0.28f)
-            else -> glassStyle.containerAlpha
-        }
-        val rowTint = when {
-            isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-            isDownloaded == true && !isRead -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-            else -> Color.Unspecified
-        }
 
         val contentColor = MaterialTheme.colorScheme.onBackground
 
@@ -2340,18 +2259,11 @@ object ResultScreen {
                 modifier = modifier
                     .fillMaxWidth()
                     .padding(horizontal = MaterialTheme.padding.small, vertical = 2.dp)
-                    .glassPressScale(rowInteractionSource, pressedScale = 0.98f)
-                    .clip(rowShape)
-                    .liquidGlass(
+                    .glassPressScale(rowInteractionSource, pressedScale = 0.985f)
+                    .editorialCard(
                         shape = rowShape,
-                        containerAlpha = rowContainerAlpha,
-                        tint = rowTint,
-                        accentGlow = isSelected,
-                        borderAlpha = maxOf(glassStyle.borderAlpha * if (isRead) 0.55f else 1.0f, 0.08f),
-                    )
-                    .interactiveFrostTouch(
-                        spotlightColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                        shape = rowShape,
+                        tone = if (isSelected) 2 else if (isRead) 0 else 1,
+                        selected = isSelected,
                     )
                     .combinedClickable(
                         interactionSource = rowInteractionSource,
@@ -2378,7 +2290,7 @@ object ResultScreen {
                         onLongClick = toggleClick,
                         onLongClickLabel = stringResource(R.string.select_chapter)
                     )
-                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 if (isRead) {
                     Box(
@@ -2454,20 +2366,9 @@ object ResultScreen {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .glassPressScale(dlInteraction, pressedScale = 0.90f)
-                            .clip(CircleShape)
-                            .liquidGlass(
-                                shape = CircleShape,
-                                containerAlpha = if (isDownloaded == true) {
-                                    0.46f
-                                } else {
-                                    (glassStyle.containerAlpha * 0.74f).coerceAtLeast(0.28f)
-                                },
-                                accentGlow = isDownloaded == true,
-                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
-                            )
-                            .interactiveFrostTouch(shape = CircleShape)
+                            .recessedTrack(shape = CircleShape)
                             .clickable(
                                 enabled = action != null,
                                 interactionSource = dlInteraction,
@@ -2491,7 +2392,7 @@ object ResultScreen {
                                 painter = painterResource(icon),
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = if (isDownloaded == true) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                tint = if (isDownloaded == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
                             CircularProgressIndicator(
@@ -2656,16 +2557,11 @@ object ResultScreen {
         val expanded = rememberSaveable { mutableStateOf(false) }
         val showSpoiler = rememberSaveable { mutableStateOf(false) }
 
-        val glassStyle = LocalGlassStyle.current
-        val reviewShape = OvalRowShape(24.dp)
+        val reviewShape = RoundedCornerShape(20.dp)
         Column(
             modifier = modifier
                 .padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp)
-                .clip(reviewShape)
-                .liquidGlass(
-                    shape = reviewShape,
-                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
-                )
+                .editorialCard(shape = reviewShape, tone = 1)
                 .padding(vertical = MaterialTheme.padding.medium),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)
         ) {
@@ -2831,11 +2727,8 @@ object ResultScreen {
                     modifier = Modifier
                         .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)
                         .fillMaxWidth()
-                        .height(68.dp)
-                        .liquidGlass(
-                            shape = PillShape(),
-                            borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f),
-                        )
+                        .height(66.dp)
+                        .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
                 ) {
                     TextInfo(
                         response.loadData?.views?.let(::humanReadableByteCountSI)
@@ -2859,20 +2752,9 @@ object ResultScreen {
                 }
             }
 
-            item(key = "spacer") {
-                Box(
-                    modifier = Modifier
-                        .height(1.dp)
-                        .padding(horizontal = MaterialTheme.padding.medium)
-                        .fillMaxWidth()
-                        .background(color = MaterialTheme.colorScheme.outlineVariant)
-                )
-            }
-
             if (!response.synopsis.isNullOrBlank()) {
                 item(key = "synopsis") {
-                    val glassStyle = LocalGlassStyle.current
-                    val synopsisShape = OvalRowShape(22.dp)
+                    val synopsisShape = RoundedCornerShape(20.dp)
                     val synopsisInteraction = remember { MutableInteractionSource() }
                     Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
                     Column(
@@ -2880,11 +2762,7 @@ object ResultScreen {
                             .padding(horizontal = MaterialTheme.padding.medium)
                             .fillMaxWidth()
                             .glassPressScale(synopsisInteraction, pressedScale = 0.99f)
-                            .clip(synopsisShape)
-                            .liquidGlass(
-                                shape = synopsisShape,
-                                borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
-                            )
+                            .editorialCard(shape = synopsisShape, tone = 0)
                             .clickable(
                                 interactionSource = synopsisInteraction,
                                 indication = ripple(),
@@ -2906,8 +2784,9 @@ object ResultScreen {
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = if (expanded.value) "Tap to collapse" else "Tap to expand",
+                                text = if (expanded.value) "Show less" else "Read more",
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -3591,7 +3470,6 @@ object ResultScreen {
         }
 
         var expandedTags by rememberSaveable { mutableStateOf(false) }
-        val glassStyle = LocalGlassStyle.current
         FlowRow(
             Modifier
                 .fillMaxWidth()
@@ -3609,7 +3487,6 @@ object ResultScreen {
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
-                        .border(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.34f), CircleShape)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -3622,14 +3499,9 @@ object ResultScreen {
                 Text(
                     text = tag,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .liquidGlass(
-                            shape = CircleShape,
-                            containerAlpha = (glassStyle.containerAlpha * 0.72f).coerceAtLeast(0.26f),
-                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.12f),
-                        )
+                        .recessedTrack(shape = CircleShape)
                         .clickable { onTagClicked(tag) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
@@ -3649,13 +3521,7 @@ object ResultScreen {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .glassPressScale(expandInteraction, pressedScale = 0.94f)
-                        .clip(CircleShape)
-                        .liquidGlass(
-                            shape = CircleShape,
-                            containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
-                            borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
-                        )
-                        .interactiveFrostTouch(shape = CircleShape)
+                        .editorialCard(shape = CircleShape, tone = 1)
                         .clickable(
                             interactionSource = expandInteraction,
                             indication = ripple(),
@@ -3746,37 +3612,20 @@ object ResultScreen {
             modifier = Modifier
                 .weight(1.0f)
                 .fillMaxHeight()
-                .glassPressScale(interactionSource, pressedScale = 0.90f)
-                .clip(PillShape())
+                .glassPressScale(interactionSource, pressedScale = 0.92f)
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(
                     interactionSource = interactionSource,
                     indication = ripple(),
                     onClick = onClick,
                 )
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isAccent) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                        else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)
-                    )
-                    .border(
-                        width = 0.8.dp,
-                        color = if (isAccent) MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
-                        else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
-                        shape = CircleShape,
-                    ),
-            ) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = text,
-                    tint = tint,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = text,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
             Text(
                 text = text,
                 color = tint,

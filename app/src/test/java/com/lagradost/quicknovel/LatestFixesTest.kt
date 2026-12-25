@@ -92,19 +92,20 @@ class LatestFixesTest {
 
     @Test
     fun kototoroNavHelpersComputeSlotsAndContinuousDragFractions() {
-        assertEquals(5, KototoroNavDestinations.size)
-        assertEquals(0, kototoroNavSelectedSlot(R.id.navigation_download))
-        assertEquals(1, kototoroNavSelectedSlot(R.id.navigation_search))
-        assertEquals(1, kototoroNavSelectedSlot(R.id.navigation_homepage))
-        assertEquals(2, kototoroNavSelectedSlot(R.id.navigation_history))
-        assertEquals(3, kototoroNavSelectedSlot(R.id.navigation_updates))
-        assertEquals(4, kototoroNavSelectedSlot(R.id.navigation_settings))
+        assertEquals(6, KototoroNavDestinations.size)
+        assertEquals(0, kototoroNavSelectedSlot(R.id.navigation_homepage))
+        assertEquals(1, kototoroNavSelectedSlot(R.id.navigation_download))
+        assertEquals(2, kototoroNavSelectedSlot(R.id.navigation_search))
+        assertEquals(2, kototoroNavSelectedSlot(R.id.navigation_mainpage))
+        assertEquals(3, kototoroNavSelectedSlot(R.id.navigation_history))
+        assertEquals(4, kototoroNavSelectedSlot(R.id.navigation_updates))
+        assertEquals(5, kototoroNavSelectedSlot(R.id.navigation_settings))
         assertEquals(-1, kototoroNavSelectedSlot(null))
 
-        assertEquals(0f, kototoroNavFractionForOffset(-40f, 500f, 5), 0.001f)
-        assertEquals(4f, kototoroNavFractionForOffset(999f, 500f, 5), 0.001f)
-        assertEquals(1.5f, kototoroNavFractionForOffset(200f, 500f, 5), 0.001f)
-        assertEquals(3, kototoroNavSlotIndexForOffset(360f, 500f, 5))
+        assertEquals(0f, kototoroNavFractionForOffset(-40f, 600f, 6), 0.001f)
+        assertEquals(5f, kototoroNavFractionForOffset(999f, 600f, 6), 0.001f)
+        assertEquals(1.5f, kototoroNavFractionForOffset(200f, 600f, 6), 0.001f)
+        assertEquals(3, kototoroNavSlotIndexForOffset(360f, 600f, 6))
     }
 
     @Test

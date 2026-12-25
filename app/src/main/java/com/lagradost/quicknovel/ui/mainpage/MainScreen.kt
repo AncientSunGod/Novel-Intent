@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,10 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -58,15 +54,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
-import com.lagradost.cloudstream4.compose.Colors
+import com.lagradost.cloudstream4.compose.GroupedActionBar
+import com.lagradost.cloudstream4.compose.GroupedActionSlot
 import com.lagradost.cloudstream4.compose.SingleSelectDialog
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
-import com.lagradost.cloudstream4.compose.liquidGlass
+import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.lagradost.quicknovel.R
@@ -562,8 +557,7 @@ fun MainPageSearchBar(
                     modifier = Modifier
                         .size(34.dp)
                         .glassPressScale(backInteraction, pressedScale = 0.90f)
-                        .liquidGlass(shape = CircleShape)
-                        .interactiveFrostTouch(shape = CircleShape)
+                        .recessedTrack(shape = CircleShape)
                         .clickable(
                             interactionSource = backInteraction,
                             indication = ripple(bounded = true),
@@ -588,90 +582,50 @@ fun MainPageSearchBar(
         trailingIcon = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(end = 6.dp),
             ) {
                 if (loading) {
                     CircularProgressIndicator(
                         modifier = Modifier
-                            .size(34.dp)
-                            .padding(5.dp),
-                        color = MaterialTheme.colorScheme.onBackground, strokeWidth = 3.0.dp
+                            .size(22.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.5.dp,
                     )
-                } else if (!openQuery) {
-                    val webInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .glassPressScale(webInteraction, pressedScale = 0.90f)
-                            .liquidGlass(shape = CircleShape)
-                            .interactiveFrostTouch(shape = CircleShape)
-                            .clickable(
-                                interactionSource = webInteraction,
-                                indication = ripple(bounded = true),
+                }
+                val slots = buildList {
+                    if (!openQuery) {
+                        add(
+                            GroupedActionSlot(
+                                iconRes = R.drawable.ic_baseline_public_24,
+                                contentDescription = stringResource(R.string.open_in_browser),
                                 onClick = { action(MainPageAction.OpenInBrowser(url)) },
-                            ),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_baseline_public_24),
-                            contentDescription = stringResource(R.string.open_in_browser),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(18.dp),
+                            )
+                        )
+                        add(
+                            GroupedActionSlot(
+                                iconRes = R.drawable.refresh,
+                                contentDescription = stringResource(R.string.refresh),
+                                tint = if (!loading) MaterialTheme.colorScheme.onBackground
+                                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.38f),
+                                onClick = { if (!loading) action(MainPageAction.Refresh) },
+                            )
                         )
                     }
-                }
-
-                if (!openQuery) {
-                    val refreshInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .glassPressScale(refreshInteraction, pressedScale = 0.90f)
-                            .liquidGlass(shape = CircleShape)
-                            .interactiveFrostTouch(enabled = !loading, shape = CircleShape)
-                            .clickable(
-                                enabled = !loading,
-                                interactionSource = refreshInteraction,
-                                indication = ripple(bounded = true),
-                                onClick = { action(MainPageAction.Refresh) },
-                            ),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.refresh),
-                            contentDescription = stringResource(R.string.refresh),
-                            modifier = Modifier.size(18.dp),
-                            tint = if (!loading) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.38f),
-                        )
-                    }
-                }
-
-                val viewModeInteraction = remember { MutableInteractionSource() }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .glassPressScale(viewModeInteraction, pressedScale = 0.90f)
-                        .liquidGlass(
-                            shape = CircleShape,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            borderAlpha = 0.24f,
-                        )
-                        .interactiveFrostTouch(shape = CircleShape)
-                        .clickable(
-                            interactionSource = viewModeInteraction,
-                            indication = ripple(bounded = true),
+                    add(
+                        GroupedActionSlot(
+                            iconRes = if (searchIsRowState) R.drawable.ic_baseline_grid_view_24 else R.drawable.ic_baseline_list_24,
+                            contentDescription = stringResource(if (searchIsRowState) R.string.grid_view else R.string.list_view),
+                            active = !searchIsRowState,
                             onClick = { searchIsRow.set(!searchIsRowState) },
-                        ),
-                ) {
-                    Icon(
-                        painter = painterResource(if (searchIsRowState) R.drawable.ic_baseline_grid_view_24 else R.drawable.ic_baseline_list_24),
-                        contentDescription = stringResource(if (searchIsRowState) R.string.grid_view else R.string.list_view),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        )
                     )
                 }
+                GroupedActionBar(
+                    actions = slots,
+                    height = 36.dp,
+                    slotWidth = 36.dp,
+                )
             }
         },
     ) {
@@ -709,15 +663,9 @@ fun RowScope.SelectButton(text: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .weight(1.0f)
-            .height(38.dp)
+            .height(36.dp)
             .glassPressScale(interactionSource, pressedScale = 0.96f)
-            .liquidGlass(
-                shape = CircleShape,
-                tint = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.48f),
-                borderAlpha = 0.24f,
-                accentGlow = true,
-            )
-            .interactiveFrostTouch(shape = CircleShape)
+            .recessedTrack(shape = CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -15,8 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
-import com.lagradost.cloudstream4.compose.GlassCardShape
-import com.lagradost.cloudstream4.compose.liquidGlass
+import com.lagradost.cloudstream4.compose.editorialCard
 import com.mihon.presentation.settings.widget.PreferenceGroupHeader
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -45,6 +45,7 @@ fun PreferenceScreen(
         }
     }
 
+    val groupCardShape = RoundedCornerShape(20.dp)
     LazyColumn(
         modifier = modifier,
         state = state,
@@ -65,7 +66,7 @@ fun PreferenceScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
-                                .liquidGlass(shape = GlassCardShape()),
+                                .editorialCard(shape = groupCardShape, tone = 1),
                         ) {
                             visibleItems.fastForEachIndexed { itemIdx, item ->
                                 PreferenceItem(
@@ -74,7 +75,7 @@ fun PreferenceScreen(
                                 )
                                 if (itemIdx < visibleItems.lastIndex) {
                                     HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
                                     )
                                 }
@@ -83,7 +84,7 @@ fun PreferenceScreen(
                     }
                     item {
                         if (i < items.lastIndex) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                         }
                     }
                 }
@@ -94,7 +95,7 @@ fun PreferenceScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .liquidGlass(shape = GlassCardShape()),
+                            .editorialCard(shape = groupCardShape, tone = 1),
                     ) {
                         PreferenceItem(
                             item = preference,

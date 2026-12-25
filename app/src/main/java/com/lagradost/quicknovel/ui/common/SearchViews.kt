@@ -85,6 +85,7 @@ import com.lagradost.cloudstream4.compose.RoundedShape
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDragHighlight
 import com.lagradost.cloudstream4.compose.crystalSiblingDepth
+import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
@@ -117,7 +118,7 @@ fun SearchList(
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
 ) {
     if (isRow) {
         SearchListRow(
@@ -160,7 +161,7 @@ fun SearchList(
     modifier: Modifier,
     items: ImmutableList<ImmutableSearchResponse>,
     searchAction: (SearchResponseAction) -> Unit,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
 ) {
     if (isRow) {
         SearchListRow(
@@ -187,7 +188,7 @@ fun SearchListRow(
     modifier: Modifier,
     items: ImmutableList<ImmutableSearchResponse>,
     searchAction: (SearchResponseAction) -> Unit,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (isLandscape) 2 else 1),
@@ -222,7 +223,7 @@ fun SearchListRow(
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeOpen: ((ImmutableSearchResponse) -> Unit)? = null,
     onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
 ) {
     val perfMode = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.performanceMode
     var activeDragKey by remember { mutableStateOf<Any?>(null) }
@@ -458,19 +459,33 @@ fun SearchResponseRow(
                     base
                 }
             }
-            .heightIn(min = if (glassStyle.compactDensity) 88.dp else 98.dp)
+            .heightIn(min = if (glassStyle.compactDensity) 84.dp else 94.dp)
             .glassPressScale(rowInteractionSource, pressedScale = 0.976f)
-            .liquidGlass(
-                shape = rowShape,
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
-                drawBorder = !hasStatusRing,
-            )
-            .crystalDragHighlight(
-                dragProgress = activeSwipeProgress,
-                accentColor = activeSwipeAccent,
-                shape = rowShape,
-                dragDirection = if (swipeOffsetX.value >= 0f) 1f else -1f,
-            )
+            .let { mod ->
+                if (activeSwipeProgress > 0.02f) {
+                    mod
+                        .liquidGlass(
+                            shape = rowShape,
+                            containerAlpha = 0.72f,
+                            borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
+                            accentGlow = true,
+                            tint = activeSwipeAccent.copy(alpha = 0.14f * activeSwipeProgress),
+                            drawBorder = !hasStatusRing,
+                        )
+                        .crystalDragHighlight(
+                            dragProgress = activeSwipeProgress,
+                            accentColor = activeSwipeAccent,
+                            shape = rowShape,
+                            dragDirection = if (swipeOffsetX.value >= 0f) 1f else -1f,
+                        )
+                } else {
+                    mod.editorialCard(
+                        shape = rowShape,
+                        tone = 0,
+                        borderAlpha = if (hasStatusRing) 0f else 0.10f,
+                    )
+                }
+            }
             .interactiveFrostTouch(shape = rowShape)
             .combinedClickable(
                 interactionSource = rowInteractionSource,
@@ -1377,7 +1392,7 @@ fun SearchResponseGrid(
     selectedIds: Set<Int> = emptySet(),
     onToggleSelect: ((ImmutableSearchResponse) -> Unit)? = null,
     onLongPressSelect: ((ImmutableSearchResponse) -> Unit)? = null,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
 ) {
     val columns = when {
         compactGrid && isLandscape -> 7
@@ -1433,7 +1448,7 @@ fun SearchResponseGrid(
     items: ImmutableList<ImmutableSearchResponse>,
     searchAction: (SearchResponseAction) -> Unit,
     modifier: Modifier,
-    bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 156.dp,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(if (isLandscape) 6 else 3),

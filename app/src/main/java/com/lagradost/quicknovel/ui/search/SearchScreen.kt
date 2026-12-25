@@ -1,10 +1,8 @@
 package com.lagradost.quicknovel.ui.search
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +33,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
@@ -53,13 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,13 +65,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lagradost.cloudstream4.compose.EditorialSectionHeader
 import com.lagradost.cloudstream4.compose.MultiSelectDialog
-import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
+import com.lagradost.cloudstream4.compose.editorialCard
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
-import com.lagradost.cloudstream4.compose.liquidGlass
-import com.lagradost.cloudstream4.compose.rounded
+import com.lagradost.cloudstream4.compose.recessedTrack
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.state.ObserveEffect
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -207,8 +201,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                                 .padding(end = 6.dp)
                                 .size(34.dp)
                                 .glassPressScale(tuneInteraction, pressedScale = 0.90f)
-                                .liquidGlass(shape = CircleShape)
-                                .interactiveFrostTouch(shape = CircleShape)
+                                .recessedTrack(shape = CircleShape)
                                 .clickable(
                                     interactionSource = tuneInteraction,
                                     indication = ripple(bounded = true),
@@ -233,8 +226,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                             modifier = Modifier
                                 .size(34.dp)
                                 .glassPressScale(backInteraction, pressedScale = 0.90f)
-                                .liquidGlass(shape = CircleShape)
-                                .interactiveFrostTouch(shape = CircleShape)
+                                .recessedTrack(shape = CircleShape)
                                 .clickable(
                                     interactionSource = backInteraction,
                                     indication = ripple(bounded = true),
@@ -275,7 +267,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                     Column(
                         modifier = Modifier
                             .padding(24.dp)
-                            .liquidGlass(shape = RoundedCornerShape(22.dp))
+                            .editorialCard(shape = RoundedCornerShape(22.dp), tone = 1)
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -305,7 +297,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                             top = innerPadding.calculateTopPadding()
                         )
                         .clipToBounds(),
-                    contentPadding = PaddingValues(bottom = 104.dp),
+                    contentPadding = PaddingValues(bottom = 156.dp),
                 ) {
                     items(state.searchRows, key = { item -> item.name }) { row ->
                         SearchRow(
@@ -333,7 +325,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                         top = innerPadding.calculateTopPadding()
                     )
                     .clipToBounds(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 108.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 156.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -343,30 +335,24 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 4.dp)
-                                .liquidGlass(
-                                    shape = RoundedCornerShape(24.dp),
-                                    borderAlpha = 0.20f,
-                                    accentGlow = true,
-                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                                )
-                                .interactiveFrostTouch(shape = RoundedCornerShape(24.dp))
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(bottom = 2.dp)
+                                .editorialCard(shape = RoundedCornerShape(20.dp), tone = 1)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Text(
-                                    text = "GLOBAL SEARCH",
-                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.3.sp),
+                                    text = "Browse & Search",
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onBackground,
                                 )
                                 Text(
-                                    text = "${state.shownMainPageApis.size} sources ready · tap any source to browse",
+                                    text = "${state.shownMainPageApis.size} active catalogs · search across all or tap to browse",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -378,22 +364,18 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .glassPressScale(configureInteraction, pressedScale = 0.94f)
-                                    .liquidGlass(
-                                        shape = CircleShape,
-                                        containerAlpha = 0.56f,
-                                        borderAlpha = 0.34f,
-                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                    )
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                                     .clickable(
                                         interactionSource = configureInteraction,
                                         indication = ripple(bounded = true),
                                         onClick = { action(HomeAction.ConfigureApis) },
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    .padding(horizontal = 13.dp, vertical = 7.dp),
                             ) {
                                 Text(
-                                    text = "Filter (${state.shownMainPageApis.size})",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "Filter",
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -401,34 +383,11 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                         }
                     }
                     item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "SEARCH SOURCES",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.4.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
-                                    .padding(horizontal = 9.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = "${state.shownMainPageApis.size}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
+                        EditorialSectionHeader(
+                            title = "Catalog sources",
+                            countBadge = "${state.shownMainPageApis.size}",
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+                        )
                     }
                 }
                 items(state.shownMainPageApis, key = { item -> item.name }) { api ->
@@ -502,19 +461,15 @@ fun MainAPIItem(
         val pick = huePalette[(api.name.hashCode() and Int.MAX_VALUE) % huePalette.size]
         lerp(pick, accent, 0.38f)
     }
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(118.dp)
+            .height(112.dp)
             .glassPressScale(interactionSource, pressedScale = 0.95f)
-            .liquidGlass(
-                shape = cardShape,
-                borderAlpha = 0.18f,
-                tint = subtleTint.copy(alpha = 0.14f),
-            )
+            .editorialCard(shape = cardShape, tone = 0, borderAlpha = 0.10f)
             .interactiveFrostTouch(spotlightColor = subtleTint, shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -617,33 +572,23 @@ private fun SearchRow(
     }
 
     Column(
-        modifier = Modifier.padding(top = 6.dp),
+        modifier = Modifier.padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val headerShape = PillShape()
         val headerInteraction = remember { MutableInteractionSource() }
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .height(52.dp)
-                .glassPressScale(headerInteraction, pressedScale = 0.978f)
-                .liquidGlass(
-                    shape = headerShape,
-                    borderAlpha = maxOf(com.lagradost.cloudstream4.compose.LocalGlassStyle.current.borderAlpha, 0.16f),
-                    tint = rowTint.copy(alpha = 0.12f),
-                )
-                .interactiveFrostTouch(spotlightColor = rowTint, shape = headerShape)
+                .padding(horizontal = 14.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(
                     interactionSource = headerInteraction,
                     indication = ripple(),
-                    onClick = {
-                        action(HomeAction.OpenRow(row))
-                    },
+                    onClick = { action(HomeAction.OpenRow(row)) },
                 )
-                .padding(start = 10.dp, end = 12.dp)
+                .padding(vertical = 6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -655,18 +600,18 @@ private fun SearchRow(
                     iconUrl = row.iconUrl,
                     iconBackgroundId = row.iconBackgroundId,
                     contentDescription = row.name,
-                    containerSize = 32.dp,
-                    iconSize = 20.dp,
-                    cornerRadius = 16.dp,
+                    containerSize = 30.dp,
+                    iconSize = 19.dp,
+                    cornerRadius = 10.dp,
                     highlightBorder = true,
                     highlightColor = if (row.error != null) MaterialTheme.colorScheme.error else rowTint,
-                    circular = true,
+                    circular = false,
                 )
                 Text(
                     row.name,
                     color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -674,12 +619,12 @@ private fun SearchRow(
                 val badgeBg = if (row.error != null) {
                     MaterialTheme.colorScheme.errorContainer
                 } else {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
                 }
                 val badgeFg = if (row.error != null) {
                     MaterialTheme.colorScheme.onErrorContainer
                 } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 Box(
                     modifier = Modifier
@@ -695,20 +640,12 @@ private fun SearchRow(
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_baseline_arrow_forward_24),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Text(
+                text = "See all",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
         if (row.error != null) {
             val cfTitleText = if (cfChallenge != null) {
@@ -724,8 +661,8 @@ private fun SearchRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .liquidGlass(shape = RoundedCornerShape(22.dp))
+                    .padding(horizontal = 14.dp)
+                    .editorialCard(shape = RoundedCornerShape(18.dp), tone = 1)
                     .clickable { action(HomeAction.OpenRow(row)) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
