@@ -304,9 +304,8 @@ class TextAdapter(
     private val highlightedSpanIds: HashSet<Long> = hashSetOf()
 
     data class SelectionActionCallbacks(
-        val onSaveQuote: (text: String, chapterIndex: Int, charOffset: Int) -> Unit,
+        val onDefineWord: (text: String) -> Unit,
         val onBookmarkPassage: (text: String, chapterIndex: Int, charOffset: Int) -> Unit,
-        val onAddNote: (text: String, chapterIndex: Int, charOffset: Int) -> Unit,
         val onTranslate: (text: String) -> Unit,
     )
 
@@ -807,12 +806,15 @@ class TextAdapter(
 
                     setTextIsSelectable(false) // this is so retarded
                     customSelectionActionModeCallback = null
+                    tag = obj
 
                     // https://stackoverflow.com/questions/36801486/androidtextisselectable-true-not-working-for-textview-in-recyclerview
                     if (config.isTextSelectable) {
                         post {
+                            if (tag !== obj) return@post
                             setTextIsSelectable(true)
-                            movementMethod = LinkMovementMethod.getInstance()
+                            // Do NOT overwrite ArrowKeyMovementMethod with LinkMovementMethod here,
+                            // otherwise long-press selection handles stop working on many Android versions.
                             customSelectionActionModeCallback = buildSelectionCallback(this, obj)
                             setOnClickListener {
                                 viewModel.switchVisibility()
@@ -863,17 +865,15 @@ class TextAdapter(
     }
 
     private fun buildSelectionCallback(tv: TextView, obj: TextSpan): ActionMode.Callback {
-        val idSaveQuote = 99101
+        val idDefine = 99100
         val idBookmark = 99102
-        val idAddNote = 99103
         val idTranslate = 99104
         return object : ActionMode.Callback {
             override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                 if (selectionCallbacks != null) {
-                    menu.add(0, idSaveQuote, 1, "Save quote")
+                    menu.add(0, idDefine, 1, "Define")
                     menu.add(0, idBookmark, 2, "Bookmark")
-                    menu.add(0, idAddNote, 3, "Add note")
-                    menu.add(0, idTranslate, 4, "Translate")
+                    menu.add(0, idTranslate, 3, "Translate")
                 }
                 return true
             }
@@ -893,18 +893,13 @@ class TextAdapter(
                 }
                 val charOffset = obj.start + lo
                 return when (item.itemId) {
-                    idSaveQuote -> {
-                        cb.onSaveQuote(selected, obj.index, charOffset)
+                    idDefine -> {
+                        cb.onDefineWord(selected)
                         mode.finish()
                         true
                     }
                     idBookmark -> {
                         cb.onBookmarkPassage(selected, obj.index, charOffset)
-                        mode.finish()
-                        true
-                    }
-                    idAddNote -> {
-                        cb.onAddNote(selected, obj.index, charOffset)
                         mode.finish()
                         true
                     }

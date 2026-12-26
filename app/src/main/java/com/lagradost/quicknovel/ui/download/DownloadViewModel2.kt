@@ -88,6 +88,9 @@ data class DownloadPageState(
     val selectionMode: Boolean = false,
     val selectedIds: PersistentSet<Int> = persistentSetOf(),
     val activePage: Int = 0,
+    val neoNexusPacks: PersistentList<NeoNexusPack> = persistentListOf(),
+    val activeNeoNexusPackId: String? = null,
+    val neoNexusColumns: Int = NeoNexusPackEngine.DEFAULT_COLUMNS,
     /** null -> not shown */
     val dialog: DownloadDialog? = null,
 )
@@ -170,6 +173,17 @@ sealed class DownloadPageAction {
     data class ConfirmBatchDelete(val novelIds: List<Int>) : DownloadPageAction()
     data class ExportCategory(val categoryId: Int) : DownloadPageAction()
     data class ImportCategoryPack(val uri: Uri) : DownloadPageAction()
+    data class ConvertCategoryToNeoNexus(val categoryId: Int, val shareAfter: Boolean = false) : DownloadPageAction()
+    data class ImportNeoNexusPack(val uri: Uri) : DownloadPageAction()
+    data class OpenNeoNexusPack(val packId: String) : DownloadPageAction()
+    object CloseNeoNexusPack : DownloadPageAction()
+    data class OpenNeoNexusNovel(val entry: CategoryPackNovel) : DownloadPageAction()
+    data class ToggleLockNeoNexusPack(val packId: String) : DownloadPageAction()
+    data class RenameNeoNexusPack(val packId: String, val name: String) : DownloadPageAction()
+    data class DeleteNeoNexusPack(val packId: String) : DownloadPageAction()
+    data class ExportNeoNexusPack(val packId: String) : DownloadPageAction()
+    data class RemoveNovelFromNeoNexusPack(val packId: String, val novelId: Int) : DownloadPageAction()
+    data class SetNeoNexusColumns(val columns: Int) : DownloadPageAction()
     data class OpenBulkMigrate(val novelIds: List<Int> = emptyList()) : DownloadPageAction()
     data class BulkMigrateSelectSource(val apiName: String?) : DownloadPageAction()
     data class BulkMigrateSelectTarget(val apiName: String?) : DownloadPageAction()
@@ -213,6 +227,15 @@ class DownloadViewModel2(
             is DownloadPageAction.Refresh -> {
                 viewModelScope.launch {
                     val page = state.value.activePage
+                    val activeCat = state.value.categories.getOrNull(page)
+                    if (activeCat?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
+                        val ctx = BaseApplication.context
+                        if (ctx != null) {
+                            val loaded = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                            updateState { copy(neoNexusPacks = loaded.toPersistentList()) }
+                        }
+                        return@launch
+                    }
                     if (page == 0) {
                         refreshDownloads()
                     } else {
@@ -232,6 +255,8 @@ class DownloadViewModel2(
             }
 
             DownloadPageAction.ShowSorting -> {
+                val activeCat = state.value.categories.getOrNull(state.value.activePage)
+                if (activeCat?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) return
                 updateState {
                     copy(
                         dialog = if (activePage == 0) {
@@ -356,8 +381,9 @@ class DownloadViewModel2(
 
             is DownloadPageAction.AddCategory -> {
                 viewModelScope.launch {
-                    val updated = LibraryCategoryStoreHelper.addCategory(state.value.categories, action.name)
-                    if (updated != state.value.categories) {
+                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+                    val updated = LibraryCategoryStoreHelper.addCategory(base, action.name)
+                    if (updated != base) {
                         saveCategoriesAndRebuild(updated, categoryAssignmentsMap)
                     }
                 }
@@ -365,8 +391,9 @@ class DownloadViewModel2(
 
             is DownloadPageAction.RenameCategory -> {
                 viewModelScope.launch {
+                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
                     val updated = LibraryCategoryStoreHelper.renameCategory(
-                        state.value.categories,
+                        base,
                         action.id,
                         action.name,
                     )
@@ -376,8 +403,9 @@ class DownloadViewModel2(
 
             is DownloadPageAction.DeleteCategory -> {
                 viewModelScope.launch {
+                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
                     val (updatedCats, updatedAssignments) = LibraryCategoryStoreHelper.deleteCategory(
-                        state.value.categories,
+                        base,
                         categoryAssignmentsMap,
                         action.id,
                     )
@@ -387,8 +415,9 @@ class DownloadViewModel2(
 
             is DownloadPageAction.MoveCategory -> {
                 viewModelScope.launch {
+                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
                     val updated = LibraryCategoryStoreHelper.moveCategory(
-                        state.value.categories,
+                        base,
                         action.id,
                         action.delta,
                     )
@@ -527,6 +556,9 @@ class DownloadViewModel2(
                             readTypeLookup = { id ->
                                 getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
                             },
+                            progressLookup = { id, name ->
+                                CategoryPackHelper.readProgressForNovel(ctx, id, name)
+                            },
                         )
                     }
                     CategoryPackHelper.writeShareablePackFile(ctx, pack)
@@ -549,8 +581,13 @@ class DownloadViewModel2(
                     CategoryPackHelper.importPackFromUri(ctx, action.uri)
                         .onSuccess { result ->
                             val actionWord = if (result.createdCategory) "Created" else "Updated"
+                            val progressNote = if (result.progressRestoredCount > 0) {
+                                ", ${result.progressRestoredCount} progress restored"
+                            } else {
+                                ""
+                            }
                             showToast(
-                                "$actionWord '${result.categoryName}' (+${result.importedCount} new, ${result.mergedExistingCount} merged)",
+                                "$actionWord '${result.categoryName}' (+${result.importedCount} new, ${result.mergedExistingCount} merged$progressNote)",
                                 Toast.LENGTH_LONG,
                             )
                             loadAll()
@@ -559,6 +596,228 @@ class DownloadViewModel2(
                             showToast("Import failed: ${err.message}", Toast.LENGTH_LONG)
                         }
                 }
+            }
+
+            is DownloadPageAction.ConvertCategoryToNeoNexus -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    val category = state.value.categories.firstOrNull { it.id == action.categoryId } ?: return@launch
+                    if (category.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) return@launch
+                    val items = stateMutex.withLock {
+                        val lookup = buildAllItemsLookup()
+                        when {
+                            category.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID -> downloadsMap.values.toList()
+                            category.isSystem -> bookmarkMaps[category.id]?.values?.toList().orEmpty()
+                            else -> categoryAssignmentsMap[category.id].orEmpty().mapNotNull { lookup[it] }
+                        }
+                    }
+                    if (items.isEmpty()) {
+                        showToast("'${category.name}' is empty — add novels first.", Toast.LENGTH_SHORT)
+                        return@launch
+                    }
+                    val pack = withContext(Dispatchers.Default) {
+                        val catPack = CategoryPackHelper.buildPack(
+                            categoryName = category.name,
+                            items = items,
+                            readTypeLookup = { id ->
+                                getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
+                            },
+                            progressLookup = { id, name ->
+                                CategoryPackHelper.readProgressForNovel(ctx, id, name)
+                            },
+                        )
+                        NeoNexusPackEngine.fromCategoryPack(
+                            pack = catPack,
+                            author = "Me",
+                            isImported = false,
+                        )
+                    }
+                    val updatedPacks = withContext(Dispatchers.IO) {
+                        val existing = NeoNexusPackStore.loadPacks(ctx)
+                        val next = NeoNexusPackEngine.upsertPack(existing, pack)
+                        NeoNexusPackStore.savePacks(ctx, next)
+                        next
+                    }
+                    val neoIndex = state.value.categories
+                        .indexOfFirst { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+                        .coerceAtLeast(0)
+                    updateState {
+                        copy(
+                            neoNexusPacks = updatedPacks.toPersistentList(),
+                            activePage = neoIndex,
+                            dialog = null,
+                        )
+                    }
+                    appSettings.downloads.currentPage.set(neoIndex)
+                    if (action.shareAfter) {
+                        NeoNexusPackStore.writeShareablePackFile(ctx, pack)
+                            .onSuccess { file ->
+                                runCatching {
+                                    NeoNexusPackStore.sharePackFile(ctx, file, pack.name)
+                                }.onFailure { err ->
+                                    showToast("Saved ${file.name}, couldn't open share sheet: ${err.message}", Toast.LENGTH_LONG)
+                                }
+                            }
+                            .onFailure { err ->
+                                showToast("Pack created, export failed: ${err.message}", Toast.LENGTH_LONG)
+                            }
+                    } else {
+                        showToast(
+                            "Created NeoNexus pack '${pack.name}' (${pack.novels.size} book${if (pack.novels.size == 1) "" else "s"})",
+                            Toast.LENGTH_SHORT,
+                        )
+                    }
+                }
+            }
+
+            is DownloadPageAction.ImportNeoNexusPack -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    NeoNexusPackStore.importPackFromUri(ctx, action.uri)
+                        .onSuccess { imported ->
+                            val refreshed = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                            val neoIndex = state.value.categories
+                                .indexOfFirst { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+                                .coerceAtLeast(0)
+                            updateState {
+                                copy(
+                                    neoNexusPacks = refreshed.toPersistentList(),
+                                    activePage = neoIndex,
+                                    dialog = null,
+                                )
+                            }
+                            appSettings.downloads.currentPage.set(neoIndex)
+                            showToast(
+                                "Imported '${imported.name}' (${imported.novels.size} book${if (imported.novels.size == 1) "" else "s"})",
+                                Toast.LENGTH_LONG,
+                            )
+                        }
+                        .onFailure { err ->
+                            showToast("Pack import failed: ${err.message}", Toast.LENGTH_LONG)
+                        }
+                }
+            }
+
+            is DownloadPageAction.OpenNeoNexusPack -> {
+                updateState { copy(activeNeoNexusPackId = action.packId) }
+            }
+
+            DownloadPageAction.CloseNeoNexusPack -> {
+                updateState { copy(activeNeoNexusPackId = null) }
+            }
+
+            is DownloadPageAction.OpenNeoNexusNovel -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    if (action.entry.source.isBlank() || action.entry.apiName.isBlank()) {
+                        showToast("This novel entry has no source link.", Toast.LENGTH_SHORT)
+                        return@launch
+                    }
+                    val response = withContext(Dispatchers.IO) {
+                        NeoNexusPackStore.ensureNovelCached(ctx, action.entry)
+                        NeoNexusPackStore.toSearchResponse(action.entry)
+                    }
+                    SearchResponseAction(response, SearchResponseOperation.Open).doAction()
+                }
+            }
+
+            is DownloadPageAction.ToggleLockNeoNexusPack -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    val updated = withContext(Dispatchers.IO) {
+                        val next = NeoNexusPackEngine.toggleLock(state.value.neoNexusPacks, action.packId)
+                        NeoNexusPackStore.savePacks(ctx, next)
+                        next
+                    }
+                    updateState { copy(neoNexusPacks = updated.toPersistentList()) }
+                }
+            }
+
+            is DownloadPageAction.RenameNeoNexusPack -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
+                    if (target.isLocked) {
+                        showToast("Unlock this pack first to rename it.", Toast.LENGTH_SHORT)
+                        return@launch
+                    }
+                    val updated = withContext(Dispatchers.IO) {
+                        val next = NeoNexusPackEngine.renamePack(state.value.neoNexusPacks, action.packId, action.name)
+                        NeoNexusPackStore.savePacks(ctx, next)
+                        next
+                    }
+                    updateState { copy(neoNexusPacks = updated.toPersistentList()) }
+                }
+            }
+
+            is DownloadPageAction.DeleteNeoNexusPack -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
+                    if (target.isLocked) {
+                        showToast("Unlock this pack first to delete it.", Toast.LENGTH_SHORT)
+                        return@launch
+                    }
+                    val updated = withContext(Dispatchers.IO) {
+                        val next = NeoNexusPackEngine.deletePack(state.value.neoNexusPacks, action.packId)
+                        NeoNexusPackStore.savePacks(ctx, next)
+                        next
+                    }
+                    updateState {
+                        copy(
+                            neoNexusPacks = updated.toPersistentList(),
+                            activeNeoNexusPackId = if (activeNeoNexusPackId == action.packId) null else activeNeoNexusPackId,
+                        )
+                    }
+                    showToast("Deleted '${target.name}' pack", Toast.LENGTH_SHORT)
+                }
+            }
+
+            is DownloadPageAction.ExportNeoNexusPack -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    val pack = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
+                    NeoNexusPackStore.writeShareablePackFile(ctx, pack)
+                        .onSuccess { file ->
+                            runCatching {
+                                NeoNexusPackStore.sharePackFile(ctx, file, pack.name)
+                            }.onFailure { err ->
+                                showToast("Saved ${file.name}, couldn't open share sheet: ${err.message}", Toast.LENGTH_LONG)
+                            }
+                        }
+                        .onFailure { err ->
+                            showToast("Export failed: ${err.message}", Toast.LENGTH_LONG)
+                        }
+                }
+            }
+
+            is DownloadPageAction.RemoveNovelFromNeoNexusPack -> {
+                viewModelScope.launch {
+                    val ctx = BaseApplication.context ?: return@launch
+                    val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
+                    if (target.isLocked) {
+                        showToast("Unlock this pack first to edit it.", Toast.LENGTH_SHORT)
+                        return@launch
+                    }
+                    val updated = withContext(Dispatchers.IO) {
+                        val next = NeoNexusPackEngine.removeNovelFromPack(
+                            state.value.neoNexusPacks,
+                            action.packId,
+                            action.novelId,
+                        )
+                        NeoNexusPackStore.savePacks(ctx, next)
+                        next
+                    }
+                    updateState { copy(neoNexusPacks = updated.toPersistentList()) }
+                }
+            }
+
+            is DownloadPageAction.SetNeoNexusColumns -> {
+                val clamped = NeoNexusPackEngine.clampColumns(action.columns)
+                BaseApplication.context?.let { ctx ->
+                    NeoNexusPackStore.saveColumns(ctx, clamped)
+                }
+                updateState { copy(neoNexusColumns = clamped) }
             }
 
             is DownloadPageAction.OpenBulkMigrate -> openBulkMigrate(action.novelIds)
@@ -1004,20 +1263,32 @@ class DownloadViewModel2(
         }
     }
 
+    private fun withNeoNexusTab(categories: List<LibraryCategory>): List<LibraryCategory> {
+        val cleaned = categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+        return cleaned + LibraryCategory(
+            id = LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID,
+            name = "NeoNexus",
+            isSystem = true,
+            readType = null,
+        )
+    }
+
     private suspend fun saveCategoriesAndRebuild(
         categories: List<LibraryCategory>,
         assignments: Map<Int, Set<Int>>,
     ) {
+        val baseCategories = categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+        val displayedCategories = withNeoNexusTab(baseCategories)
         withContext(Dispatchers.IO) {
             setKey(
                 DOWNLOAD_SETTINGS,
                 LIBRARY_CUSTOM_CATEGORIES,
-                LibraryCategoryStoreHelper.serializeCustomCategories(categories),
+                LibraryCategoryStoreHelper.serializeCustomCategories(baseCategories),
             )
             setKey(
                 DOWNLOAD_SETTINGS,
                 LIBRARY_CATEGORIES_ORDER,
-                LibraryCategoryStoreHelper.serializeOrder(categories),
+                LibraryCategoryStoreHelper.serializeOrder(baseCategories),
             )
             setKey(
                 DOWNLOAD_SETTINGS,
@@ -1030,9 +1301,9 @@ class DownloadViewModel2(
         }
         val persistentAssignments = assignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
         updateState {
-            val clampedPage = activePage.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
+            val clampedPage = activePage.coerceIn(0, (displayedCategories.size - 1).coerceAtLeast(0))
             copy(
-                categories = categories.toPersistentList(),
+                categories = displayedCategories.toPersistentList(),
                 categoryAssignments = persistentAssignments,
                 activePage = clampedPage,
             )
@@ -1065,6 +1336,9 @@ class DownloadViewModel2(
                 .toPersistentList()
 
             val builtPages = current.categories.mapIndexed { index, category ->
+                if (category.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
+                    return@mapIndexed ImmutableSearchList()
+                }
                 val rawMap: Map<Int, ImmutableSearchResponse> = when {
                     category.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID -> downloadsMap
                     category.isSystem -> bookmarkMaps[category.id].orEmpty()
@@ -1163,10 +1437,11 @@ class DownloadViewModel2(
             categoryAssignmentsMap = savedAssignments
         }
         val persistentAssignments = savedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
+        val displayedCategories = withNeoNexusTab(savedCategories)
         updateState {
-            val clampedPage = activePage.coerceIn(0, (savedCategories.size - 1).coerceAtLeast(0))
+            val clampedPage = activePage.coerceIn(0, (displayedCategories.size - 1).coerceAtLeast(0))
             copy(
-                categories = savedCategories.toPersistentList(),
+                categories = displayedCategories.toPersistentList(),
                 categoryAssignments = persistentAssignments,
                 activePage = clampedPage,
             )
@@ -1214,10 +1489,11 @@ class DownloadViewModel2(
             }
         }
         val persistentAssignments = typedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
+        val displayedCategories = withNeoNexusTab(typedCategories)
         updateState {
-            val clampedPage = activePage.coerceIn(0, (typedCategories.size - 1).coerceAtLeast(0))
+            val clampedPage = activePage.coerceIn(0, (displayedCategories.size - 1).coerceAtLeast(0))
             copy(
-                categories = typedCategories.toPersistentList(),
+                categories = displayedCategories.toPersistentList(),
                 categoryAssignments = persistentAssignments,
                 activePage = clampedPage,
             )
@@ -1470,13 +1746,18 @@ class DownloadViewModel2(
         val downloadSortingMethod = appSettings.downloads.downloadSortingMethod.get()
         val regularSortingMethod = appSettings.downloads.bookmarkSortingMethod.get()
         val quickFilter = LibraryQuickFilter.from(appSettings.downloads.quickFilter.get())
-        val savedCategories = LibraryCategoryStoreHelper.mergeAndOrderCategories(
-            customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
-            orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
+        val savedCategories = withNeoNexusTab(
+            LibraryCategoryStoreHelper.mergeAndOrderCategories(
+                customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
+                orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
+            )
         )
         val savedAssignments = LibraryCategoryStoreHelper.deserializeAssignments(
             getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
         )
+        val savedNeoNexusPacks = BaseApplication.context?.let { NeoNexusPackStore.loadPacks(it) }.orEmpty()
+        val savedNeoNexusColumns = BaseApplication.context?.let { NeoNexusPackStore.loadColumns(it) }
+            ?: NeoNexusPackEngine.DEFAULT_COLUMNS
         val page = appSettings.downloads.currentPage.get()
             .coerceIn(0, (savedCategories.size - 1).coerceAtLeast(0))
 
@@ -1527,6 +1808,8 @@ class DownloadViewModel2(
                 query = "",
                 categories = savedCategories.toPersistentList(),
                 categoryAssignments = persistentAssignments,
+                neoNexusPacks = savedNeoNexusPacks.toPersistentList(),
+                neoNexusColumns = savedNeoNexusColumns,
                 bookmarkSortingMethod = regularSortingMethod,
                 downloadSortingMethod = downloadSortingMethod,
                 quickFilter = quickFilter,

@@ -6,10 +6,19 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.lagradost.quicknovel.BookDownloader2
+import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.mapper
 import com.lagradost.quicknovel.DataStore.setKey
+import com.lagradost.quicknovel.EPUB_BITSET_POSITION
+import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
+import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_CHAPTER
+import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_READ_AT
+import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_SCROLL
+import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_SCROLL_CHAR
+import com.lagradost.quicknovel.EPUB_CURRENT_VISUAL_POSITION
 import com.lagradost.quicknovel.LIBRARY_CATEGORIES_ORDER
 import com.lagradost.quicknovel.LIBRARY_CATEGORY_ASSIGNMENTS
 import com.lagradost.quicknovel.LIBRARY_CUSTOM_CATEGORIES
@@ -22,12 +31,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.BitSet
 import java.util.Date
 import java.util.Locale
 
 /**
+ * Snapshot of a novel's reading progress stored inside a portable CategoryPack or NeoNexusPack.
+ */
+data class CategoryPackReadingProgress(
+    val lastChaptersRead: Int = 0,
+    val currentPosition: Int? = null,
+    val currentChapterTitle: String? = null,
+    val currentScroll: Int? = null,
+    val currentScrollChar: Int? = null,
+    val readChapters: List<Int> = emptyList(),
+    val isRead: Boolean = false,
+    val lastAccessMs: Long = 0L,
+    val lastReadAtMs: Long = 0L,
+)
+
+/**
  * Portable JSON format for sharing/backing up an individual Novel Intent library category
- * (e.g. a "Tomorrow" folder containing 120 novels with full metadata and cover URLs).
+ * (e.g. a "Tomorrow" folder containing 120 novels with full metadata, cover URLs, and reading progress).
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class CategoryPackNovel(
@@ -46,12 +71,23 @@ data class CategoryPackNovel(
     @JsonProperty("contentWarnings") val contentWarnings: List<String>? = null,
     @JsonProperty("genre") val genre: List<String>? = null,
     @JsonProperty("readType") val readType: Int = ReadType.NONE.prefValue,
+    // Reading progress fields (optional & backwards compatible with older pack JSON files)
+    @JsonProperty("lastChaptersRead") val lastChaptersRead: Int = 0,
+    @JsonProperty("currentPosition") val currentPosition: Int? = null,
+    @JsonProperty("currentChapterTitle") val currentChapterTitle: String? = null,
+    @JsonProperty("currentScroll") val currentScroll: Int? = null,
+    @JsonProperty("currentScrollChar") val currentScrollChar: Int? = null,
+    @JsonProperty("readChapters") val readChapters: List<Int>? = null,
+    @JsonProperty("readChaptersCount") val readChaptersCount: Int = 0,
+    @JsonProperty("isRead") val isRead: Boolean = false,
+    @JsonProperty("lastAccessMs") val lastAccessMs: Long = 0L,
+    @JsonProperty("lastReadAtMs") val lastReadAtMs: Long = 0L,
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class CategoryPack(
     @JsonProperty("app") val app: String = "Novel Intent",
-    @JsonProperty("schemaVersion") val schemaVersion: Int = 1,
+    @JsonProperty("schemaVersion") val schemaVersion: Int = 2,
     @JsonProperty("categoryName") val categoryName: String = "",
     @JsonProperty("exportedAt") val exportedAt: Long = System.currentTimeMillis(),
     @JsonProperty("novels") val novels: List<CategoryPackNovel> = emptyList(),
@@ -63,6 +99,7 @@ data class CategoryImportResult(
     val importedCount: Int,
     val mergedExistingCount: Int,
     val createdCategory: Boolean,
+    val progressRestoredCount: Int = 0,
 )
 
 object CategoryPackHelper {
@@ -76,14 +113,258 @@ object CategoryPackHelper {
         return cleaned.ifBlank { "category" }
     }
 
+    /** Pure JVM conversion of a BitSet into sorted read chapter indices (capped defensively). */
+    fun bitSetToIndices(bits: BitSet?, maxIndex: Int = 50_000): List<Int> {
+        if (bits == null || bits.isEmpty) return emptyList()
+        val out = ArrayList<Int>(bits.cardinality().coerceAtMost(maxIndex))
+        var idx = bits.nextSetBit(0)
+        while (idx >= 0 && idx < maxIndex) {
+            out.add(idx)
+            idx = bits.nextSetBit(idx + 1)
+        }
+        return out
+    }
+
+    /** Pure JVM conversion of chapter indices back into a BitSet. */
+    fun indicesToBitSet(indices: Collection<Int>?, maxIndex: Int = 50_000): BitSet {
+        val bs = BitSet()
+        if (indices.isNullOrEmpty()) return bs
+        for (idx in indices) {
+            if (idx in 0 until maxIndex) {
+                bs.set(idx)
+            }
+        }
+        return bs
+    }
+
+    /**
+     * Pure JVM merge of existing and incoming read chapter indices.
+     * Falls back to marking `0 until fallbackLastChaptersRead` only when no explicit index list was provided.
+     */
+    fun mergeReadIndices(
+        existingIndices: Collection<Int>,
+        incomingIndices: Collection<Int>?,
+        fallbackLastChaptersRead: Int,
+        maxIndex: Int = 50_000,
+    ): List<Int> {
+        val merged = indicesToBitSet(existingIndices, maxIndex)
+        if (!incomingIndices.isNullOrEmpty()) {
+            for (idx in incomingIndices) {
+                if (idx in 0 until maxIndex) {
+                    merged.set(idx)
+                }
+            }
+        } else if (fallbackLastChaptersRead > 0) {
+            val end = fallbackLastChaptersRead.coerceAtMost(maxIndex)
+            for (idx in 0 until end) {
+                merged.set(idx)
+            }
+        }
+        return bitSetToIndices(merged, maxIndex)
+    }
+
+    fun resolveIsRead(
+        readType: Int,
+        lastChaptersRead: Int,
+        totalChapters: Int,
+        readChaptersCount: Int,
+    ): Boolean {
+        if (readType == ReadType.COMPLETED.prefValue) return true
+        if (totalChapters > 0 && lastChaptersRead >= totalChapters) return true
+        if (totalChapters > 0 && readChaptersCount >= totalChapters) return true
+        return false
+    }
+
+    fun hasReadingProgress(entry: CategoryPackNovel): Boolean {
+        return entry.lastChaptersRead > 0 ||
+            (entry.currentPosition != null && entry.currentPosition >= 0) ||
+            !entry.readChapters.isNullOrEmpty() ||
+            entry.readChaptersCount > 0 ||
+            entry.isRead ||
+            entry.lastAccessMs > 0L ||
+            entry.lastReadAtMs > 0L ||
+            !entry.currentChapterTitle.isNullOrBlank()
+    }
+
+    fun readProgressForNovel(context: Context, id: Int, name: String): CategoryPackReadingProgress {
+        val visualPos = context.getKey<Int>(EPUB_CURRENT_VISUAL_POSITION, id.toString())
+        val namePos = if (name.isNotBlank()) context.getKey<Int>(EPUB_CURRENT_POSITION, name) else null
+        val currentPos = visualPos ?: namePos
+        val bitSetBytes = context.getKey<ByteArray>(EPUB_BITSET_POSITION, id.toString())
+        val readBits = bitSetBytes?.let { runCatching { BitSet.valueOf(it) }.getOrNull() }
+        val readIndices = bitSetToIndices(readBits)
+        val highestFromBits = readIndices.lastOrNull()?.plus(1) ?: 0
+        val lastChapters = maxOf(currentPos?.plus(1) ?: 0, highestFromBits)
+        val chapterTitle = if (name.isNotBlank()) context.getKey<String>(EPUB_CURRENT_POSITION_CHAPTER, name) else null
+        val scroll = if (name.isNotBlank()) context.getKey<Int>(EPUB_CURRENT_POSITION_SCROLL, name) else null
+        val scrollChar = if (name.isNotBlank()) context.getKey<Int>(EPUB_CURRENT_POSITION_SCROLL_CHAR, name) else null
+        val lastAccess = context.getKey<Long>(DOWNLOAD_EPUB_LAST_ACCESS, id.toString()) ?: 0L
+        val lastReadAt = if (name.isNotBlank() && currentPos != null && currentPos >= 0) {
+            context.getKey<Long>(EPUB_CURRENT_POSITION_READ_AT, "$name/$currentPos") ?: 0L
+        } else {
+            0L
+        }
+        val readType = context.getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
+        val cached = context.getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+        val isRead = resolveIsRead(
+            readType = readType,
+            lastChaptersRead = lastChapters,
+            totalChapters = cached?.totalChapters ?: 0,
+            readChaptersCount = readIndices.size,
+        )
+        return CategoryPackReadingProgress(
+            lastChaptersRead = lastChapters,
+            currentPosition = currentPos,
+            currentChapterTitle = chapterTitle,
+            currentScroll = scroll,
+            currentScrollChar = scrollChar,
+            readChapters = readIndices,
+            isRead = isRead,
+            lastAccessMs = lastAccess,
+            lastReadAtMs = lastReadAt,
+        )
+    }
+
+    /**
+     * Restores reading progress from an imported pack novel without overwriting further local progress.
+     * Returns true if any progress or read state was applied.
+     */
+    fun restoreReadingProgress(
+        context: Context,
+        canonicalId: Int,
+        entry: CategoryPackNovel,
+    ): Boolean {
+        if (!hasReadingProgress(entry)) return false
+        var changed = false
+
+        val incomingPos: Int? = when {
+            entry.currentPosition != null && entry.currentPosition >= 0 -> entry.currentPosition
+            entry.lastChaptersRead > 0 -> entry.lastChaptersRead - 1
+            else -> null
+        }
+
+        val existingVisualPos = context.getKey<Int>(EPUB_CURRENT_VISUAL_POSITION, canonicalId.toString())
+        val existingNamePos = if (entry.name.isNotBlank()) {
+            context.getKey<Int>(EPUB_CURRENT_POSITION, entry.name)
+        } else {
+            null
+        }
+        val existingPos = existingVisualPos ?: existingNamePos
+
+        val shouldUpdatePosition = incomingPos != null && (existingPos == null || incomingPos > existingPos)
+        val shouldUpdateDetails = incomingPos != null && (existingPos == null || incomingPos >= existingPos)
+
+        if (shouldUpdatePosition && incomingPos != null) {
+            context.setKey(EPUB_CURRENT_VISUAL_POSITION, canonicalId.toString(), incomingPos)
+            if (entry.name.isNotBlank()) {
+                context.setKey(EPUB_CURRENT_POSITION, entry.name, incomingPos)
+            }
+            changed = true
+        }
+
+        if (shouldUpdateDetails && incomingPos != null && entry.name.isNotBlank()) {
+            entry.currentChapterTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                val existingTitle = context.getKey<String>(EPUB_CURRENT_POSITION_CHAPTER, entry.name)
+                if (existingTitle.isNullOrBlank() || shouldUpdatePosition) {
+                    context.setKey(EPUB_CURRENT_POSITION_CHAPTER, entry.name, title)
+                    changed = true
+                }
+            }
+            entry.currentScroll?.let { scroll ->
+                if (scroll >= 0) {
+                    val existingScroll = context.getKey<Int>(EPUB_CURRENT_POSITION_SCROLL, entry.name)
+                    if (existingScroll == null || shouldUpdatePosition) {
+                        context.setKey(EPUB_CURRENT_POSITION_SCROLL, entry.name, scroll)
+                        changed = true
+                    }
+                }
+            }
+            entry.currentScrollChar?.let { scrollChar ->
+                if (scrollChar >= 0) {
+                    val existingChar = context.getKey<Int>(EPUB_CURRENT_POSITION_SCROLL_CHAR, entry.name)
+                    if (existingChar == null || shouldUpdatePosition) {
+                        context.setKey(EPUB_CURRENT_POSITION_SCROLL_CHAR, entry.name, scrollChar)
+                        changed = true
+                    }
+                }
+            }
+            if (entry.lastReadAtMs > 0L) {
+                val readAtKey = "${entry.name}/$incomingPos"
+                val existingReadAt = context.getKey<Long>(EPUB_CURRENT_POSITION_READ_AT, readAtKey) ?: 0L
+                if (entry.lastReadAtMs > existingReadAt) {
+                    context.setKey(EPUB_CURRENT_POSITION_READ_AT, readAtKey, entry.lastReadAtMs)
+                    changed = true
+                }
+            }
+        }
+
+        val existingBytes = context.getKey<ByteArray>(EPUB_BITSET_POSITION, canonicalId.toString())
+        val existingIndices = bitSetToIndices(existingBytes?.let { runCatching { BitSet.valueOf(it) }.getOrNull() })
+        val mergedIndices = mergeReadIndices(
+            existingIndices = existingIndices,
+            incomingIndices = entry.readChapters,
+            fallbackLastChaptersRead = entry.lastChaptersRead,
+        )
+        if (mergedIndices.size > existingIndices.size) {
+            val mergedBits = indicesToBitSet(mergedIndices)
+            context.setKey<ByteArray>(EPUB_BITSET_POSITION, canonicalId.toString(), mergedBits.toByteArray())
+            changed = true
+        }
+
+        if (entry.lastAccessMs > 0L) {
+            val existingAccess = context.getKey<Long>(DOWNLOAD_EPUB_LAST_ACCESS, canonicalId.toString()) ?: 0L
+            if (entry.lastAccessMs > existingAccess) {
+                context.setKey(DOWNLOAD_EPUB_LAST_ACCESS, canonicalId.toString(), entry.lastAccessMs)
+                changed = true
+            }
+        }
+
+        val currentState = context.getKey<Int>(RESULT_BOOKMARK_STATE, canonicalId.toString())
+        if (currentState == null) {
+            when {
+                entry.readType != ReadType.NONE.prefValue -> {
+                    context.setKey(RESULT_BOOKMARK_STATE, canonicalId.toString(), entry.readType)
+                    changed = true
+                }
+                entry.isRead -> {
+                    context.setKey(RESULT_BOOKMARK_STATE, canonicalId.toString(), ReadType.COMPLETED.prefValue)
+                    changed = true
+                }
+            }
+        }
+
+        if (changed && entry.name.isNotBlank()) {
+            runCatching { BookDownloader2.chapterReadChanged(entry.name) }
+            runCatching { BookDownloader2.openChanged(canonicalId) }
+        }
+        return changed
+    }
+
     fun buildPack(
         categoryName: String,
         items: List<ImmutableSearchResponse>,
         readTypeLookup: (Int) -> Int,
+        progressLookup: ((Int, String) -> CategoryPackReadingProgress?)? = null,
     ): CategoryPack {
         val entries = items.mapNotNull { item ->
             val id = item.id ?: return@mapNotNull null
             val cached = item.toResultCached(id)
+            val readType = readTypeLookup(id)
+            val savedProgress = progressLookup?.invoke(id, cached.name)
+            val cardReadIndices = bitSetToIndices(item.chaptersRead)
+            val readIndices = savedProgress?.readChapters?.takeIf { it.isNotEmpty() } ?: cardReadIndices
+            val lastChapters = maxOf(
+                item.lastChaptersRead,
+                savedProgress?.lastChaptersRead ?: 0,
+                readIndices.lastOrNull()?.plus(1) ?: 0,
+            )
+            val currentPos = savedProgress?.currentPosition ?: lastChapters.takeIf { it > 0 }?.minus(1)
+            val isRead = (savedProgress?.isRead == true) || resolveIsRead(
+                readType = readType,
+                lastChaptersRead = lastChapters,
+                totalChapters = cached.totalChapters,
+                readChaptersCount = readIndices.size,
+            )
             CategoryPackNovel(
                 id = cached.id,
                 source = cached.source,
@@ -99,12 +380,22 @@ object CategoryPackHelper {
                 posterHeaders = cached.posterHeaders,
                 contentWarnings = cached.contentWarnings,
                 genre = cached.genre,
-                readType = readTypeLookup(id),
+                readType = readType,
+                lastChaptersRead = lastChapters,
+                currentPosition = currentPos,
+                currentChapterTitle = savedProgress?.currentChapterTitle,
+                currentScroll = savedProgress?.currentScroll,
+                currentScrollChar = savedProgress?.currentScrollChar,
+                readChapters = readIndices.takeIf { it.isNotEmpty() },
+                readChaptersCount = readIndices.size,
+                isRead = isRead,
+                lastAccessMs = maxOf(item.timeOfPageOpened ?: 0L, savedProgress?.lastAccessMs ?: 0L),
+                lastReadAtMs = savedProgress?.lastReadAtMs ?: 0L,
             )
         }
         return CategoryPack(
             app = "Novel Intent",
-            schemaVersion = 1,
+            schemaVersion = 2,
             categoryName = categoryName.trim().ifBlank { "Imported Category" },
             exportedAt = System.currentTimeMillis(),
             novels = entries,
@@ -170,7 +461,7 @@ object CategoryPackHelper {
 
     /**
      * Imports a portable CategoryPack into the user's library, safely preserving
-     * existing covers, metadata, reading progress, and default status assignments.
+     * existing covers, metadata, reading progress, read chapter bitsets, and status assignments.
      */
     suspend fun importPackFromUri(
         context: Context,
@@ -227,6 +518,7 @@ object CategoryPackHelper {
 
             var importedCount = 0
             var mergedCount = 0
+            var progressRestoredCount = 0
             val assignedIds = mutableListOf<Int>()
 
             for (entry in pack.novels) {
@@ -256,9 +548,8 @@ object CategoryPackHelper {
                 val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, incoming)
                 context.setKey(RESULT_BOOKMARK, canonicalId.toString(), merged)
 
-                val currentState = context.getKey<Int>(RESULT_BOOKMARK_STATE, canonicalId.toString())
-                if (currentState == null && entry.readType != ReadType.NONE.prefValue) {
-                    context.setKey(RESULT_BOOKMARK_STATE, canonicalId.toString(), entry.readType)
+                if (restoreReadingProgress(context, canonicalId, entry)) {
+                    progressRestoredCount++
                 }
 
                 if (existing != null) mergedCount++ else importedCount++
@@ -287,7 +578,7 @@ object CategoryPackHelper {
                 LIBRARY_CATEGORY_ASSIGNMENTS,
                 LibraryCategoryStoreHelper.serializeAssignments(assignments),
             )
-            com.lagradost.quicknovel.BookDownloader2.categoriesChanged(Unit)
+            BookDownloader2.categoriesChanged(Unit)
 
             CategoryImportResult(
                 categoryName = pack.categoryName,
@@ -295,6 +586,7 @@ object CategoryPackHelper {
                 importedCount = importedCount,
                 mergedExistingCount = mergedCount,
                 createdCategory = createdCategory,
+                progressRestoredCount = progressRestoredCount,
             )
         }
     }

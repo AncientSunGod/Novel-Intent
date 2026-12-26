@@ -1866,10 +1866,31 @@ class ReadActivityViewModel : ViewModel() {
 
     fun getCurrentBookNovelKey(): String {
         if (!::book.isInitialized) return ""
-        val url = (book as? QuickBook)?.data?.meta?.let { meta ->
-            chaptersTitlesInternal.firstOrNull()?.let { null } ?: meta.name
-        }
         return ReaderIntelligenceEngine.makeNovelKey(book.title(), null)
+    }
+
+    fun getTtsPresetSummary(prefs: PerNovelTtsPrefs? = null): String {
+        val engineName = if (prefs != null) {
+            if (prefs.engine == EdgeTtsConstants.ENGINE_EDGE) {
+                val v = EdgeTtsVoiceCatalog.findVoice(prefs.edgeVoice)?.compactLabel() ?: prefs.edgeVoice
+                "Edge • $v"
+            } else {
+                "System TTS"
+            }
+        } else {
+            if (isEdgeTTSEngine()) {
+                val name = getSelectedEdgeTTSVoiceName()
+                val v = EdgeTtsVoiceCatalog.findVoice(name)?.compactLabel() ?: name
+                "Edge • $v"
+            } else {
+                "System TTS"
+            }
+        }
+        val speed = prefs?.speed ?: ttsSpeed
+        val pitch = prefs?.pitch ?: ttsPitch
+        val speedStr = String.format(Locale.US, "%.1fx", speed)
+        val pitchStr = String.format(Locale.US, "%.1f", pitch)
+        return "$engineName • $speedStr • Pitch $pitchStr"
     }
 
     fun getCurrentBookTitle(): String {
@@ -2237,8 +2258,13 @@ class ReadActivityViewModel : ViewModel() {
         if (!::book.isInitialized || index < 0 || index >= book.size()) return@ioSafe
         val safeChar = charOffset.coerceAtLeast(0)
 
-        if (!startTtsAfter && currentTTSStatus != TTSHelper.TTSStatus.IsStopped) {
+        if (currentTTSStatus != TTSHelper.TTSStatus.IsStopped) {
             currentTTSStatus = TTSHelper.TTSStatus.IsStopped
+            var waitedMs = 0L
+            while (ttsThreadMutex.isLocked && waitedMs < 1500L) {
+                delay(50L)
+                waitedMs += 50L
+            }
         }
 
         _loadingStatus.postValue(Resource.Loading())
@@ -2448,7 +2474,7 @@ class ReadActivityViewModel : ViewModel() {
     val isTextSelectableLive: MutableLiveData<Boolean> = MutableLiveData(null)
     var isTextSelectable by PreferenceDelegateLiveView(
         EPUB_TEXT_SELECTABLE,
-        false,
+        true,
         Boolean::class,
         isTextSelectableLive
     )

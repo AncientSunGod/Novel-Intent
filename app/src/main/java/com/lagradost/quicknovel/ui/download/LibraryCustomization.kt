@@ -46,6 +46,7 @@ data class LibraryCategory(
 )
 
 object LibraryCategoryDefaults {
+    const val NEONEXUS_CATEGORY_ID = -10
     const val DOWNLOADS_CATEGORY_ID = 0
     const val CUSTOM_CATEGORY_START_ID = 100
     const val MAX_CUSTOM_CATEGORIES = 32
@@ -86,7 +87,9 @@ object LibraryCategoryStoreHelper {
     }
 
     fun serializeOrder(categories: List<LibraryCategory>): String {
-        return mapper.writeValueAsString(categories.map { it.id })
+        return mapper.writeValueAsString(
+            categories.filter { it.id != LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }.map { it.id }
+        )
     }
 
     fun mergeAndOrderCategories(
@@ -182,10 +185,13 @@ object LibraryCategoryStoreHelper {
         categoryId: Int,
         delta: Int,
     ): List<LibraryCategory> {
+        if (categoryId == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) return current
         val index = current.indexOfFirst { it.id == categoryId }
         // Keep Downloads tab pinned at index 0.
         if (index <= 0) return current
-        val targetIndex = (index + delta).coerceIn(1, current.lastIndex)
+        val maxMovableIndex = current.indexOfLast { it.id != LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+            .coerceAtLeast(1)
+        val targetIndex = (index + delta).coerceIn(1, maxMovableIndex)
         if (targetIndex == index) return current
         val mutable = current.toMutableList()
         val item = mutable.removeAt(index)

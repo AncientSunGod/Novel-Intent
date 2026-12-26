@@ -174,11 +174,29 @@ fun DownloadScreen(
     val compactGrid = displayMode == LibraryDisplayMode.CompactGrid
     val haptic = LocalHapticFeedback.current
 
-    val tabLabels = remember(state.categories, state.pages) {
+    val neoNexusImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onAction(DownloadPageAction.ImportNeoNexusPack(uri))
+        }
+    }
+
+    val tabLabels = remember(state.categories, state.pages, state.neoNexusPacks.size) {
         state.categories.mapIndexed { idx, cat ->
-            val count = state.pages.getOrNull(idx)?.sorted?.size ?: 0
+            val count = if (cat.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
+                state.neoNexusPacks.size
+            } else {
+                state.pages.getOrNull(idx)?.sorted?.size ?: 0
+            }
             "${cat.name} ($count)"
         }.toPersistentList()
+    }
+
+    val isOnNeoNexusTab = state.categories.getOrNull(state.activePage)?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID
+    val activeNeoNexusPack = remember(state.activeNeoNexusPackId, state.neoNexusPacks) {
+        val id = state.activeNeoNexusPackId ?: return@remember null
+        state.neoNexusPacks.firstOrNull { it.id == id }
     }
 
     val totalUniqueLibraryBooks = remember(state.pages) {
@@ -196,6 +214,7 @@ fun DownloadScreen(
     }
     val searchState = rememberTextFieldState()
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -246,7 +265,7 @@ fun DownloadScreen(
                         windowInsets = WindowInsets(0),
                     )
 
-                    if (!state.selectionMode) {
+                    if (!state.selectionMode && !isOnNeoNexusTab) {
                         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -335,6 +354,12 @@ fun DownloadScreen(
                 pagerState.scrollToPage(state.categories.lastIndex)
             }
         }
+        LaunchedEffect(state.activePage) {
+            val target = state.activePage.coerceIn(0, (state.categories.size - 1).coerceAtLeast(0))
+            if (pagerState.currentPage != target && !pagerState.isScrollInProgress) {
+                pagerState.scrollToPage(target)
+            }
+        }
         LaunchedEffect(currentPage) {
             onAction(DownloadPageAction.SelectPage(currentPage))
         }
@@ -353,60 +378,78 @@ fun DownloadScreen(
                     .clipToBounds()
             ) { page ->
                 val category = state.categories.getOrNull(page)
-                DownloadRow(
-                    isRow = isRow,
-                    compactGrid = compactGrid,
-                    index = page,
-                    isDownloadsTab = category?.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID,
-                    categoryName = category?.name ?: "",
-                    row = state.pages.getOrNull(page) ?: ImmutableSearchList(),
-                    selectionMode = state.selectionMode,
-                    selectedIds = state.selectedIds,
-                    onAction = onAction,
-                    scrollingChange = { }
-                )
+                if (category?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
+                    NeoNexusTabGrid(
+                        packs = state.neoNexusPacks,
+                        columns = state.neoNexusColumns,
+                        onSetColumns = { cols -> onAction(DownloadPageAction.SetNeoNexusColumns(cols)) },
+                        query = state.query,
+                        onOpenPack = { packId -> onAction(DownloadPageAction.OpenNeoNexusPack(packId)) },
+                        onImportPack = {
+                            runCatching {
+                                neoNexusImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }
+                        },
+                        onConvertCategory = { onAction(DownloadPageAction.ShowManageCategories) },
+                    )
+                } else {
+                    DownloadRow(
+                        isRow = isRow,
+                        compactGrid = compactGrid,
+                        index = page,
+                        isDownloadsTab = category?.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID,
+                        categoryName = category?.name ?: "",
+                        row = state.pages.getOrNull(page) ?: ImmutableSearchList(),
+                        selectionMode = state.selectionMode,
+                        selectedIds = state.selectedIds,
+                        onAction = onAction,
+                        scrollingChange = { }
+                    )
+                }
             }
 
             // Single NeoQN-style floating Sort By crystal-glass circle right above the sliding category capsule
-            val sortShape = CircleShape
-            val sortInteraction = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 148.dp)
-                    .size(54.dp)
-                    .glassPressScale(sortInteraction, pressedScale = 0.92f)
-                    .clip(sortShape)
-                    .liquidGlass(
-                        shape = sortShape,
-                        containerAlpha = if (hasWallpaper) {
-                            (glassStyle.containerAlpha * 0.64f).coerceIn(0.36f, 0.76f)
-                        } else {
-                            (glassStyle.containerAlpha * 0.90f).coerceIn(0.72f, 0.94f)
+            if (!isOnNeoNexusTab) {
+                val sortShape = CircleShape
+                val sortInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 148.dp)
+                        .size(54.dp)
+                        .glassPressScale(sortInteraction, pressedScale = 0.92f)
+                        .clip(sortShape)
+                        .liquidGlass(
+                            shape = sortShape,
+                            containerAlpha = if (hasWallpaper) {
+                                (glassStyle.containerAlpha * 0.64f).coerceIn(0.36f, 0.76f)
+                            } else {
+                                (glassStyle.containerAlpha * 0.90f).coerceIn(0.72f, 0.94f)
+                            },
+                            borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
+                            accentGlow = true,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        )
+                        .interactiveFrostTouch(shape = sortShape)
+                        .clickable(
+                            interactionSource = sortInteraction,
+                            indication = ripple(),
+                        ) {
+                            if (glassStyle.tactileResponse) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onAction(DownloadPageAction.ShowSorting)
                         },
-                        borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
-                        accentGlow = true,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sort_24dp),
+                        contentDescription = stringResource(R.string.filter_dialog_sort_by),
+                        modifier = Modifier.size(23.dp),
+                        tint = MaterialTheme.colorScheme.onBackground,
                     )
-                    .interactiveFrostTouch(shape = sortShape)
-                    .clickable(
-                        interactionSource = sortInteraction,
-                        indication = ripple(),
-                    ) {
-                        if (glassStyle.tactileResponse) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        onAction(DownloadPageAction.ShowSorting)
-                    },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_sort_24dp),
-                    contentDescription = stringResource(R.string.filter_dialog_sort_by),
-                    modifier = Modifier.size(23.dp),
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
+                }
             }
 
             Box(
@@ -424,6 +467,22 @@ fun DownloadScreen(
                 )
             }
         }
+    }
+
+    if (activeNeoNexusPack != null) {
+        NeoNexusPackDetailOverlay(
+            pack = activeNeoNexusPack,
+            columns = state.neoNexusColumns,
+            onSetColumns = { cols -> onAction(DownloadPageAction.SetNeoNexusColumns(cols)) },
+            onBack = { onAction(DownloadPageAction.CloseNeoNexusPack) },
+            onOpenNovel = { entry -> onAction(DownloadPageAction.OpenNeoNexusNovel(entry)) },
+            onToggleLock = { onAction(DownloadPageAction.ToggleLockNeoNexusPack(activeNeoNexusPack.id)) },
+            onExport = { onAction(DownloadPageAction.ExportNeoNexusPack(activeNeoNexusPack.id)) },
+            onRename = { newName -> onAction(DownloadPageAction.RenameNeoNexusPack(activeNeoNexusPack.id, newName)) },
+            onDelete = { onAction(DownloadPageAction.DeleteNeoNexusPack(activeNeoNexusPack.id)) },
+            onRemoveNovel = { novelId -> onAction(DownloadPageAction.RemoveNovelFromNeoNexusPack(activeNeoNexusPack.id, novelId)) },
+        )
+    }
     }
 }
 
@@ -997,22 +1056,38 @@ fun LibraryDialogs(
                     onAction(DownloadPageAction.ImportCategoryPack(uri))
                 }
             }
+            val importNeoNexusLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    onAction(DownloadPageAction.ImportNeoNexusPack(uri))
+                }
+            }
+            val editableCategories = remember(state.categories) {
+                state.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+            }
             val counts = remember(state.categories, state.pages) {
                 state.categories.mapIndexed { idx, cat ->
                     cat.id to (state.pages.getOrNull(idx)?.data?.size ?: 0)
                 }.toMap()
             }
             ManageCategoriesDialog(
-                categories = state.categories,
+                categories = editableCategories,
                 categoryCounts = counts,
                 onAdd = { name -> onAction(DownloadPageAction.AddCategory(name)) },
                 onRename = { id, name -> onAction(DownloadPageAction.RenameCategory(id, name)) },
                 onDelete = { id -> onAction(DownloadPageAction.DeleteCategory(id)) },
                 onMove = { id, delta -> onAction(DownloadPageAction.MoveCategory(id, delta)) },
                 onExport = { id -> onAction(DownloadPageAction.ExportCategory(id)) },
+                onConvertToNeoNexus = { id -> onAction(DownloadPageAction.ConvertCategoryToNeoNexus(id)) },
                 onImport = {
                     runCatching {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                },
+                onImportNeoNexus = {
+                    runCatching {
+                        importNeoNexusLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
                 },
                 onDismiss = { onAction(DownloadPageAction.DismissDialog) },
@@ -1088,7 +1163,9 @@ private fun ManageCategoriesDialog(
     onDelete: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onExport: (Int) -> Unit,
+    onConvertToNeoNexus: (Int) -> Unit,
     onImport: () -> Unit,
+    onImportNeoNexus: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var newName by remember { mutableStateOf("") }
@@ -1143,38 +1220,70 @@ private fun ManageCategoriesDialog(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), accentGlow = true)
-                        .clickable { onImport() },
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp))
+                            .clickable { onImport() },
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.restore_page_24px),
-                            contentDescription = "Import category file",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Import Category File (.json)",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.restore_page_24px),
+                                contentDescription = "Import category file",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Restores folder & novels while keeping existing covers",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = "Import Folder",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp), accentGlow = true)
+                            .clickable { onImportNeoNexus() },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_baseline_collections_bookmark_24),
+                                contentDescription = "Import NeoNexus pack",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Import Pack",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1241,6 +1350,32 @@ private fun ManageCategoriesDialog(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     ) {
                                         if (cat.id != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) {
+                                            val packInteraction = remember(cat.id) { MutableInteractionSource() }
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .glassPressScale(packInteraction, pressedScale = 0.90f)
+                                                    .liquidGlass(
+                                                        shape = CircleShape,
+                                                        accentGlow = count > 0,
+                                                        tint = if (count > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Unspecified,
+                                                    )
+                                                    .interactiveFrostTouch(enabled = count > 0, shape = CircleShape)
+                                                    .clickable(
+                                                        enabled = count > 0,
+                                                        interactionSource = packInteraction,
+                                                        indication = ripple(bounded = true),
+                                                        onClick = { onConvertToNeoNexus(cat.id) },
+                                                    ),
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_baseline_collections_bookmark_24),
+                                                    contentDescription = "Convert to NeoNexus pack",
+                                                    tint = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                            }
                                             val exportInteraction = remember(cat.id) { MutableInteractionSource() }
                                             Box(
                                                 contentAlignment = Alignment.Center,

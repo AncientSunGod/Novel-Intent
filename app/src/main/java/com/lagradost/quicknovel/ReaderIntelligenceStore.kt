@@ -4,13 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.lagradost.quicknovel.mvvm.logError
 
-enum class QuoteSortMode(val label: String) {
-    NEWEST("Newest"),
-    OLDEST("Oldest"),
-    NOVEL("Novel"),
-    CHAPTER("Chapter"),
-}
-
 data class ReaderBookmark(
     val id: String = "",
     val novelKey: String = "",
@@ -19,18 +12,6 @@ data class ReaderBookmark(
     val chapterTitle: String = "",
     val charOffset: Int = 0,
     val snippet: String = "",
-    val note: String = "",
-    val createdAtMs: Long = 0L,
-)
-
-data class SavedQuote(
-    val id: String = "",
-    val novelKey: String = "",
-    val novelTitle: String = "",
-    val chapterIndex: Int = 0,
-    val chapterTitle: String = "",
-    val charOffset: Int = 0,
-    val text: String = "",
     val note: String = "",
     val createdAtMs: Long = 0L,
 )
@@ -46,16 +27,14 @@ data class InChapterSearchMatch(
 
 data class ReaderIntelligenceSnapshot(
     val bookmarks: List<ReaderBookmark> = emptyList(),
-    val quotes: List<SavedQuote> = emptyList(),
 )
 
 /**
- * Pure, unit-testable engine for Reader Intelligence (bookmarks, saved quotes,
- * safe passage restoration, and fast in-chapter search).
+ * Pure, unit-testable engine for reader bookmarks, safe passage restoration,
+ * and fast in-chapter search.
  */
 object ReaderIntelligenceEngine {
     private const val MAX_BOOKMARKS = 500
-    private const val MAX_QUOTES = 1000
 
     fun makeNovelKey(title: String, url: String? = null): String {
         val cleanUrl = url?.trim()?.trimEnd('/')?.lowercase().orEmpty()
@@ -69,11 +48,6 @@ object ReaderIntelligenceEngine {
     fun makeBookmarkId(novelKey: String, chapterIndex: Int, charOffset: Int): String {
         val roundedChar = (charOffset.coerceAtLeast(0) / 40) * 40
         return "bm:$novelKey:$chapterIndex:$roundedChar"
-    }
-
-    fun makeQuoteId(novelKey: String, chapterIndex: Int, text: String, createdAtMs: Long): String {
-        val norm = text.trim().lowercase().take(64)
-        return "qt:$novelKey:$chapterIndex:${norm.hashCode().toUInt().toString(16)}:$createdAtMs"
     }
 
     fun cleanSnippet(raw: String, maxLen: Int = 140): String {
@@ -118,103 +92,6 @@ object ReaderIntelligenceEngine {
         return snapshot.copy(bookmarks = snapshot.bookmarks.filterNot { it.id == bookmarkId })
     }
 
-    fun addQuote(
-        snapshot: ReaderIntelligenceSnapshot,
-        novelKey: String,
-        novelTitle: String,
-        chapterIndex: Int,
-        chapterTitle: String,
-        charOffset: Int,
-        text: String,
-        note: String = "",
-        nowMs: Long = System.currentTimeMillis(),
-    ): Pair<ReaderIntelligenceSnapshot, SavedQuote?> {
-        val cleanText = text.trim()
-        if (cleanText.isEmpty()) return snapshot to null
-        val safeChapter = chapterIndex.coerceAtLeast(0)
-        val safeChar = charOffset.coerceAtLeast(0)
-
-        // Deduplicate identical quote text at same chapter.
-        val existing = snapshot.quotes.firstOrNull {
-            it.novelKey == novelKey &&
-                it.chapterIndex == safeChapter &&
-                it.text.equals(cleanText, ignoreCase = true)
-        }
-        if (existing != null) {
-            val updated = existing.copy(
-                note = if (note.isNotBlank()) note.trim() else existing.note,
-                createdAtMs = nowMs,
-            )
-            val next = listOf(updated) + snapshot.quotes.filterNot { it.id == existing.id }
-            return snapshot.copy(quotes = next.take(MAX_QUOTES)) to updated
-        }
-
-        val item = SavedQuote(
-            id = makeQuoteId(novelKey, safeChapter, cleanText, nowMs),
-            novelKey = novelKey,
-            novelTitle = novelTitle.trim(),
-            chapterIndex = safeChapter,
-            chapterTitle = chapterTitle.trim(),
-            charOffset = safeChar,
-            text = cleanText,
-            note = note.trim(),
-            createdAtMs = nowMs,
-        )
-        val next = listOf(item) + snapshot.quotes
-        return snapshot.copy(quotes = next.take(MAX_QUOTES)) to item
-    }
-
-    fun updateQuoteNote(
-        snapshot: ReaderIntelligenceSnapshot,
-        quoteId: String,
-        newNote: String,
-    ): ReaderIntelligenceSnapshot {
-        return snapshot.copy(
-            quotes = snapshot.quotes.map {
-                if (it.id == quoteId) it.copy(note = newNote.trim()) else it
-            }
-        )
-    }
-
-    fun deleteQuote(
-        snapshot: ReaderIntelligenceSnapshot,
-        quoteId: String,
-    ): ReaderIntelligenceSnapshot {
-        return snapshot.copy(quotes = snapshot.quotes.filterNot { it.id == quoteId })
-    }
-
-    fun queryQuotes(
-        quotes: List<SavedQuote>,
-        query: String = "",
-        sortMode: QuoteSortMode = QuoteSortMode.NEWEST,
-        novelKeyFilter: String? = null,
-    ): List<SavedQuote> {
-        val needle = query.trim().lowercase()
-        val filtered = quotes.filter { quote ->
-            val novelMatch = novelKeyFilter.isNullOrBlank() || quote.novelKey == novelKeyFilter
-            val textMatch = needle.isEmpty() ||
-                quote.text.lowercase().contains(needle) ||
-                quote.note.lowercase().contains(needle) ||
-                quote.novelTitle.lowercase().contains(needle) ||
-                quote.chapterTitle.lowercase().contains(needle)
-            novelMatch && textMatch
-        }
-        return when (sortMode) {
-            QuoteSortMode.NEWEST -> filtered.sortedByDescending { it.createdAtMs }
-            QuoteSortMode.OLDEST -> filtered.sortedBy { it.createdAtMs }
-            QuoteSortMode.NOVEL -> filtered.sortedWith(
-                compareBy<SavedQuote> { it.novelTitle.lowercase() }
-                    .thenBy { it.chapterIndex }
-                    .thenBy { it.charOffset }
-            )
-            QuoteSortMode.CHAPTER -> filtered.sortedWith(
-                compareBy<SavedQuote> { it.chapterIndex }
-                    .thenBy { it.charOffset }
-                    .thenByDescending { it.createdAtMs }
-            )
-        }
-    }
-
     /**
      * Safely resolves a saved passage target against the current chapter count and
      * optional chapter length without crashing or resetting overall reading progress.
@@ -233,6 +110,35 @@ object ReaderIntelligenceEngine {
             targetCharOffset.coerceAtLeast(0)
         }
         return safeChapter to safeChar
+    }
+
+    /**
+     * Picks a short snippet centered near [targetCharOffset] inside the matching chapter.
+     */
+    fun snippetNearOffset(
+        blocks: List<Triple<Int, Int, String>>,
+        chapterIndex: Int,
+        targetCharOffset: Int,
+        fallback: String,
+        maxLen: Int = 140,
+    ): String {
+        val chapterBlocks = blocks.filter { it.first == chapterIndex && it.third.isNotBlank() }
+        if (chapterBlocks.isEmpty()) return cleanSnippet(fallback, maxLen)
+        val containing = chapterBlocks.firstOrNull { (_, start, text) ->
+            targetCharOffset in start..(start + text.length)
+        }
+        val chosen = containing ?: chapterBlocks.minByOrNull { (_, start, _) ->
+            kotlin.math.abs(start - targetCharOffset)
+        } ?: return cleanSnippet(fallback, maxLen)
+        val (_, start, text) = chosen
+        val localOffset = (targetCharOffset - start).coerceIn(0, text.length)
+        val windowStart = (localOffset - 24).coerceAtLeast(0)
+        val slice = if (windowStart > 0 && text.length > maxLen) {
+            "…" + text.substring(windowStart)
+        } else {
+            text
+        }
+        return cleanSnippet(slice, maxLen)
     }
 
     /**
@@ -354,56 +260,4 @@ object ReaderIntelligenceStore {
     fun removeBookmark(context: Context, bookmarkId: String): ReaderIntelligenceSnapshot = mutate(context) { snap ->
         ReaderIntelligenceEngine.removeBookmark(snap, bookmarkId)
     }
-
-    fun getQuotes(
-        context: Context,
-        query: String = "",
-        sortMode: QuoteSortMode = QuoteSortMode.NEWEST,
-        novelKeyFilter: String? = null,
-    ): List<SavedQuote> = synchronized(lock) {
-        ReaderIntelligenceEngine.queryQuotes(
-            quotes = loadLocked(context.applicationContext).quotes,
-            query = query,
-            sortMode = sortMode,
-            novelKeyFilter = novelKeyFilter,
-        )
-    }
-
-    fun addQuote(
-        context: Context,
-        novelKey: String,
-        novelTitle: String,
-        chapterIndex: Int,
-        chapterTitle: String,
-        charOffset: Int,
-        text: String,
-        note: String = "",
-    ): SavedQuote? {
-        var added: SavedQuote? = null
-        mutate(context) { snap ->
-            val (next, quote) = ReaderIntelligenceEngine.addQuote(
-                snapshot = snap,
-                novelKey = novelKey,
-                novelTitle = novelTitle,
-                chapterIndex = chapterIndex,
-                chapterTitle = chapterTitle,
-                charOffset = charOffset,
-                text = text,
-                note = note,
-            )
-            added = quote
-            next
-        }
-        return added
-    }
-
-    fun updateQuoteNote(context: Context, quoteId: String, newNote: String): ReaderIntelligenceSnapshot =
-        mutate(context) { snap ->
-            ReaderIntelligenceEngine.updateQuoteNote(snap, quoteId, newNote)
-        }
-
-    fun deleteQuote(context: Context, quoteId: String): ReaderIntelligenceSnapshot =
-        mutate(context) { snap ->
-            ReaderIntelligenceEngine.deleteQuote(snap, quoteId)
-        }
 }

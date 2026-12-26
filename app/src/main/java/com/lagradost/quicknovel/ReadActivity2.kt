@@ -17,6 +17,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -387,16 +388,22 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         viewModel.textColor = color
     }
 
+    private var activeReaderSettingsSheet: Pair<ReadBottomSettingsBinding, Boolean>? = null
+    private var dictionaryTts: TextToSpeech? = null
+    private var dictionaryTtsReady: Boolean = false
+
     override fun onDialogDismissed(dialog: Int) {
         if (dialog == 2 && ::textAdapter.isInitialized) {
             updateOtherTextConfig(textAdapter.config)
+        }
+        activeReaderSettingsSheet?.let { (sheetBinding, blurEnabled) ->
+            applyReaderSettingsSheetPalette(sheetBinding, buildReaderDialogPalette(), blurEnabled)
         }
         updateImages()
     }
 
     private fun updateImages() {
-        val bgColors = resources.getIntArray(R.array.readerBgColors)
-        val textColors = resources.getIntArray(R.array.readerTextColors)
+        val presets = ReaderThemePresets.all
         val color = viewModel.backgroundColor
         val colorPrimary = colorFromAttribute(R.attr.colorPrimary)
         val colorPrim = ColorStateList.valueOf(colorPrimary)
@@ -408,7 +415,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         for ((index, imgHolder) in imageHolder?.children?.withIndex() ?: return) {
             val img = imgHolder.findViewById<ImageView>(R.id.image1) ?: return
 
-            if (index == bgColors.size) { // CUSTOM COLOR
+            if (index == presets.size) { // CUSTOM COLOR
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     img.foregroundTintList = colorPrim
                     img.foreground = ContextCompat.getDrawable(
@@ -417,15 +424,32 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     )
                 }
                 img.imageAlpha = if (foundCurrentColor) fadedAlpha else fullAlpha
-                img.backgroundTintList =
-                    ColorStateList.valueOf(if (foundCurrentColor) Color.parseColor("#161616") else color)
+                val customBg = if (foundCurrentColor) Color.parseColor("#161616") else color
+                val ringColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(customBg) > 0.72) {
+                    0x550F172A
+                } else {
+                    0x44FFFFFF
+                }
+                img.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(customBg)
+                    setStroke(1.5f.toPx.roundToInt().coerceAtLeast(1), ringColor)
+                }
+                img.backgroundTintList = null
                 continue
             }
 
-            if ((color == bgColors[index] && viewModel.textColor == textColors[index])) {
+            val preset = presets.getOrNull(index) ?: continue
+            val isActive = color == preset.backgroundColor && viewModel.textColor == preset.textColor
+            if (isActive) {
                 foundCurrentColor = true
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    img.foregroundTintList = colorPrim
+                    val checkColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(preset.backgroundColor) > 0.55) {
+                        0xFF0F172A.toInt()
+                    } else {
+                        Color.WHITE
+                    }
+                    img.foregroundTintList = ColorStateList.valueOf(checkColor)
                 }
                 img.imageAlpha = fullAlpha
             } else {
@@ -434,6 +458,21 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 }
                 img.imageAlpha = fadedAlpha
             }
+            val swatchBg = preset.backgroundColor
+            val ringColor = if (isActive) {
+                colorPrimary
+            } else if (androidx.core.graphics.ColorUtils.calculateLuminance(swatchBg) > 0.72) {
+                0x550F172A
+            } else {
+                0x44FFFFFF
+            }
+            val strokePx = if (isActive) 2.5f.toPx.roundToInt().coerceAtLeast(2) else 1.5f.toPx.roundToInt().coerceAtLeast(1)
+            img.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(swatchBg)
+                setStroke(strokePx, ringColor)
+            }
+            img.backgroundTintList = null
         }
     }
 
@@ -1445,6 +1484,169 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
             setPadding(btnPadH, btnPadV, btnPadH, btnPadV)
         }
+        dialog.findViewById<android.widget.TextView>(android.R.id.message)?.setTextColor(palette.textColor)
+    }
+
+    private fun styleGlassInput(input: EditText, palette: ReaderDialogPalette) {
+        input.setTextColor(palette.textColor)
+        input.setHintTextColor(palette.mutedTextColor)
+        input.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12.toPx.toFloat()
+            setColor(palette.cardFillColor)
+            setStroke(1.toPx, palette.borderColor)
+        }
+        input.setPadding(14.toPx, 10.toPx, 14.toPx, 10.toPx)
+    }
+
+    private fun showGlassAlertDialog(
+        builder: AlertDialog.Builder,
+        palette: ReaderDialogPalette = buildReaderDialogPalette(),
+    ): AlertDialog {
+        val dialog = builder.create()
+        dialog.show()
+        styleCrystalGlassDialog(dialog, palette)
+        return dialog
+    }
+
+    private fun applyReaderSettingsSheetPalette(
+        sheetBinding: ReadBottomSettingsBinding,
+        palette: ReaderDialogPalette,
+        blurEnabled: Boolean,
+    ) {
+        val sheetCorner = 28.toPx.toFloat()
+        val sheetFill = androidx.core.graphics.ColorUtils.setAlphaComponent(
+            palette.surfaceColor,
+            if (blurEnabled) 232 else 248,
+        )
+        sheetBinding.readSettingsRoot.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(sheetCorner, sheetCorner, sheetCorner, sheetCorner, 0f, 0f, 0f, 0f)
+            setColor(sheetFill)
+            setStroke(1.toPx, palette.borderColor)
+        }
+        sheetBinding.readSettingsDragHandle.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 2.toPx.toFloat()
+            setColor(
+                androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    palette.textColor,
+                    if (palette.isLight) 68 else 88,
+                )
+            )
+        }
+
+        val readableAccent = when {
+            palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.42 ->
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF1E293B.toInt(), 0.45f)
+            !palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) < 0.22 ->
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.45f)
+            else -> palette.accentColor
+        }
+        val onAccentColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
+            0xFF0F172A.toInt()
+        } else {
+            Color.WHITE
+        }
+        val onReadableAccent = if (androidx.core.graphics.ColorUtils.calculateLuminance(readableAccent) > 0.55) {
+            0xFF0F172A.toInt()
+        } else {
+            Color.WHITE
+        }
+
+        sheetBinding.readSettingsTabs.setSelectedTabIndicatorColor(palette.accentColor)
+        sheetBinding.readSettingsTabs.setTabTextColors(palette.mutedTextColor, onAccentColor)
+
+        val checkboxStates = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(),
+        )
+        val checkboxColors = intArrayOf(readableAccent, palette.mutedTextColor)
+        val checkboxTint = ColorStateList(checkboxStates, checkboxColors)
+        val buttonBgTint = ColorStateList.valueOf(palette.cardFillColor)
+        val buttonStrokeTint = ColorStateList.valueOf(palette.borderColor)
+        val textTint = ColorStateList.valueOf(palette.textColor)
+        val primaryBtnBg = ColorStateList.valueOf(palette.accentColor)
+        val onPrimaryTint = ColorStateList.valueOf(onAccentColor)
+        val accentTint = ColorStateList.valueOf(readableAccent)
+        val inactiveTrackTint = ColorStateList.valueOf(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(
+                palette.textColor,
+                if (palette.isLight) 42 else 52,
+            )
+        )
+        val activeTickTint = ColorStateList.valueOf(palette.surfaceColor)
+        val inactiveTickTint = ColorStateList.valueOf(palette.mutedTextColor)
+
+        fun tintViewTree(view: View) {
+            if (view.id == R.id.read_settings_colors) {
+                return
+            }
+            when (view) {
+                is com.google.android.material.checkbox.MaterialCheckBox -> {
+                    view.setTextColor(palette.textColor)
+                    view.buttonTintList = checkboxTint
+                    view.buttonIconTintList = ColorStateList.valueOf(onReadableAccent)
+                }
+                is com.google.android.material.button.MaterialButton -> {
+                    if (view.id == R.id.read_apply_translation) {
+                        view.backgroundTintList = primaryBtnBg
+                        view.strokeWidth = 0
+                        view.setTextColor(onAccentColor)
+                        view.iconTint = onPrimaryTint
+                    } else {
+                        view.backgroundTintList = buttonBgTint
+                        view.strokeColor = buttonStrokeTint
+                        view.strokeWidth = 1.toPx
+                        view.setTextColor(palette.textColor)
+                        view.iconTint = textTint
+                    }
+                    view.rippleColor = ColorStateList.valueOf(
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(palette.textColor, 34)
+                    )
+                }
+                is com.google.android.material.slider.Slider -> {
+                    view.trackActiveTintList = accentTint
+                    view.thumbTintList = accentTint
+                    view.trackInactiveTintList = inactiveTrackTint
+                    view.tickActiveTintList = activeTickTint
+                    view.tickInactiveTintList = inactiveTickTint
+                }
+                is android.widget.ImageView -> {
+                    view.imageTintList = textTint
+                }
+                is android.widget.TextView -> {
+                    val label = view.text?.toString().orEmpty()
+                    val isSectionHeader = label.isNotEmpty() &&
+                        label == label.uppercase(Locale.ROOT) &&
+                        label.any { it.isLetter() } &&
+                        view.textSize <= 12.5f * resources.displayMetrics.scaledDensity
+                    when {
+                        view.id == R.id.read_settings_reading_time ||
+                            view.id == R.id.read_translation_engine_label -> view.setTextColor(palette.mutedTextColor)
+                        isSectionHeader -> view.setTextColor(readableAccent)
+                        else -> view.setTextColor(palette.textColor)
+                    }
+                }
+                is android.view.ViewGroup -> {
+                    for (i in 0 until view.childCount) {
+                        tintViewTree(view.getChildAt(i))
+                    }
+                }
+                else -> {
+                    val lp = view.layoutParams
+                    if (lp != null && lp.height in 1..2.toPx) {
+                        view.alpha = 1f
+                        view.setBackgroundColor(palette.subtleDividerColor)
+                    }
+                }
+            }
+        }
+
+        tintViewTree(sheetBinding.tabSettingsContainer)
+        tintViewTree(sheetBinding.tabTranslationContainer)
+        tintViewTree(sheetBinding.tabVoiceContainer)
+        tintViewTree(sheetBinding.tabTextContainer)
     }
 
     private fun showTextReplacements() {
@@ -1755,6 +1957,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         topFrostedDrawable = null
         bottomFrostedDrawable?.release()
         bottomFrostedDrawable = null
+        dictionaryTts?.stop()
+        dictionaryTts?.shutdown()
+        dictionaryTts = null
+        dictionaryTtsReady = false
         this.unregisterReceiver(mBatInfoReceiver)
         super.onDestroy()
     }
@@ -1887,20 +2093,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         ).apply {
             setHasStableIds(true)
             selectionCallbacks = TextAdapter.SelectionActionCallbacks(
-                onSaveQuote = { selected, chIdx, charOffset ->
-                    val title = viewModel.getCurrentBookTitle()
-                    val novelKey = viewModel.getCurrentBookNovelKey()
-                    val chTitle = viewModel.getCurrentChapterTitleString(this@ReadActivity2, chIdx)
-                    val saved = ReaderIntelligenceStore.addQuote(
-                        context = this@ReadActivity2,
-                        novelKey = novelKey,
-                        novelTitle = title,
-                        chapterIndex = chIdx,
-                        chapterTitle = chTitle,
-                        charOffset = charOffset,
-                        text = selected,
-                    )
-                    if (saved != null) showToast("Quote saved")
+                onDefineWord = { selected ->
+                    showDictionaryDialog(selected)
                 },
                 onBookmarkPassage = { selected, chIdx, charOffset ->
                     val title = viewModel.getCurrentBookTitle()
@@ -1916,9 +2110,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         snippet = selected,
                     )
                     showToast("Passage bookmarked")
-                },
-                onAddNote = { selected, chIdx, charOffset ->
-                    showAddQuoteNoteDialog(selected, chIdx, charOffset)
                 },
                 onTranslate = { selected ->
                     showTranslateSelectionDialog(selected)
@@ -2831,24 +3022,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bottomSheetDialog.setContentView(binding.root)
             (binding.root.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
 
-            val sheetCorner = 28.toPx.toFloat()
-            val sheetFill = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                sheetPalette.surfaceColor,
-                if (blurEnabled) 226 else 246,
-            )
-            binding.readSettingsRoot.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(sheetCorner, sheetCorner, sheetCorner, sheetCorner, 0f, 0f, 0f, 0f)
-                setColor(sheetFill)
-                setStroke(1.toPx, sheetPalette.borderColor)
+            activeReaderSettingsSheet = binding to blurEnabled
+            bottomSheetDialog.setOnDismissListener {
+                activeReaderSettingsSheet = null
             }
-            val selectedTabTextColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(sheetPalette.accentColor) > 0.55) {
-                0xFF0F172A.toInt()
-            } else {
-                Color.WHITE
-            }
-            binding.readSettingsTabs.setSelectedTabIndicatorColor(sheetPalette.accentColor)
-            binding.readSettingsTabs.setTabTextColors(sheetPalette.mutedTextColor, selectedTabTextColor)
+            applyReaderSettingsSheetPalette(binding, sheetPalette, blurEnabled)
 
             //Create and Order tabs
             val tabsToViews = listOf(
@@ -3446,10 +3624,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     bottomSheetDialog.dismiss()
                     showReaderBookmarksDialog()
                 }
-                readToolQuotes.setOnClickListener {
-                    bottomSheetDialog.dismiss()
-                    showSavedQuotesDialog()
-                }
                 readAdvancedTts.setOnClickListener {
                     bottomSheetDialog.dismiss()
                     showAdvancedTtsDialog()
@@ -3494,7 +3668,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     }
                     val modeLabel = "${getString(R.string.tts_scroll_mode)}: ${getString(mode.stringRes)}"
                     readSettingsTtsScrollMode.text = modeLabel
-                    readVoiceTtsScrollMode.text = modeLabel
                 }
 
                 fun openTtsScrollModeDialog(anchorView: View?) {
@@ -3532,10 +3705,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     }
                 }
                 readSettingsTtsScrollMode.isVisible = true
-                readVoiceTtsScrollMode.isVisible = true
                 refreshTtsModeControls(viewModel.ttsScrollMode)
                 readSettingsTtsScrollMode.setOnClickListener { openTtsScrollModeDialog(it) }
-                readVoiceTtsScrollMode.setOnClickListener { openTtsScrollModeDialog(it) }
 
                 readSettingsShowTime.isChecked = viewModel.showTime
                 readSettingsShowTime.setOnCheckedChangeListener { _, isChecked ->
@@ -3642,21 +3813,62 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
             }
 
-            val bgColors = resources.getIntArray(R.array.readerBgColors)
-            val textColors = resources.getIntArray(R.array.readerTextColors)
+            fun openCustomColorPicker(anchorContext: Context) {
+                val pickerPalette = buildReaderDialogPalette()
+                val builder: AlertDialog.Builder = AlertDialog.Builder(anchorContext, R.style.AlertDialogCustom)
+                builder.setTitle(getString(R.string.reading_color))
 
+                val colorAdapter =
+                    ArrayAdapter<String>(anchorContext, R.layout.chapter_select_dialog)
+                colorAdapter.addAll(
+                    arrayListOf(
+                        getString(R.string.background_color),
+                        getString(R.string.text_color),
+                    )
+                )
+
+                builder.setPositiveButton(R.string.ok) { dialog, _ ->
+                    dialog.dismiss()
+                    applyReaderSettingsSheetPalette(binding, buildReaderDialogPalette(), blurEnabled)
+                    updateImages()
+                }
+
+                builder.setAdapter(colorAdapter) { _, which ->
+                    ColorPickerDialog.newBuilder()
+                        .setDialogId(which)
+                        .setColor(
+                            when (which) {
+                                0 -> viewModel.backgroundColor
+                                1 -> viewModel.textColor
+                                else -> 0
+                            }
+                        )
+                        .show(readActivity ?: return@setAdapter)
+                }
+
+                showGlassAlertDialog(builder, pickerPalette)
+                updateImages()
+            }
+
+            binding.readBrowseThemes.setOnClickListener {
+                showReaderThemesDialog(binding, blurEnabled) {
+                    openCustomColorPicker(this@ReadActivity2)
+                }
+            }
+
+            val presets = ReaderThemePresets.all
             imageHolder = binding.readSettingsColors
-            for ((newBgColor, newTextColor) in bgColors zip textColors) {
+            for (preset in presets) {
                 ColorRoundCheckmarkBinding.inflate(
                     layoutInflater,
                     binding.readSettingsColors,
                     true
                 ).image1.apply {
-                    backgroundTintList = ColorStateList.valueOf(newBgColor)
-                    //foregroundTintList = ColorStateList.valueOf(newTextColor)
+                    contentDescription = preset.name
                     setOnClickListener {
-                        viewModel.backgroundColor = newBgColor
-                        viewModel.textColor = newTextColor
+                        viewModel.backgroundColor = preset.backgroundColor
+                        viewModel.textColor = preset.textColor
+                        applyReaderSettingsSheetPalette(binding, buildReaderDialogPalette(), blurEnabled)
                         updateImages()
                     }
                 }
@@ -3667,43 +3879,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 binding.readSettingsColors,
                 true
             ).image1.apply {
+                contentDescription = "Custom color"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     foreground =
                         ContextCompat.getDrawable(this.context, R.drawable.ic_baseline_add_24)
                 }
 
                 setOnClickListener {
-                    val builder: AlertDialog.Builder = AlertDialog.Builder(this.context)
-                    builder.setTitle(getString(R.string.reading_color))
-
-                    val colorAdapter =
-                        ArrayAdapter<String>(this.context, R.layout.chapter_select_dialog)
-                    val array = arrayListOf(
-                        getString(R.string.background_color),
-                        getString(R.string.text_color)
-                    )
-                    colorAdapter.addAll(array)
-
-                    builder.setPositiveButton(R.string.ok) { dialog, _ ->
-                        dialog.dismiss()
-                        updateImages()
-                    }
-
-                    builder.setAdapter(colorAdapter) { _, which ->
-                        ColorPickerDialog.newBuilder()
-                            .setDialogId(which)
-                            .setColor(
-                                when (which) {
-                                    0 -> viewModel.backgroundColor
-                                    1 -> viewModel.textColor
-                                    else -> 0
-                                }
-                            )
-                            .show(readActivity ?: return@setAdapter)
-                    }
-
-                    builder.show()
-                    updateImages()
+                    openCustomColorPicker(this.context)
                 }
             }
             updateImages()
@@ -3714,116 +3897,777 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         viewModel.init(intent, this)
     }
 
-    private fun showAdvancedTtsDialog() {
-        val ctx = this
-        val resume = viewModel.getLastSpokenSentenceResume()
-        val hasOverride = viewModel.getNovelTtsPrefs() != null
-        val autoNextLabel = if (viewModel.ttsAutoNextChapter) "On" else "Off"
-        val sleepLabel = when (viewModel.ttsSleepMode) {
-            TtsSleepTimerMode.OFF -> "Off"
-            TtsSleepTimerMode.END_OF_CHAPTER -> "End of chapter"
-            TtsSleepTimerMode.DURATION -> "${(viewModel.ttsTimer / 60000L).coerceAtLeast(1L)} min"
-        }
-        val options = mutableListOf(
-            "Auto next chapter: $autoNextLabel",
-            "Sleep timer: $sleepLabel (tap to cycle / cancel)",
-            if (resume != null) {
-                "Resume last spoken (Ch. ${resume.chapterIndex + 1}): ${resume.sentencePreview.take(40)}"
-            } else {
-                "Resume last spoken (none saved yet)"
-            },
-            if (hasOverride) {
-                "Update TTS defaults for this novel"
-            } else {
-                "Save current TTS as this novel's default"
-            },
-        )
-        if (hasOverride) {
-            options.add("Clear per-novel TTS override")
+    private fun showReaderThemesDialog(
+        sheetBinding: ReadBottomSettingsBinding,
+        blurEnabled: Boolean,
+        onOpenCustomPicker: () -> Unit,
+    ) {
+        var selectedTone = ReaderThemeTone.ALL
+        var dialogRef: AlertDialog? = null
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18.toPx, 8.toPx, 18.toPx, 6.toPx)
         }
 
-        ctx.showDialog(
-            options,
-            -1,
-            "Advanced TTS",
-            false,
-            {},
-        ) { which ->
-            when (which) {
-                0 -> {
-                    viewModel.ttsAutoNextChapter = !viewModel.ttsAutoNextChapter
-                    showToast("Auto next chapter: ${if (viewModel.ttsAutoNextChapter) "On" else "Off"}")
+        val filterScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, 10.toPx)
+        }
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        filterScroll.addView(filterRow)
+        root.addView(filterScroll)
+
+        val gridScroll = android.widget.ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.50f).roundToInt(),
+            )
+        }
+        val gridContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        gridScroll.addView(gridContainer)
+        root.addView(gridScroll)
+
+        val chipViews = ArrayList<Pair<ReaderThemeTone, android.widget.TextView>>()
+
+        fun renderGallery() {
+            val palette = buildReaderDialogPalette()
+            val onAccentColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
+                0xFF0F172A.toInt()
+            } else {
+                Color.WHITE
+            }
+            dialogRef?.let { dlg ->
+                styleCrystalGlassDialog(dlg, palette)
+                dlg.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+                    setTextColor(palette.textColor)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 14.toPx.toFloat()
+                        setColor(palette.cardFillColor)
+                        setStroke(1.toPx, palette.borderColor)
+                    }
                 }
-                1 -> {
-                    when (viewModel.ttsSleepMode) {
-                        TtsSleepTimerMode.OFF -> {
-                            viewModel.ttsSleepMode = TtsSleepTimerMode.END_OF_CHAPTER
-                            viewModel.ttsTimer = 0L
-                            viewModel.ttsTimeRemaining.postValue(null)
-                            showToast("TTS will stop at end of chapter")
+            }
+
+            chipViews.forEach { (tone, tv) ->
+                val active = tone == selectedTone
+                tv.setTextColor(if (active) onAccentColor else palette.textColor)
+                tv.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                tv.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 16.toPx.toFloat()
+                    setColor(if (active) palette.accentColor else palette.cardFillColor)
+                    if (!active) setStroke(1.toPx, palette.borderColor)
+                }
+            }
+
+            gridContainer.removeAllViews()
+            val filtered = ReaderThemePresets.filterByTone(selectedTone)
+            val rows = filtered.chunked(2)
+
+            rows.forEachIndexed { rIdx, pair ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, 0, 0, if (rIdx == rows.lastIndex) 2.toPx else 10.toPx)
+                }
+                pair.forEachIndexed { cIdx, preset ->
+                    val isSelected = viewModel.backgroundColor == preset.backgroundColor &&
+                        viewModel.textColor == preset.textColor
+                    val isPresetLight = androidx.core.graphics.ColorUtils.calculateLuminance(preset.backgroundColor) > 0.5
+                    val strokeColor = if (isSelected) {
+                        palette.accentColor
+                    } else if (isPresetLight) {
+                        0x330F172A
+                    } else {
+                        0x2FFFFFFF
+                    }
+                    val strokeWidthPx = if (isSelected) 2.5f.toPx.roundToInt().coerceAtLeast(2) else 1.toPx
+                    val mutedPreviewColor = androidx.core.graphics.ColorUtils.setAlphaComponent(preset.textColor, 195)
+                    val toneChipBg = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        preset.textColor,
+                        if (isPresetLight) 20 else 28,
+                    )
+
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 16.toPx.toFloat()
+                            setColor(preset.backgroundColor)
+                            setStroke(strokeWidthPx, strokeColor)
                         }
-                        else -> {
-                            viewModel.cancelTtsSleepTimer()
-                            showToast("Sleep timer cancelled")
+                        setPadding(12.toPx, 12.toPx, 12.toPx, 12.toPx)
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            viewModel.backgroundColor = preset.backgroundColor
+                            viewModel.textColor = preset.textColor
+                            applyReaderSettingsSheetPalette(sheetBinding, buildReaderDialogPalette(), blurEnabled)
+                            updateImages()
+                            renderGallery()
                         }
                     }
-                }
-                2 -> {
-                    if (!viewModel.resumeFromLastSpokenSentence()) {
-                        showToast("No saved sentence yet")
+
+                    val headerRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
                     }
-                }
-                3 -> {
-                    if (viewModel.saveCurrentTtsAsNovelDefault()) {
-                        showToast("Saved TTS settings for this novel")
+                    val titleTv = android.widget.TextView(this).apply {
+                        text = preset.name
+                        textSize = 14f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(preset.textColor)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     }
+                    headerRow.addView(titleTv)
+                    if (isSelected) {
+                        headerRow.addView(android.widget.TextView(this).apply {
+                            text = "✓"
+                            textSize = 13f
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            setTextColor(palette.accentColor)
+                            setPadding(6.toPx, 0, 0, 0)
+                        })
+                    }
+                    card.addView(headerRow)
+
+                    card.addView(android.widget.TextView(this).apply {
+                        text = "Sample Reading Text"
+                        textSize = 12.5f
+                        setTextColor(mutedPreviewColor)
+                        maxLines = 2
+                        setPadding(0, 8.toPx, 0, 10.toPx)
+                    })
+
+                    val footerRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    }
+                    footerRow.addView(android.widget.TextView(this).apply {
+                        text = preset.subtitle
+                        textSize = 11f
+                        setTextColor(mutedPreviewColor)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    footerRow.addView(android.widget.TextView(this).apply {
+                        text = preset.tone.label
+                        textSize = 10f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(preset.textColor)
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 8.toPx.toFloat()
+                            setColor(toneChipBg)
+                        }
+                        setPadding(6.toPx, 2.toPx, 6.toPx, 2.toPx)
+                    })
+                    card.addView(footerRow)
+
+                    row.addView(
+                        card,
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (cIdx == 0) marginEnd = 5.toPx else marginStart = 5.toPx
+                        },
+                    )
                 }
-                4 -> {
-                    viewModel.clearNovelTtsOverride()
-                    showToast("Cleared per-novel TTS override")
+                if (pair.size == 1) {
+                    row.addView(
+                        View(this),
+                        LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = 5.toPx },
+                    )
+                }
+                gridContainer.addView(row)
+            }
+        }
+
+        ReaderThemeTone.entries.forEach { tone ->
+            val chip = android.widget.TextView(this).apply {
+                text = tone.label
+                textSize = 13f
+                setPadding(14.toPx, 7.toPx, 14.toPx, 7.toPx)
+                setOnClickListener {
+                    selectedTone = tone
+                    renderGallery()
+                }
+            }
+            chipViews.add(tone to chip)
+            filterRow.addView(
+                chip,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = 6.toPx },
+            )
+        }
+
+        dialogRef = showGlassAlertDialog(
+            AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                .setTitle("Reader Themes")
+                .setView(root)
+                .setPositiveButton("Done", null)
+                .setNeutralButton("Custom") { _, _ ->
+                    onOpenCustomPicker()
+                },
+            buildReaderDialogPalette(),
+        )
+        // Restyle neutral button cleanly as outlined card button instead of destructive red.
+        val initPalette = buildReaderDialogPalette()
+        dialogRef?.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+            setTextColor(initPalette.textColor)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14.toPx.toFloat()
+                setColor(initPalette.cardFillColor)
+                setStroke(1.toPx, initPalette.borderColor)
+            }
+        }
+        renderGallery()
+    }
+
+    private fun pronounceWord(word: String) {
+        val clean = DictionaryLookupParser.normalizeLookupWord(word).ifBlank { word.trim() }
+        if (clean.isEmpty()) return
+        val existing = dictionaryTts
+        if (existing != null && dictionaryTtsReady) {
+            existing.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "dict_word_${System.currentTimeMillis()}")
+            return
+        }
+        dictionaryTts = TextToSpeech(applicationContext) { status ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (status == TextToSpeech.SUCCESS) {
+                    dictionaryTts?.language = Locale.US
+                    dictionaryTtsReady = true
+                    dictionaryTts?.speak(
+                        clean,
+                        TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "dict_word_${System.currentTimeMillis()}",
+                    )
+                } else {
+                    showToast("Pronunciation unavailable on this device")
                 }
             }
         }
     }
 
-    private fun showAddQuoteNoteDialog(selectedText: String, chapterIndex: Int, charOffset: Int) {
-        val input = android.widget.EditText(this).apply {
-            hint = "Optional note for this quote"
-            setPadding(48, 32, 48, 24)
+    private fun showDictionaryDialog(rawText: String) {
+        val palette = buildReaderDialogPalette()
+        val displayQuery = DictionaryLookupParser.normalizeLookupWord(rawText).ifBlank { rawText.trim() }
+        if (displayQuery.isEmpty()) {
+            showToast("Select a word to define")
+            return
         }
-        AlertDialog.Builder(this)
-            .setTitle("Save Quote with Note")
-            .setMessage(ReaderIntelligenceEngine.cleanSnippet(selectedText, 120))
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val note = input.text?.toString().orEmpty()
-                val title = viewModel.getCurrentBookTitle()
-                val novelKey = viewModel.getCurrentBookNovelKey()
-                val chTitle = viewModel.getCurrentChapterTitleString(this, chapterIndex)
-                ReaderIntelligenceStore.addQuote(
-                    context = this,
-                    novelKey = novelKey,
-                    novelTitle = title,
-                    chapterIndex = chapterIndex,
-                    chapterTitle = chTitle,
-                    charOffset = charOffset,
-                    text = selectedText,
-                    note = note,
-                )
-                showToast("Quote saved with note")
+
+        val readableAccent = when {
+            palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.42 ->
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF1E293B.toInt(), 0.45f)
+            !palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) < 0.22 ->
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.45f)
+            else -> palette.accentColor
+        }
+        val onAccentText = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
+            0xFF0F172A.toInt()
+        } else {
+            Color.WHITE
+        }
+
+        val loadingDialog = showGlassAlertDialog(
+            AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                .setTitle(displayQuery.replaceFirstChar { it.titlecase(Locale.ROOT) })
+                .setMessage("Looking up definition…")
+                .setNegativeButton("Close", null),
+            palette,
+        )
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val lookupResult = DictionaryRepository.lookup(displayQuery)
+            withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed || !loadingDialog.isShowing) return@withContext
+                runCatching { loadingDialog.dismiss() }
+
+                when (lookupResult) {
+                    is DictionaryLookupResult.Success -> {
+                        val entry = lookupResult.entry
+                        val scrollView = android.widget.ScrollView(this@ReadActivity2)
+                        val root = LinearLayout(this@ReadActivity2).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(20.toPx, 8.toPx, 20.toPx, 10.toPx)
+                        }
+                        scrollView.addView(root)
+
+                        var currentDialog: AlertDialog? = null
+
+                        // Phonetic + Listen row
+                        val headerRow = LinearLayout(this@ReadActivity2).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = android.view.Gravity.CENTER_VERTICAL
+                            setPadding(0, 0, 0, 10.toPx)
+                        }
+                        val phoneticTv = android.widget.TextView(this@ReadActivity2).apply {
+                            text = entry.phonetic?.takeIf { it.isNotBlank() } ?: "English Dictionary"
+                            setTextColor(palette.mutedTextColor)
+                            textSize = 14f
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        val listenBtn = com.google.android.material.button.MaterialButton(this@ReadActivity2).apply {
+                            text = "Listen"
+                            isAllCaps = false
+                            textSize = 12.5f
+                            setTextColor(palette.textColor)
+                            backgroundTintList = ColorStateList.valueOf(palette.cardFillColor)
+                            strokeColor = ColorStateList.valueOf(palette.borderColor)
+                            strokeWidth = 1.toPx
+                            cornerRadius = 18.toPx
+                            setPadding(12.toPx, 4.toPx, 12.toPx, 4.toPx)
+                            minHeight = 32.toPx
+                            setOnClickListener { pronounceWord(entry.word) }
+                        }
+                        headerRow.addView(phoneticTv)
+                        headerRow.addView(listenBtn)
+                        root.addView(headerRow)
+
+                        fun addChipRow(label: String, words: List<String>) {
+                            if (words.isEmpty()) return
+                            val cap = android.widget.TextView(this@ReadActivity2).apply {
+                                text = label
+                                textSize = 11.5f
+                                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                                setTextColor(palette.mutedTextColor)
+                                setPadding(0, 6.toPx, 0, 4.toPx)
+                            }
+                            root.addView(cap)
+                            val hsv = android.widget.HorizontalScrollView(this@ReadActivity2).apply {
+                                isHorizontalScrollBarEnabled = false
+                            }
+                            val chipRow = LinearLayout(this@ReadActivity2).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                            }
+                            words.forEach { w ->
+                                val chip = android.widget.TextView(this@ReadActivity2).apply {
+                                    text = w
+                                    textSize = 12.5f
+                                    setTextColor(palette.textColor)
+                                    background = GradientDrawable().apply {
+                                        shape = GradientDrawable.RECTANGLE
+                                        cornerRadius = 14.toPx.toFloat()
+                                        setColor(palette.cardFillColor)
+                                        setStroke(1.toPx, palette.borderColor)
+                                    }
+                                    setPadding(10.toPx, 5.toPx, 10.toPx, 5.toPx)
+                                    setOnClickListener {
+                                        currentDialog?.dismiss()
+                                        showDictionaryDialog(w)
+                                    }
+                                }
+                                chipRow.addView(
+                                    chip,
+                                    LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                    ).apply { marginEnd = 6.toPx },
+                                )
+                            }
+                            hsv.addView(chipRow)
+                            root.addView(hsv)
+                        }
+
+                        entry.meanings.forEachIndexed { mIdx, meaning ->
+                            val posBadge = android.widget.TextView(this@ReadActivity2).apply {
+                                text = meaning.partOfSpeech.uppercase(Locale.ROOT)
+                                textSize = 11f
+                                letterSpacing = 0.08f
+                                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                                setTextColor(readableAccent)
+                                setPadding(0, if (mIdx == 0) 2.toPx else 12.toPx, 0, 4.toPx)
+                            }
+                            root.addView(posBadge)
+
+                            meaning.definitions.forEachIndexed { dIdx, def ->
+                                val defTv = android.widget.TextView(this@ReadActivity2).apply {
+                                    text = "${dIdx + 1}. ${def.definition}"
+                                    textSize = 14.5f
+                                    setLineSpacing(2.toPx.toFloat(), 1.0f)
+                                    setTextColor(palette.textColor)
+                                    setPadding(0, 2.toPx, 0, 2.toPx)
+                                }
+                                root.addView(defTv)
+
+                                if (!def.example.isNullOrBlank()) {
+                                    val exTv = android.widget.TextView(this@ReadActivity2).apply {
+                                        text = "“${def.example}”"
+                                        textSize = 13.5f
+                                        setTypeface(typeface, android.graphics.Typeface.ITALIC)
+                                        setTextColor(palette.mutedTextColor)
+                                        setPadding(12.toPx, 1.toPx, 0, 4.toPx)
+                                    }
+                                    root.addView(exTv)
+                                }
+                            }
+
+                            addChipRow("SYNONYMS", meaning.synonyms)
+                            addChipRow("ANTONYMS", meaning.antonyms)
+                        }
+
+                        // Copy summary text helper
+                        val summary = buildString {
+                            append(entry.word)
+                            if (!entry.phonetic.isNullOrBlank()) append(" (${entry.phonetic})")
+                            entry.meanings.forEach { m ->
+                                append("\n\n[${m.partOfSpeech}]")
+                                m.definitions.forEachIndexed { i, d ->
+                                    append("\n${i + 1}. ${d.definition}")
+                                    if (!d.example.isNullOrBlank()) append("\n   e.g. \"${d.example}\"")
+                                }
+                                if (m.synonyms.isNotEmpty()) append("\nSynonyms: ${m.synonyms.joinToString(", ")}")
+                            }
+                        }
+
+                        currentDialog = showGlassAlertDialog(
+                            AlertDialog.Builder(this@ReadActivity2, R.style.AlertDialogCustom)
+                                .setTitle(entry.word.replaceFirstChar { it.titlecase(Locale.ROOT) })
+                                .setView(scrollView)
+                                .setPositiveButton("Translate") { _, _ ->
+                                    showTranslateSelectionDialog(entry.word)
+                                }
+                                .setNeutralButton("Copy") { _, _ ->
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Definition", summary))
+                                    showToast("Definition copied")
+                                }
+                                .setNegativeButton("Close", null),
+                            palette,
+                        )
+                        // Ensure positive button text stays legible if accent color is bright.
+                        currentDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(onAccentText)
+                    }
+                    is DictionaryLookupResult.NotFound -> {
+                        showGlassAlertDialog(
+                            AlertDialog.Builder(this@ReadActivity2, R.style.AlertDialogCustom)
+                                .setTitle("Not found")
+                                .setMessage("No dictionary entry found for \"${lookupResult.word}\". It may be a name, phrase, or fantasy term — want to translate it instead?")
+                                .setPositiveButton("Translate") { _, _ ->
+                                    showTranslateSelectionDialog(rawText)
+                                }
+                                .setNegativeButton("Close", null),
+                            palette,
+                        )
+                    }
+                    is DictionaryLookupResult.NetworkError -> {
+                        showGlassAlertDialog(
+                            AlertDialog.Builder(this@ReadActivity2, R.style.AlertDialogCustom)
+                                .setTitle("Dictionary unavailable")
+                                .setMessage("Could not look up \"${lookupResult.word}\" right now. Check your connection or try translating.\n\n(${lookupResult.message})")
+                                .setPositiveButton("Translate") { _, _ ->
+                                    showTranslateSelectionDialog(rawText)
+                                }
+                                .setNegativeButton("Close", null),
+                            palette,
+                        )
+                    }
+                }
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
+    }
+
+    private fun showAdvancedTtsDialog() {
+        val palette = buildReaderDialogPalette()
+        val resume = viewModel.getLastSpokenSentenceResume()
+        val savedNovelPrefs = viewModel.getNovelTtsPrefs()
+
+        val readableAccent = when {
+            palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.42 ->
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF1E293B.toInt(), 0.45f)
+            !palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) < 0.22 ->
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.45f)
+            else -> palette.accentColor
+        }
+        val onAccentColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
+            0xFF0F172A.toInt()
+        } else {
+            Color.WHITE
+        }
+        val onReadableAccent = if (androidx.core.graphics.ColorUtils.calculateLuminance(readableAccent) > 0.55) {
+            0xFF0F172A.toInt()
+        } else {
+            Color.WHITE
+        }
+
+        val scrollView = android.widget.ScrollView(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20.toPx, 8.toPx, 20.toPx, 10.toPx)
+        }
+        scrollView.addView(root)
+
+        var dialogRef: AlertDialog? = null
+
+        fun makeSectionLabel(text: String, topDp: Int = 12): android.widget.TextView {
+            return android.widget.TextView(this).apply {
+                this.text = text
+                textSize = 11f
+                letterSpacing = 0.09f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(readableAccent)
+                setPadding(0, topDp.toPx, 0, 6.toPx)
+            }
+        }
+
+        fun makeCard(): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 14.toPx.toFloat()
+                    setColor(palette.cardFillColor)
+                    setStroke(1.toPx, palette.borderColor)
+                }
+                setPadding(12.toPx, 10.toPx, 12.toPx, 10.toPx)
+            }
+        }
+
+        // 1. Resume last spoken sentence
+        root.addView(makeSectionLabel("RESUME", topDp = 2))
+        val resumeCard = makeCard()
+        if (resume != null) {
+            val info = android.widget.TextView(this).apply {
+                text = "Ch. ${resume.chapterIndex + 1} • “${resume.sentencePreview.take(72)}”"
+                textSize = 13.5f
+                setTextColor(palette.textColor)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val resumeBtn = com.google.android.material.button.MaterialButton(this).apply {
+                text = "Resume from here"
+                isAllCaps = false
+                setTextColor(onAccentColor)
+                backgroundTintList = ColorStateList.valueOf(palette.accentColor)
+                cornerRadius = 18.toPx
+                setOnClickListener {
+                    dialogRef?.dismiss()
+                    if (!viewModel.resumeFromLastSpokenSentence()) {
+                        showToast("Could not resume saved sentence")
+                    }
+                }
+            }
+            resumeCard.addView(info)
+            resumeCard.addView(
+                resumeBtn,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = 8.toPx },
+            )
+        } else {
+            resumeCard.addView(android.widget.TextView(this).apply {
+                text = "Start TTS reading once and your exact sentence will be saved here."
+                textSize = 13f
+                setTextColor(palette.mutedTextColor)
+            })
+        }
+        root.addView(resumeCard)
+
+        // 2. Sleep timer quick presets
+        root.addView(makeSectionLabel("SLEEP TIMER"))
+        val sleepStatus = android.widget.TextView(this).apply {
+            textSize = 13f
+            setTextColor(palette.mutedTextColor)
+            setPadding(0, 0, 0, 6.toPx)
+        }
+        root.addView(sleepStatus)
+
+        val presets = listOf(
+            Triple("Off", TtsSleepTimerMode.OFF, 0L),
+            Triple("15m", TtsSleepTimerMode.DURATION, 15L * 60_000L),
+            Triple("30m", TtsSleepTimerMode.DURATION, 30L * 60_000L),
+            Triple("45m", TtsSleepTimerMode.DURATION, 45L * 60_000L),
+            Triple("60m", TtsSleepTimerMode.DURATION, 60L * 60_000L),
+            Triple("Ch. end", TtsSleepTimerMode.END_OF_CHAPTER, 0L),
+        )
+        val chipViews = ArrayList<android.widget.TextView>()
+
+        fun refreshSleepUi() {
+            val activeMode = viewModel.ttsSleepMode
+            val activeDuration = viewModel.ttsTimer
+            sleepStatus.text = when (activeMode) {
+                TtsSleepTimerMode.OFF -> "Off — keeps reading until you stop"
+                TtsSleepTimerMode.END_OF_CHAPTER -> "Stops automatically at the end of this chapter"
+                TtsSleepTimerMode.DURATION -> {
+                    val mins = (activeDuration / 60_000L).coerceAtLeast(1L)
+                    "Stops after $mins min of listening"
+                }
+            }
+            presets.forEachIndexed { idx, (_, mode, ms) ->
+                val isSelected = activeMode == mode && (mode != TtsSleepTimerMode.DURATION || activeDuration == ms)
+                val tv = chipViews.getOrNull(idx) ?: return@forEachIndexed
+                tv.setTextColor(if (isSelected) onAccentColor else palette.textColor)
+                tv.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                tv.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 16.toPx.toFloat()
+                    setColor(if (isSelected) palette.accentColor else palette.cardFillColor)
+                    if (!isSelected) setStroke(1.toPx, palette.borderColor)
+                }
+            }
+        }
+
+        val timerScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val timerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        presets.forEach { (label, mode, ms) ->
+            val chip = android.widget.TextView(this).apply {
+                text = label
+                textSize = 13f
+                setPadding(13.toPx, 7.toPx, 13.toPx, 7.toPx)
+                setOnClickListener {
+                    viewModel.ttsSleepMode = mode
+                    viewModel.ttsTimer = ms
+                    if (mode != TtsSleepTimerMode.DURATION) {
+                        viewModel.ttsTimeRemaining.postValue(null)
+                    }
+                    refreshSleepUi()
+                }
+            }
+            chipViews.add(chip)
+            timerRow.addView(
+                chip,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = 6.toPx },
+            )
+        }
+        timerScroll.addView(timerRow)
+        root.addView(timerScroll)
+        refreshSleepUi()
+
+        // 3. Playback toggle
+        root.addView(makeSectionLabel("PLAYBACK"))
+        val checkboxTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(readableAccent, palette.mutedTextColor),
+        )
+        val autoNextCheck = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = "Continue to next chapter automatically"
+            textSize = 14f
+            isChecked = viewModel.ttsAutoNextChapter
+            setTextColor(palette.textColor)
+            buttonTintList = checkboxTint
+            buttonIconTintList = ColorStateList.valueOf(onReadableAccent)
+            setOnCheckedChangeListener { _, isChecked ->
+                viewModel.ttsAutoNextChapter = isChecked
+            }
+        }
+        root.addView(autoNextCheck)
+
+        // 4. Per-novel voice & speed preset
+        root.addView(makeSectionLabel("THIS NOVEL"))
+        val novelCard = makeCard()
+        val presetSummary = android.widget.TextView(this).apply {
+            textSize = 13f
+            setTextColor(if (savedNovelPrefs != null) palette.textColor else palette.mutedTextColor)
+        }
+        val novelBtns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 8.toPx, 0, 0)
+        }
+        val savePresetBtn = com.google.android.material.button.MaterialButton(this).apply {
+            isAllCaps = false
+            setTextColor(palette.textColor)
+            backgroundTintList = ColorStateList.valueOf(palette.cardFillColor)
+            strokeColor = ColorStateList.valueOf(palette.borderColor)
+            strokeWidth = 1.toPx
+            cornerRadius = 18.toPx
+        }
+        val resetPresetBtn = com.google.android.material.button.MaterialButton(this).apply {
+            text = "Reset"
+            isAllCaps = false
+            setTextColor(0xFFF87171.toInt())
+            backgroundTintList = ColorStateList.valueOf(
+                androidx.core.graphics.ColorUtils.setAlphaComponent(0xFFEF4444.toInt(), 26)
+            )
+            strokeColor = ColorStateList.valueOf(
+                androidx.core.graphics.ColorUtils.setAlphaComponent(0xFFEF4444.toInt(), 90)
+            )
+            strokeWidth = 1.toPx
+            cornerRadius = 18.toPx
+        }
+
+        fun refreshNovelPresetUi() {
+            val current = viewModel.getNovelTtsPrefs()
+            if (current != null) {
+                presetSummary.text = "Saved for this novel:\n${viewModel.getTtsPresetSummary(current)}"
+                presetSummary.setTextColor(palette.textColor)
+                savePresetBtn.text = "Update preset"
+                resetPresetBtn.isVisible = true
+            } else {
+                presetSummary.text = "Using global voice & speed:\n${viewModel.getTtsPresetSummary(null)}"
+                presetSummary.setTextColor(palette.mutedTextColor)
+                savePresetBtn.text = "Save for this novel"
+                resetPresetBtn.isVisible = false
+            }
+        }
+
+        savePresetBtn.setOnClickListener {
+            if (viewModel.saveCurrentTtsAsNovelDefault()) {
+                refreshNovelPresetUi()
+                showToast("Saved TTS preset for this novel")
+            }
+        }
+        resetPresetBtn.setOnClickListener {
+            viewModel.clearNovelTtsOverride()
+            refreshNovelPresetUi()
+            showToast("Cleared per-novel TTS preset")
+        }
+
+        novelBtns.addView(
+            savePresetBtn,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = 6.toPx
+            },
+        )
+        novelBtns.addView(
+            resetPresetBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        novelCard.addView(presetSummary)
+        novelCard.addView(novelBtns)
+        root.addView(novelCard)
+        refreshNovelPresetUi()
+
+        dialogRef = showGlassAlertDialog(
+            AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                .setTitle("TTS Controls")
+                .setView(scrollView)
+                .setPositiveButton("Done", null),
+            palette,
+        )
     }
 
     private fun showTranslateSelectionDialog(selectedText: String) {
+        val palette = buildReaderDialogPalette()
         val fromLang = viewModel.mlFromLanguage
         val toLang = viewModel.mlToLanguage
-        val progressDialog = AlertDialog.Builder(this)
-            .setTitle("Translating…")
-            .setMessage("$fromLang → $toLang")
-            .setCancelable(true)
-            .show()
+        val progressDialog = showGlassAlertDialog(
+            AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                .setTitle("Translating…")
+                .setMessage("$fromLang → $toLang")
+                .setCancelable(true),
+            palette,
+        )
 
         lifecycleScope.launch(Dispatchers.IO) {
             val result = runCatching {
@@ -3835,31 +4679,37 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 ).firstOrNull().orEmpty()
             }
             withContext(Dispatchers.Main) {
-                progressDialog.dismiss()
+                if (isFinishing || isDestroyed) return@withContext
+                runCatching { progressDialog.dismiss() }
                 result.onSuccess { translated ->
                     val display = translated.ifBlank { selectedText }
-                    AlertDialog.Builder(this@ReadActivity2)
-                        .setTitle("Translation ($fromLang → $toLang)")
-                        .setMessage(display)
-                        .setPositiveButton("Copy") { _, _ ->
-                            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Translation", display))
-                            showToast("Copied translation")
-                        }
-                        .setNegativeButton("Close", null)
-                        .show()
+                    showGlassAlertDialog(
+                        AlertDialog.Builder(this@ReadActivity2, R.style.AlertDialogCustom)
+                            .setTitle("Translation ($fromLang → $toLang)")
+                            .setMessage(display)
+                            .setPositiveButton("Copy") { _, _ ->
+                                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("Translation", display))
+                                showToast("Copied translation")
+                            }
+                            .setNegativeButton("Close", null),
+                        palette,
+                    )
                 }.onFailure { err ->
-                    AlertDialog.Builder(this@ReadActivity2)
-                        .setTitle("Translation unavailable")
-                        .setMessage("Could not translate offline or right now: ${err.message ?: err.javaClass.simpleName}")
-                        .setPositiveButton(R.string.ok, null)
-                        .show()
+                    showGlassAlertDialog(
+                        AlertDialog.Builder(this@ReadActivity2, R.style.AlertDialogCustom)
+                            .setTitle("Translation unavailable")
+                            .setMessage("Could not translate offline or right now: ${err.message ?: err.javaClass.simpleName}")
+                            .setPositiveButton(R.string.ok, null),
+                        palette,
+                    )
                 }
             }
         }
     }
 
     private fun showInChapterSearchDialog() {
+        val palette = buildReaderDialogPalette()
         val originalScroll = viewModel.getCurrentScrollPosition()
         var matches: List<InChapterSearchMatch> = emptyList()
         var matchIndex = -1
@@ -3867,28 +4717,51 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         val container = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 12)
+            setPadding(20.toPx, 12.toPx, 20.toPx, 6.toPx)
         }
         val queryInput = android.widget.EditText(this).apply {
             hint = "Search loaded chapter text…"
             isSingleLine = true
-        }
+        }.also { styleGlassInput(it, palette) }
         val statusText = android.widget.TextView(this).apply {
             text = "Enter a word or phrase"
-            setPadding(0, 16, 0, 16)
+            setTextColor(palette.mutedTextColor)
+            setPadding(0, 12.toPx, 0, 8.toPx)
         }
         val previewText = android.widget.TextView(this).apply {
             text = ""
+            setTextColor(palette.textColor)
             maxLines = 3
         }
         val navRow = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
-            setPadding(0, 16, 0, 0)
+            setPadding(0, 12.toPx, 0, 0)
         }
-        val prevBtn = android.widget.Button(this).apply { text = "Prev" }
-        val nextBtn = android.widget.Button(this).apply { text = "Next" }
-        navRow.addView(prevBtn, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        navRow.addView(nextBtn, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val makeNavBtn: (String) -> com.google.android.material.button.MaterialButton = { label ->
+            com.google.android.material.button.MaterialButton(this).apply {
+                text = label
+                isAllCaps = false
+                setTextColor(palette.textColor)
+                backgroundTintList = ColorStateList.valueOf(palette.cardFillColor)
+                strokeColor = ColorStateList.valueOf(palette.borderColor)
+                strokeWidth = 1.toPx
+                cornerRadius = 14.toPx
+            }
+        }
+        val prevBtn = makeNavBtn("Prev")
+        val nextBtn = makeNavBtn("Next")
+        navRow.addView(
+            prevBtn,
+            android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = 6.toPx
+            },
+        )
+        navRow.addView(
+            nextBtn,
+            android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = 6.toPx
+            },
+        )
 
         container.addView(queryInput)
         container.addView(statusText)
@@ -3936,21 +4809,23 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         prevBtn.setOnClickListener { jumpToMatch(matchIndex - 1) }
         nextBtn.setOnClickListener { jumpToMatch(matchIndex + 1) }
 
-        AlertDialog.Builder(this)
-            .setTitle("Search in Chapter")
-            .setView(container)
-            .setPositiveButton("Stay here") { _, _ ->
-                textAdapter.setSearchHighlight("", null)
-            }
-            .setNegativeButton("Restore") { _, _ ->
-                textAdapter.setSearchHighlight("", null)
-                originalScroll?.let { viewModel.scrollToDesired(it) }
-            }
-            .setOnCancelListener {
-                textAdapter.setSearchHighlight("", null)
-                originalScroll?.let { viewModel.scrollToDesired(it) }
-            }
-            .show()
+        showGlassAlertDialog(
+            AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                .setTitle("Search in Chapter")
+                .setView(container)
+                .setPositiveButton("Stay here") { _, _ ->
+                    textAdapter.setSearchHighlight("", null)
+                }
+                .setNegativeButton("Restore") { _, _ ->
+                    textAdapter.setSearchHighlight("", null)
+                    originalScroll?.let { viewModel.scrollToDesired(it) }
+                }
+                .setOnCancelListener {
+                    textAdapter.setSearchHighlight("", null)
+                    originalScroll?.let { viewModel.scrollToDesired(it) }
+                },
+            palette,
+        )
     }
 
     private fun showReaderBookmarksDialog() {
@@ -3972,175 +4847,75 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             false,
             {},
         ) { which ->
+            val palette = buildReaderDialogPalette()
             if (which == 0) {
                 val pos = viewModel.getCurrentScrollPosition() ?: ScrollIndex(0, 0, 0)
                 val chTitle = viewModel.getCurrentChapterTitleString(this, pos.index)
-                val firstSnippet = viewModel.getCurrentChapterTextBlocks()
-                    .firstOrNull { it.first == pos.index }?.third?.take(120) ?: chTitle
+                val firstSnippet = ReaderIntelligenceEngine.snippetNearOffset(
+                    blocks = viewModel.getCurrentChapterTextBlocks(),
+                    chapterIndex = pos.index,
+                    targetCharOffset = pos.char,
+                    fallback = chTitle,
+                )
                 val noteInput = android.widget.EditText(this).apply {
                     hint = "Optional title or note"
-                    setPadding(48, 32, 48, 24)
+                }.also { styleGlassInput(it, palette) }
+                val holder = android.widget.FrameLayout(this).apply {
+                    setPadding(20.toPx, 12.toPx, 20.toPx, 4.toPx)
+                    addView(noteInput)
                 }
-                AlertDialog.Builder(this)
-                    .setTitle("Add Bookmark")
-                    .setMessage(chTitle)
-                    .setView(noteInput)
-                    .setPositiveButton("Save") { _, _ ->
-                        ReaderIntelligenceStore.addOrUpdateBookmark(
-                            context = this,
-                            novelKey = novelKey,
-                            novelTitle = novelTitle,
-                            chapterIndex = pos.index,
-                            chapterTitle = chTitle,
-                            charOffset = pos.char,
-                            snippet = firstSnippet,
-                            note = noteInput.text?.toString().orEmpty(),
-                        )
-                        showToast("Bookmark saved")
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
+                showGlassAlertDialog(
+                    AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                        .setTitle("Add Bookmark")
+                        .setMessage(chTitle)
+                        .setView(holder)
+                        .setPositiveButton("Save") { _, _ ->
+                            ReaderIntelligenceStore.addOrUpdateBookmark(
+                                context = this,
+                                novelKey = novelKey,
+                                novelTitle = novelTitle,
+                                chapterIndex = pos.index,
+                                chapterTitle = chTitle,
+                                charOffset = pos.char,
+                                snippet = firstSnippet,
+                                note = noteInput.text?.toString().orEmpty(),
+                            )
+                            showToast("Bookmark saved")
+                        }
+                        .setNegativeButton(R.string.cancel, null),
+                    palette,
+                )
             } else {
                 val bm = bookmarks.getOrNull(which - 1) ?: return@showDialog
-                AlertDialog.Builder(this)
-                    .setTitle(bm.chapterTitle.ifBlank { "Chapter ${bm.chapterIndex + 1}" })
-                    .setMessage(buildString {
-                        if (bm.note.isNotBlank()) {
-                            append(bm.note)
-                            append("\n\n")
-                        }
-                        append(bm.snippet)
-                    })
-                    .setPositiveButton("Jump") { _, _ ->
-                        val target = ReaderIntelligenceEngine.resolvePassagePosition(
-                            targetChapterIndex = bm.chapterIndex,
-                            targetCharOffset = bm.charOffset,
-                            totalChapters = viewModel.getCurrentChapterCount(),
-                        )
-                        if (target == null) {
-                            showToast("Chapter no longer available")
-                        } else {
-                            viewModel.seekToChapterAndChar(target.first, target.second)
-                        }
-                    }
-                    .setNeutralButton("Delete") { _, _ ->
-                        ReaderIntelligenceStore.removeBookmark(this, bm.id)
-                        showToast("Bookmark deleted")
-                    }
-                    .setNegativeButton("Close", null)
-                    .show()
-            }
-        }
-    }
-
-    private fun showSavedQuotesDialog(
-        initialQuery: String = "",
-        initialSort: QuoteSortMode = QuoteSortMode.NEWEST,
-    ) {
-        val quotes = ReaderIntelligenceStore.getQuotes(
-            context = this,
-            query = initialQuery,
-            sortMode = initialSort,
-        )
-        val headerActions = listOf(
-            "Search quotes${if (initialQuery.isNotBlank()) " (\"$initialQuery\")" else ""}",
-            "Sort: ${initialSort.label} (tap to cycle)",
-        )
-        val quoteLabels = quotes.map { q ->
-            val meta = "${q.novelTitle} • ${q.chapterTitle.ifBlank { "Ch. ${q.chapterIndex + 1}" }}"
-            val notePart = if (q.note.isNotBlank()) "\nNote: ${q.note}" else ""
-            "\"${q.text.take(90)}\"\n$meta$notePart"
-        }
-        val items = headerActions + if (quoteLabels.isEmpty()) listOf("No saved quotes yet") else quoteLabels
-
-        showDialog(
-            items,
-            -1,
-            "Saved Quotes (${quotes.size})",
-            false,
-            {},
-        ) { which ->
-            when (which) {
-                0 -> {
-                    val searchInput = android.widget.EditText(this).apply {
-                        hint = "Filter by quote, note, novel, or chapter"
-                        setText(initialQuery)
-                        setPadding(48, 32, 48, 24)
-                    }
-                    AlertDialog.Builder(this)
-                        .setTitle("Search Quotes")
-                        .setView(searchInput)
-                        .setPositiveButton("Filter") { _, _ ->
-                            showSavedQuotesDialog(searchInput.text?.toString().orEmpty(), initialSort)
-                        }
-                        .setNeutralButton("Clear") { _, _ ->
-                            showSavedQuotesDialog("", initialSort)
-                        }
-                        .setNegativeButton(R.string.cancel, null)
-                        .show()
-                }
-                1 -> {
-                    val modes = QuoteSortMode.entries
-                    val next = modes[(modes.indexOf(initialSort) + 1) % modes.size]
-                    showSavedQuotesDialog(initialQuery, next)
-                }
-                else -> {
-                    val q = quotes.getOrNull(which - 2) ?: return@showDialog
-                    val actions = listOf("Jump to passage", "Edit note", "Copy quote", "Delete quote")
-                    showDialog(
-                        actions,
-                        -1,
-                        q.chapterTitle.ifBlank { "Saved Quote" },
-                        false,
-                        {},
-                    ) { actIdx ->
-                        when (actIdx) {
-                            0 -> {
-                                val target = ReaderIntelligenceEngine.resolvePassagePosition(
-                                    targetChapterIndex = q.chapterIndex,
-                                    targetCharOffset = q.charOffset,
-                                    totalChapters = viewModel.getCurrentChapterCount(),
-                                )
-                                if (q.novelKey != viewModel.getCurrentBookNovelKey()) {
-                                    showToast("Open \"${q.novelTitle}\" to jump to this quote")
-                                } else if (target == null) {
-                                    showToast("Chapter no longer available")
-                                } else {
-                                    viewModel.seekToChapterAndChar(target.first, target.second)
-                                }
+                showGlassAlertDialog(
+                    AlertDialog.Builder(this, R.style.AlertDialogCustom)
+                        .setTitle(bm.chapterTitle.ifBlank { "Chapter ${bm.chapterIndex + 1}" })
+                        .setMessage(buildString {
+                            if (bm.note.isNotBlank()) {
+                                append(bm.note)
+                                append("\n\n")
                             }
-                            1 -> {
-                                val noteInput = android.widget.EditText(this).apply {
-                                    setText(q.note)
-                                    hint = "Edit note"
-                                    setPadding(48, 32, 48, 24)
-                                }
-                                AlertDialog.Builder(this)
-                                    .setTitle("Edit Quote Note")
-                                    .setView(noteInput)
-                                    .setPositiveButton("Save") { _, _ ->
-                                        ReaderIntelligenceStore.updateQuoteNote(
-                                            this,
-                                            q.id,
-                                            noteInput.text?.toString().orEmpty(),
-                                        )
-                                        showToast("Note updated")
-                                    }
-                                    .setNegativeButton(R.string.cancel, null)
-                                    .show()
-                            }
-                            2 -> {
-                                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                cm.setPrimaryClip(android.content.ClipData.newPlainText("Quote", q.text))
-                                showToast("Quote copied")
-                            }
-                            3 -> {
-                                ReaderIntelligenceStore.deleteQuote(this, q.id)
-                                showToast("Quote deleted")
+                            append(bm.snippet)
+                        })
+                        .setPositiveButton("Jump") { _, _ ->
+                            val target = ReaderIntelligenceEngine.resolvePassagePosition(
+                                targetChapterIndex = bm.chapterIndex,
+                                targetCharOffset = bm.charOffset,
+                                totalChapters = viewModel.getCurrentChapterCount(),
+                            )
+                            if (target == null) {
+                                showToast("Chapter no longer available")
+                            } else {
+                                viewModel.seekToChapterAndChar(target.first, target.second)
                             }
                         }
-                    }
-                }
+                        .setNeutralButton("Delete") { _, _ ->
+                            ReaderIntelligenceStore.removeBookmark(this, bm.id)
+                            showToast("Bookmark deleted")
+                        }
+                        .setNegativeButton("Close", null),
+                    palette,
+                )
             }
         }
     }

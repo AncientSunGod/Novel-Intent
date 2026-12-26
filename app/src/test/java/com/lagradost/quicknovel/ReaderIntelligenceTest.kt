@@ -1,7 +1,6 @@
 package com.lagradost.quicknovel
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,73 +44,23 @@ class ReaderIntelligenceTest {
     }
 
     @Test
-    fun quoteAddEditSearchSortDeleteAndJsonRoundTrip() {
-        var snap = ReaderIntelligenceSnapshot()
-        val (s1, q1) = ReaderIntelligenceEngine.addQuote(
-            snapshot = snap,
-            novelKey = "t:beta",
-            novelTitle = "Beta Story",
-            chapterIndex = 5,
-            chapterTitle = "Ch 6",
-            charOffset = 20,
-            text = "Stars do not fear the night.",
-            note = "Foreshadowing",
-            nowMs = 1_000L,
-        )
-        assertNotNull(q1)
-        val (s2, q2) = ReaderIntelligenceEngine.addQuote(
-            snapshot = s1,
-            novelKey = "t:alpha",
-            novelTitle = "Alpha Story",
-            chapterIndex = 2,
-            chapterTitle = "Ch 3",
-            charOffset = 10,
-            text = "Hope is forged in steel.",
-            nowMs = 2_000L,
-        )
-        assertNotNull(q2)
-        snap = s2
+    fun legacySnapshotWithQuotesDeserializesSafely() {
+        val legacyJson = """
+            {"bookmarks":[{"id":"bm:1","novelKey":"t:a","novelTitle":"A","chapterIndex":1,"chapterTitle":"Ch 2","charOffset":10,"snippet":"Hello","note":"","createdAtMs":1000}],"quotes":[{"id":"qt:1","text":"Ignored legacy quote"}]}
+        """.trimIndent()
+        val restored = DataStore.mapper.readValue(legacyJson, ReaderIntelligenceSnapshot::class.java)
+        assertEquals(1, restored.bookmarks.size)
+        assertEquals("Hello", restored.bookmarks.first().snippet)
+    }
 
-        // Deduplicate identical quote in same chapter.
-        val (deduped, _) = ReaderIntelligenceEngine.addQuote(
-            snapshot = snap,
-            novelKey = "t:alpha",
-            novelTitle = "Alpha Story",
-            chapterIndex = 2,
-            chapterTitle = "Ch 3",
-            charOffset = 10,
-            text = "hope is forged in steel.",
-            note = "Added later",
-            nowMs = 3_000L,
+    @Test
+    fun snippetNearOffsetPicksMatchingParagraph() {
+        val blocks = listOf(
+            Triple(2, 0, "Opening paragraph far away from the bookmark."),
+            Triple(2, 120, "The iron gate creaked open beneath the lantern light."),
         )
-        assertEquals(2, deduped.quotes.size)
-
-        val edited = ReaderIntelligenceEngine.updateQuoteNote(deduped, q1!!.id, "Edited note")
-        assertEquals("Edited note", edited.quotes.first { it.id == q1.id }.note)
-
-        // Search & Sort
-        assertEquals(1, ReaderIntelligenceEngine.queryQuotes(edited.quotes, query = "forged").size)
-        assertEquals(1, ReaderIntelligenceEngine.queryQuotes(edited.quotes, query = "edited").size)
-        assertEquals(
-            "Alpha Story",
-            ReaderIntelligenceEngine.queryQuotes(edited.quotes, sortMode = QuoteSortMode.NOVEL).first().novelTitle,
-        )
-        assertEquals(
-            2,
-            ReaderIntelligenceEngine.queryQuotes(edited.quotes, sortMode = QuoteSortMode.CHAPTER).first().chapterIndex,
-        )
-        assertEquals(
-            q1.id,
-            ReaderIntelligenceEngine.queryQuotes(edited.quotes, sortMode = QuoteSortMode.OLDEST).first().id,
-        )
-
-        // Jackson round-trip persistence check
-        val json = DataStore.mapper.writeValueAsString(edited)
-        val restored = DataStore.mapper.readValue(json, ReaderIntelligenceSnapshot::class.java)
-        assertEquals(edited.quotes.size, restored.quotes.size)
-
-        val deleted = ReaderIntelligenceEngine.deleteQuote(restored, q2!!.id)
-        assertEquals(1, deleted.quotes.size)
+        val picked = ReaderIntelligenceEngine.snippetNearOffset(blocks, 2, 130, "Fallback")
+        assertTrue(picked.contains("iron gate"))
     }
 
     @Test

@@ -1,0 +1,435 @@
+package com.lagradost.quicknovel.ui.download
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.core.content.FileProvider
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonProperty
+import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
+import com.lagradost.quicknovel.DataStore.getKey
+import com.lagradost.quicknovel.DataStore.mapper
+import com.lagradost.quicknovel.DataStore.setKey
+import com.lagradost.quicknovel.LIBRARY_NEONEXUS_COLUMNS
+import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
+import com.lagradost.quicknovel.RESULT_BOOKMARK
+import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
+import com.lagradost.quicknovel.util.ResultCached
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * Portable NeoNexus shelf pack model.
+ * Shares [CategoryPackNovel] entries with [CategoryPack] so `.neonexus.json` and
+ * legacy `.json` category pack files are 100% mutually compatible.
+ */
+@Immutable
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class NeoNexusPack(
+    @JsonProperty("id") val id: String = "",
+    @JsonProperty("app") val app: String = "Novel Intent",
+    @JsonProperty("format") val format: String = "neonexus",
+    @JsonProperty("schemaVersion") val schemaVersion: Int = 1,
+    @JsonProperty("name") val name: String = "",
+    @JsonProperty("categoryName") val categoryName: String = "",
+    @JsonProperty("author") val author: String = "Me",
+    @JsonProperty("createdAtMs") val createdAtMs: Long = 0L,
+    @JsonProperty("importedAtMs") val importedAtMs: Long = 0L,
+    @JsonProperty("isImported") val isImported: Boolean = false,
+    @JsonProperty("isLocked") val isLocked: Boolean = false,
+    @JsonProperty("novels") val novels: List<CategoryPackNovel> = emptyList(),
+)
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class NeoNexusSnapshot(
+    @JsonProperty("schemaVersion") val schemaVersion: Int = 1,
+    @JsonProperty("packs") val packs: List<NeoNexusPack> = emptyList(),
+)
+
+/**
+ * Pure JVM helper for creating, encoding, decoding, and mutating NeoNexus packs.
+ */
+object NeoNexusPackEngine {
+    const val MAX_PACK_NAME_LENGTH = 40
+    const val MAX_IMPORT_BYTES = 15L * 1024L * 1024L
+    const val MIN_COLUMNS = 2
+    const val MAX_COLUMNS = 4
+    const val DEFAULT_COLUMNS = 2
+
+    fun clampColumns(columns: Int): Int = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+
+    fun sanitizeFileName(raw: String): String {
+        val cleaned = raw.trim()
+            .replace(Regex("""[^a-zA-Z0-9._-]+"""), "_")
+            .trim('_')
+            .take(48)
+        return cleaned.ifBlank { "neonexus_pack" }
+    }
+
+    fun canonicalNovelId(entry: CategoryPackNovel): Int {
+        return if (entry.id != 0) {
+            entry.id
+        } else {
+            "${entry.apiName}|${entry.source}".hashCode()
+        }
+    }
+
+    fun activeNovelCount(pack: NeoNexusPack): Int {
+        return pack.novels.count { it.source.isNotBlank() && it.apiName.isNotBlank() && it.name.isNotBlank() }
+    }
+
+    fun formatPackDate(timestampMs: Long): String {
+        if (timestampMs <= 0L) return "Unknown"
+        return SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(timestampMs))
+    }
+
+    fun deduplicateNovels(novels: List<CategoryPackNovel>): List<CategoryPackNovel> {
+        val valid = novels.filter { it.source.isNotBlank() && it.name.isNotBlank() && it.apiName.isNotBlank() }
+        val seen = HashSet<String>(valid.size)
+        val result = ArrayList<CategoryPackNovel>(valid.size)
+        for (novel in valid) {
+            val key = "${novel.apiName.lowercase(Locale.US)}|${novel.source}"
+            if (seen.add(key)) {
+                val canonicalId = canonicalNovelId(novel)
+                result.add(if (novel.id == canonicalId) novel else novel.copy(id = canonicalId))
+            }
+        }
+        return result
+    }
+
+    fun fromCategoryPack(
+        pack: CategoryPack,
+        author: String = "Me",
+        isImported: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+        id: String = UUID.randomUUID().toString(),
+    ): NeoNexusPack {
+        val resolvedName = pack.categoryName.trim().take(MAX_PACK_NAME_LENGTH).ifBlank { "NeoNexus Pack" }
+        val created = if (pack.exportedAt > 0L) pack.exportedAt else nowMs
+        return NeoNexusPack(
+            id = id.ifBlank { UUID.randomUUID().toString() },
+            app = "Novel Intent",
+            format = "neonexus",
+            schemaVersion = 1,
+            name = resolvedName,
+            categoryName = resolvedName,
+            author = author.trim().ifBlank { "Me" },
+            createdAtMs = created,
+            importedAtMs = if (isImported) nowMs else created,
+            isImported = isImported,
+            isLocked = false,
+            novels = deduplicateNovels(pack.novels),
+        )
+    }
+
+    fun toCategoryPack(pack: NeoNexusPack): CategoryPack {
+        val resolvedName = pack.name.ifBlank { pack.categoryName }.trim().ifBlank { "NeoNexus Pack" }
+        return CategoryPack(
+            app = "Novel Intent",
+            schemaVersion = 1,
+            categoryName = resolvedName,
+            exportedAt = if (pack.createdAtMs > 0L) pack.createdAtMs else System.currentTimeMillis(),
+            novels = deduplicateNovels(pack.novels),
+        )
+    }
+
+    fun encodePack(pack: NeoNexusPack): String {
+        val resolvedName = pack.name.ifBlank { pack.categoryName }.trim().take(MAX_PACK_NAME_LENGTH)
+            .ifBlank { "NeoNexus Pack" }
+        val normalized = pack.copy(
+            app = "Novel Intent",
+            format = "neonexus",
+            schemaVersion = 1,
+            name = resolvedName,
+            categoryName = resolvedName,
+            author = pack.author.trim().ifBlank { "Me" },
+            novels = deduplicateNovels(pack.novels),
+        )
+        return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(normalized)
+    }
+
+    /**
+     * Decodes either a NeoNexus pack JSON file or a legacy CategoryPack JSON file.
+     */
+    fun decodePack(
+        rawJson: String,
+        nowMs: Long = System.currentTimeMillis(),
+        markImported: Boolean = true,
+    ): NeoNexusPack {
+        require(rawJson.isNotBlank()) { "NeoNexus pack file is empty." }
+        val root = mapper.readTree(rawJson)
+        require(root != null && root.isObject) { "Invalid pack file format." }
+        val hasPackFields = root.has("name") || root.has("categoryName") || root.has("novels")
+        require(hasPackFields) { "This file is not a valid NeoNexus or category pack." }
+
+        val parsed: NeoNexusPack = mapper.treeToValue(root, NeoNexusPack::class.java)
+        val rawName = parsed.name.ifBlank { parsed.categoryName }.trim().take(MAX_PACK_NAME_LENGTH)
+        require(rawName.isNotBlank()) { "Pack file is missing a collection name." }
+
+        val novels = deduplicateNovels(parsed.novels)
+        val legacyExportedAt = root.path("exportedAt").asLong(0L)
+        val createdAt = when {
+            parsed.createdAtMs > 0L -> parsed.createdAtMs
+            legacyExportedAt > 0L -> legacyExportedAt
+            else -> nowMs
+        }
+        val importedAt = if (markImported) nowMs else parsed.importedAtMs.takeIf { it > 0L } ?: createdAt
+        val packId = if (markImported) {
+            parsed.id.trim().ifBlank { UUID.randomUUID().toString() }
+        } else {
+            parsed.id.trim().ifBlank { UUID.randomUUID().toString() }
+        }
+
+        return NeoNexusPack(
+            id = packId,
+            app = parsed.app.ifBlank { "Novel Intent" },
+            format = "neonexus",
+            schemaVersion = 1,
+            name = rawName,
+            categoryName = rawName,
+            author = parsed.author.trim().ifBlank { "Me" },
+            createdAtMs = createdAt,
+            importedAtMs = importedAt,
+            isImported = if (markImported) true else parsed.isImported,
+            isLocked = parsed.isLocked,
+            novels = novels,
+        )
+    }
+
+    fun encodeSnapshot(packs: List<NeoNexusPack>): String {
+        return mapper.writeValueAsString(NeoNexusSnapshot(schemaVersion = 1, packs = packs))
+    }
+
+    fun decodeSnapshot(rawJson: String?): List<NeoNexusPack> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return try {
+            val snapshot: NeoNexusSnapshot = mapper.readValue(rawJson, NeoNexusSnapshot::class.java)
+            snapshot.packs.mapNotNull { pack ->
+                val resolvedName = pack.name.ifBlank { pack.categoryName }.trim().take(MAX_PACK_NAME_LENGTH)
+                if (resolvedName.isBlank()) return@mapNotNull null
+                pack.copy(
+                    id = pack.id.trim().ifBlank { UUID.randomUUID().toString() },
+                    name = resolvedName,
+                    categoryName = resolvedName,
+                    author = pack.author.trim().ifBlank { "Me" },
+                    novels = deduplicateNovels(pack.novels),
+                )
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun upsertPack(
+        packs: List<NeoNexusPack>,
+        incoming: NeoNexusPack,
+    ): List<NeoNexusPack> {
+        val byIdIndex = packs.indexOfFirst { incoming.id.isNotBlank() && it.id == incoming.id }
+        if (byIdIndex >= 0) {
+            val existing = packs[byIdIndex]
+            val merged = incoming.copy(
+                id = existing.id,
+                isLocked = existing.isLocked || incoming.isLocked,
+            )
+            return packs.toMutableList().apply {
+                removeAt(byIdIndex)
+                add(0, merged)
+            }
+        }
+        val byNameIndex = packs.indexOfFirst { it.name.equals(incoming.name, ignoreCase = true) }
+        if (byNameIndex >= 0) {
+            val existing = packs[byNameIndex]
+            if (!existing.isLocked) {
+                val merged = incoming.copy(id = existing.id)
+                return packs.toMutableList().apply {
+                    removeAt(byNameIndex)
+                    add(0, merged)
+                }
+            }
+        }
+        return listOf(incoming) + packs
+    }
+
+    fun toggleLock(packs: List<NeoNexusPack>, packId: String): List<NeoNexusPack> {
+        return packs.map { pack ->
+            if (pack.id == packId) pack.copy(isLocked = !pack.isLocked) else pack
+        }
+    }
+
+    fun renamePack(
+        packs: List<NeoNexusPack>,
+        packId: String,
+        rawName: String,
+    ): List<NeoNexusPack> {
+        val trimmed = rawName.trim().take(MAX_PACK_NAME_LENGTH)
+        if (trimmed.isBlank()) return packs
+        return packs.map { pack ->
+            if (pack.id == packId && !pack.isLocked) {
+                pack.copy(name = trimmed, categoryName = trimmed)
+            } else {
+                pack
+            }
+        }
+    }
+
+    fun removeNovelFromPack(
+        packs: List<NeoNexusPack>,
+        packId: String,
+        novelId: Int,
+    ): List<NeoNexusPack> {
+        return packs.map { pack ->
+            if (pack.id == packId && !pack.isLocked) {
+                pack.copy(novels = pack.novels.filterNot { canonicalNovelId(it) == novelId })
+            } else {
+                pack
+            }
+        }
+    }
+
+    fun deletePack(packs: List<NeoNexusPack>, packId: String): List<NeoNexusPack> {
+        val target = packs.firstOrNull { it.id == packId } ?: return packs
+        if (target.isLocked) return packs
+        return packs.filterNot { it.id == packId }
+    }
+
+    fun toResultCached(
+        entry: CategoryPackNovel,
+        nowMs: Long = System.currentTimeMillis(),
+    ): ResultCached {
+        val canonicalId = canonicalNovelId(entry)
+        return ResultCached(
+            source = entry.source,
+            name = entry.name,
+            apiName = entry.apiName,
+            id = canonicalId,
+            author = entry.author,
+            poster = entry.poster,
+            tags = entry.tags,
+            rating = entry.rating,
+            totalChapters = entry.totalChapters.coerceAtLeast(1),
+            cachedTime = if (entry.cachedTime > 0L) entry.cachedTime else nowMs,
+            synopsis = entry.synopsis,
+            posterHeaders = entry.posterHeaders,
+            contentWarnings = entry.contentWarnings,
+            genre = entry.genre,
+            slopStatus = null,
+        )
+    }
+}
+
+/**
+ * Android persistence and share/import bridge for NeoNexus shelf packs.
+ */
+object NeoNexusPackStore {
+    fun loadPacks(context: Context): List<NeoNexusPack> {
+        val raw = context.getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_NEONEXUS_PACKS, "")
+        return NeoNexusPackEngine.decodeSnapshot(raw)
+    }
+
+    fun savePacks(context: Context, packs: List<NeoNexusPack>) {
+        context.setKey(
+            DOWNLOAD_SETTINGS,
+            LIBRARY_NEONEXUS_PACKS,
+            NeoNexusPackEngine.encodeSnapshot(packs),
+        )
+    }
+
+    fun loadColumns(context: Context): Int {
+        val saved = context.getKey<Int>(DOWNLOAD_SETTINGS, LIBRARY_NEONEXUS_COLUMNS, NeoNexusPackEngine.DEFAULT_COLUMNS)
+            ?: NeoNexusPackEngine.DEFAULT_COLUMNS
+        return NeoNexusPackEngine.clampColumns(saved)
+    }
+
+    fun saveColumns(context: Context, columns: Int) {
+        context.setKey(
+            DOWNLOAD_SETTINGS,
+            LIBRARY_NEONEXUS_COLUMNS,
+            NeoNexusPackEngine.clampColumns(columns),
+        )
+    }
+
+    fun ensureNovelCached(context: Context, entry: CategoryPackNovel): ResultCached {
+        val incoming = NeoNexusPackEngine.toResultCached(entry)
+        val existing = context.getKey<ResultCached>(RESULT_BOOKMARK, incoming.id.toString())
+        val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, incoming)
+        context.setKey(RESULT_BOOKMARK, incoming.id.toString(), merged)
+        return merged
+    }
+
+    fun toSearchResponse(entry: CategoryPackNovel): ImmutableSearchResponse {
+        val cached = NeoNexusPackEngine.toResultCached(entry)
+        return ImmutableSearchResponse.from(cached)
+    }
+
+    suspend fun writeShareablePackFile(
+        context: Context,
+        pack: NeoNexusPack,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(context.cacheDir, "neonexus_exports").apply { mkdirs() }
+            val stamp = SimpleDateFormat("yyyy_MM_dd_HH_mm", Locale.US).format(Date())
+            val safeName = NeoNexusPackEngine.sanitizeFileName(pack.name)
+            val file = File(dir, "NeoNexus_${safeName}_${stamp}.neonexus.json")
+            file.writeText(NeoNexusPackEngine.encodePack(pack), Charsets.UTF_8)
+            file
+        }
+    }
+
+    fun sharePackFile(context: Context, file: File, packName: String) {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.provider",
+            file,
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "NeoNexus pack: $packName")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(intent, "Share '$packName' NeoNexus pack")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
+
+    suspend fun importPackFromUri(
+        context: Context,
+        uri: Uri,
+    ): Result<NeoNexusPack> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rawJson = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > NeoNexusPackEngine.MAX_IMPORT_BYTES) {
+                        throw IllegalArgumentException("Pack file exceeds 15 MB safety limit.")
+                    }
+                    out.write(buffer, 0, read)
+                }
+                out.toString("UTF-8")
+            } ?: throw IllegalStateException("Could not read the selected pack file.")
+
+            val decoded = NeoNexusPackEngine.decodePack(rawJson, markImported = true)
+            for (entry in decoded.novels) {
+                val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
+                CategoryPackHelper.restoreReadingProgress(context, canonicalId, entry)
+            }
+            val existing = loadPacks(context)
+            val updated = NeoNexusPackEngine.upsertPack(existing, decoded)
+            savePacks(context, updated)
+            updated.firstOrNull { it.name.equals(decoded.name, ignoreCase = true) } ?: decoded
+        }
+    }
+}

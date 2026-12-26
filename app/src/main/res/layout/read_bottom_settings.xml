@@ -9,6 +9,7 @@
     android:orientation="vertical">
 
     <View
+        android:id="@+id/read_settings_drag_handle"
         android:layout_width="44dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
@@ -61,7 +62,11 @@
                     android:id="@+id/hard_reset_stream"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     android:text="@string/reload_chapter"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_autorenew_24" />
@@ -76,33 +81,41 @@
                         android:id="@+id/read_tool_search"
                         style="@style/BlackButton"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginStart="0dp"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="42dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp"
                         android:text="Search"
+                        android:textSize="14sp"
                         app:cornerRadius="22dp"
-                        app:icon="@drawable/search_icon_white" />
+                        app:icon="@drawable/search_icon_white"
+                        app:iconPadding="6dp"
+                        app:iconSize="18dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/read_tool_bookmarks"
                         style="@style/BlackButton"
                         android:layout_width="0dp"
-                        android:layout_marginHorizontal="2dp"
-                        android:layout_weight="1"
-                        android:text="Marks"
-                        app:cornerRadius="22dp"
-                        app:icon="@drawable/ic_baseline_bookmark_24" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/read_tool_quotes"
-                        style="@style/BlackButton"
-                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="0dp"
                         android:layout_weight="1"
-                        android:text="Quotes"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="42dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp"
+                        android:text="Bookmarks"
+                        android:textSize="14sp"
                         app:cornerRadius="22dp"
-                        app:icon="@drawable/ic_baseline_menu_book_24" />
+                        app:icon="@drawable/ic_baseline_bookmark_24"
+                        app:iconPadding="6dp"
+                        app:iconSize="18dp" />
                 </LinearLayout>
 
                 <TextView
@@ -131,8 +144,15 @@
                     android:id="@+id/read_settings_tts_scroll_mode"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp"
+                    android:textSize="14sp"
                     android:visibility="visible"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/swipe_vertical_24px"
@@ -213,7 +233,11 @@
                         android:id="@+id/read_settings_progress_color"
                         style="@style/BlackButton"
                         android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp"
                         android:text="@string/progress_bar_color"
                         app:cornerRadius="22dp"
                         app:icon="@drawable/ic_outline_settings_24" />
@@ -301,7 +325,11 @@
                     android:id="@+id/read_reading_type"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="@string/inf_scroll" />
@@ -403,6 +431,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/translate_24px"
                     tools:text="Mode 1: Original (Classic Fast)" />
@@ -436,45 +467,71 @@
                         android:id="@+id/read_language"
                         style="@style/BlackButton"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="0dp"
+                        android:layout_marginEnd="3dp"
                         android:layout_weight="1"
-                        android:text="@string/tts_locale"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="40dp"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="6dp"
+                        android:text="Lang"
+                        android:textSize="13sp"
                         app:cornerRadius="22dp"
-                        app:icon="@drawable/ic_baseline_language_24" />
+                        app:icon="@drawable/ic_baseline_language_24"
+                        app:iconPadding="4dp"
+                        app:iconSize="16dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/read_voice"
                         style="@style/BlackButton"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="3dp"
                         android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="40dp"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="6dp"
                         android:text="@string/tts_voice"
+                        android:textSize="13sp"
                         app:cornerRadius="22dp"
-                        app:icon="@drawable/ic_baseline_volume_up_24" />
+                        app:icon="@drawable/ic_baseline_volume_up_24"
+                        app:iconPadding="4dp"
+                        app:iconSize="16dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/read_sleep_timer"
                         style="@style/BlackButton"
                         android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="0dp"
                         android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="40dp"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="6dp"
                         android:text="@string/sleep_timer"
+                        android:textSize="13sp"
                         app:cornerRadius="22dp"
-                        app:icon="@drawable/nights_stay_24px" />
+                        app:icon="@drawable/nights_stay_24px"
+                        app:iconPadding="4dp"
+                        app:iconSize="16dp" />
                 </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/read_voice_tts_scroll_mode"
-                    style="@style/BlackButton"
-                    android:layout_width="match_parent"
-                    android:layout_marginTop="10dp"
-                    android:visibility="visible"
-                    app:cornerRadius="22dp"
-                    app:icon="@drawable/swipe_vertical_24px"
-                    tools:text="TTS scroll mode: Top-Anchored Lock" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/read_advanced_tts"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
-                    android:layout_marginTop="8dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     android:text="Advanced TTS"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/ic_outline_settings_24" />
@@ -597,7 +654,11 @@
                     android:id="@+id/read_show_fonts"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     android:text="@string/reader_font"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_font_download_24" />
@@ -606,7 +667,11 @@
                     android:id="@+id/read_import_font"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     android:text="@string/import_custom_font"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_font_download_24" />
@@ -615,7 +680,11 @@
                     android:id="@+id/read_text_replacements"
                     style="@style/BlackButton"
                     android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     android:text="@string/custom_text_replacements"
                     app:cornerRadius="22dp"
                     app:icon="@drawable/ic_outline_settings_24" />
@@ -800,17 +869,41 @@
                         app:layout_constraintTop_toTopOf="parent" />
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="15dp"
-                    android:text="@string/read_color"
-                    android:textSize="16sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/read_color"
+                        android:textSize="16sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/read_browse_themes"
+                        style="@style/BlackButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="0dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="36dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="4dp"
+                        android:text="All Themes"
+                        android:textSize="12.5sp"
+                        app:cornerRadius="18dp" />
+                </LinearLayout>
 
                 <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:paddingVertical="4dp"
                     android:scrollbars="none">
 
