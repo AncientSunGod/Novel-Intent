@@ -153,4 +153,86 @@ class UpdateCenterStoreTest {
         assertTrue(snapshot.followed.isEmpty())
         assertTrue(sampleKey in snapshot.optOutKeys)
     }
+
+    @Test
+    fun fingerprintDiffHandlesReorderDuplicatesRenameAndMissingChapters() {
+        var snapshot = UpdateCenterEngine.applyFollow(
+            snapshot = UpdateCenterSnapshot(),
+            url = sampleUrl,
+            apiName = sampleApi,
+            name = "Chronicle",
+            chapterCount = 0,
+            nowMs = 1_000L,
+        )
+
+        val initialChapters = listOf(
+            ChapterSnapshotItem("$sampleUrl/ch-1/", "Chapter 1: Dawn"),
+            ChapterSnapshotItem("$sampleUrl/ch-2", "Chapter 2: Dusk"),
+            ChapterSnapshotItem("$sampleUrl/ch-2?ref=home#top", "Chapter 2: Dusk"), // duplicate URL
+        )
+        val baseline = UpdateCenterEngine.applyRecordCheck(
+            snapshot = snapshot,
+            novelKey = sampleKey,
+            latestChapterCount = initialChapters.size,
+            latestChapterName = "Chapter 2: Dusk",
+            latestChapterUrl = "$sampleUrl/ch-2",
+            nowMs = 2_000L,
+            chapterItems = initialChapters,
+        )
+        assertNull(baseline.emittedEntry)
+        val tracked1 = baseline.snapshot.followed.first()
+        assertEquals(2, tracked1.lastKnownChapterCount)
+        assertEquals(1, tracked1.duplicateChapterCount)
+        assertEquals(2_000L, tracked1.lastSuccessfulCheckAtMs)
+
+        // Pure reorder with URL query variations must NOT emit a false new chapter entry.
+        val reordered = listOf(
+            ChapterSnapshotItem("$sampleUrl/ch-2?utm=x", "Chapter 2: Dusk"),
+            ChapterSnapshotItem("$sampleUrl/ch-1", "Chapter 1: Dawn"),
+        )
+        val reorderResult = UpdateCenterEngine.applyRecordCheck(
+            snapshot = baseline.snapshot,
+            novelKey = sampleKey,
+            latestChapterCount = reordered.size,
+            latestChapterName = "Chapter 1: Dawn",
+            latestChapterUrl = "$sampleUrl/ch-1",
+            nowMs = 3_000L,
+            chapterItems = reordered,
+        )
+        assertNull(reorderResult.emittedEntry)
+        assertEquals(3_000L, reorderResult.snapshot.followed.first().lastSuccessfulCheckAtMs)
+
+        // Title change + missing chapter 1 + genuinely new chapter 3.
+        val changed = listOf(
+            ChapterSnapshotItem("$sampleUrl/ch-2", "Chapter 2: Dusk (Edited)"),
+            ChapterSnapshotItem("$sampleUrl/ch-3", "Chapter 3: Night"),
+        )
+        val changedResult = UpdateCenterEngine.applyRecordCheck(
+            snapshot = reorderResult.snapshot,
+            novelKey = sampleKey,
+            latestChapterCount = changed.size,
+            latestChapterName = "Chapter 3: Night",
+            latestChapterUrl = "$sampleUrl/ch-3",
+            nowMs = 4_000L,
+            chapterItems = changed,
+        )
+        assertNotNull(changedResult.emittedEntry)
+        val trackedAfter = changedResult.snapshot.followed.first()
+        assertEquals(1, trackedAfter.changedTitleCount)
+        assertEquals(1, trackedAfter.missingChapterCount)
+
+        // Failed check must preserve lastSuccessfulCheckAtMs.
+        val failedAfter = UpdateCenterEngine.applyRecordCheck(
+            snapshot = changedResult.snapshot,
+            novelKey = sampleKey,
+            latestChapterCount = 0,
+            latestChapterName = null,
+            latestChapterUrl = null,
+            nowMs = 5_000L,
+            error = "Timeout",
+        )
+        assertEquals(4_000L, failedAfter.snapshot.followed.first().lastSuccessfulCheckAtMs)
+        assertEquals(5_000L, failedAfter.snapshot.followed.first().lastCheckedAtMs)
+        assertEquals("Timeout", failedAfter.snapshot.followed.first().lastError)
+    }
 }

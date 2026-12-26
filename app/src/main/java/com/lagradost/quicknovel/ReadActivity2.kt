@@ -1884,6 +1884,44 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
         ).apply {
             setHasStableIds(true)
+            selectionCallbacks = TextAdapter.SelectionActionCallbacks(
+                onSaveQuote = { selected, chIdx, charOffset ->
+                    val title = viewModel.getCurrentBookTitle()
+                    val novelKey = viewModel.getCurrentBookNovelKey()
+                    val chTitle = viewModel.getCurrentChapterTitleString(this@ReadActivity2, chIdx)
+                    val saved = ReaderIntelligenceStore.addQuote(
+                        context = this@ReadActivity2,
+                        novelKey = novelKey,
+                        novelTitle = title,
+                        chapterIndex = chIdx,
+                        chapterTitle = chTitle,
+                        charOffset = charOffset,
+                        text = selected,
+                    )
+                    if (saved != null) showToast("Quote saved")
+                },
+                onBookmarkPassage = { selected, chIdx, charOffset ->
+                    val title = viewModel.getCurrentBookTitle()
+                    val novelKey = viewModel.getCurrentBookNovelKey()
+                    val chTitle = viewModel.getCurrentChapterTitleString(this@ReadActivity2, chIdx)
+                    ReaderIntelligenceStore.addOrUpdateBookmark(
+                        context = this@ReadActivity2,
+                        novelKey = novelKey,
+                        novelTitle = title,
+                        chapterIndex = chIdx,
+                        chapterTitle = chTitle,
+                        charOffset = charOffset,
+                        snippet = selected,
+                    )
+                    showToast("Passage bookmarked")
+                },
+                onAddNote = { selected, chIdx, charOffset ->
+                    showAddQuoteNoteDialog(selected, chIdx, charOffset)
+                },
+                onTranslate = { selected ->
+                    showTranslateSelectionDialog(selected)
+                },
+            )
         }
 
         // List diffs can finish after the loading observer's first visibility update.
@@ -3316,25 +3354,46 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 if (view == null) return@setOnClickListener
                 val context = view.context
 
-                val items =
-                    mutableListOf(
-                        context.getString(R.string.default_text) to 0L,
-                    )
+                val items = mutableListOf<Pair<String, Pair<TtsSleepTimerMode, Long>>>(
+                    "Off" to (TtsSleepTimerMode.OFF to 0L),
+                    "End of chapter" to (TtsSleepTimerMode.END_OF_CHAPTER to 0L),
+                )
 
                 for (i in 1L..120L) {
                     items.add(
-                        context.getString(R.string.sleep_format).format(i.toInt()) to (i * 60000L)
+                        context.getString(R.string.sleep_format).format(i.toInt()) to
+                            (TtsSleepTimerMode.DURATION to (i * 60000L))
                     )
                 }
 
+                val selectedIdx = when (viewModel.ttsSleepMode) {
+                    TtsSleepTimerMode.OFF -> 0
+                    TtsSleepTimerMode.END_OF_CHAPTER -> 1
+                    TtsSleepTimerMode.DURATION -> items.indexOfFirst {
+                        it.second.first == TtsSleepTimerMode.DURATION && it.second.second == viewModel.ttsTimer
+                    }.coerceAtLeast(0)
+                }
+
                 context.showDialog(
-                    items.map {
-                        it.first
-                    },
-                    items.map { it.second }.indexOf(viewModel.ttsTimer),
-                    context.getString(R.string.sleep_timer), false, {}
+                    items.map { it.first },
+                    selectedIdx,
+                    context.getString(R.string.sleep_timer),
+                    false,
+                    {}
                 ) { index ->
-                    viewModel.ttsTimer = items[index].second
+                    val (mode, durationMs) = items[index].second
+                    viewModel.ttsSleepMode = mode
+                    viewModel.ttsTimer = durationMs
+                    if (mode != TtsSleepTimerMode.DURATION) {
+                        viewModel.ttsTimeRemaining.postValue(null)
+                    }
+                    showToast(
+                        when (mode) {
+                            TtsSleepTimerMode.OFF -> "Sleep timer off"
+                            TtsSleepTimerMode.END_OF_CHAPTER -> "TTS will stop at end of chapter"
+                            TtsSleepTimerMode.DURATION -> "Sleep timer: ${durationMs / 60000L} min"
+                        }
+                    )
                 }
             }
 
@@ -3375,6 +3434,23 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 hardResetStream.setOnClickListener {
                     showToast(getString(R.string.reload_chapter_format).format(""))
                     viewModel.reloadChapter()
+                }
+
+                readToolSearch.setOnClickListener {
+                    bottomSheetDialog.dismiss()
+                    showInChapterSearchDialog()
+                }
+                readToolBookmarks.setOnClickListener {
+                    bottomSheetDialog.dismiss()
+                    showReaderBookmarksDialog()
+                }
+                readToolQuotes.setOnClickListener {
+                    bottomSheetDialog.dismiss()
+                    showSavedQuotesDialog()
+                }
+                readAdvancedTts.setOnClickListener {
+                    bottomSheetDialog.dismiss()
+                    showAdvancedTtsDialog()
                 }
 
                 readSettingsScrollVol.isChecked = viewModel.scrollWithVolume
@@ -3634,6 +3710,437 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
         // Start asynchronous book loading only after the complete reader UI is ready.
         viewModel.init(intent, this)
+    }
+
+    private fun showAdvancedTtsDialog() {
+        val ctx = this
+        val resume = viewModel.getLastSpokenSentenceResume()
+        val hasOverride = viewModel.getNovelTtsPrefs() != null
+        val autoNextLabel = if (viewModel.ttsAutoNextChapter) "On" else "Off"
+        val sleepLabel = when (viewModel.ttsSleepMode) {
+            TtsSleepTimerMode.OFF -> "Off"
+            TtsSleepTimerMode.END_OF_CHAPTER -> "End of chapter"
+            TtsSleepTimerMode.DURATION -> "${(viewModel.ttsTimer / 60000L).coerceAtLeast(1L)} min"
+        }
+        val options = mutableListOf(
+            "Auto next chapter: $autoNextLabel",
+            "Sleep timer: $sleepLabel (tap to cycle / cancel)",
+            if (resume != null) {
+                "Resume last spoken (Ch. ${resume.chapterIndex + 1}): ${resume.sentencePreview.take(40)}"
+            } else {
+                "Resume last spoken (none saved yet)"
+            },
+            if (hasOverride) {
+                "Update TTS defaults for this novel"
+            } else {
+                "Save current TTS as this novel's default"
+            },
+        )
+        if (hasOverride) {
+            options.add("Clear per-novel TTS override")
+        }
+
+        ctx.showDialog(
+            options,
+            -1,
+            "Advanced TTS",
+            false,
+            {},
+        ) { which ->
+            when (which) {
+                0 -> {
+                    viewModel.ttsAutoNextChapter = !viewModel.ttsAutoNextChapter
+                    showToast("Auto next chapter: ${if (viewModel.ttsAutoNextChapter) "On" else "Off"}")
+                }
+                1 -> {
+                    when (viewModel.ttsSleepMode) {
+                        TtsSleepTimerMode.OFF -> {
+                            viewModel.ttsSleepMode = TtsSleepTimerMode.END_OF_CHAPTER
+                            viewModel.ttsTimer = 0L
+                            viewModel.ttsTimeRemaining.postValue(null)
+                            showToast("TTS will stop at end of chapter")
+                        }
+                        else -> {
+                            viewModel.cancelTtsSleepTimer()
+                            showToast("Sleep timer cancelled")
+                        }
+                    }
+                }
+                2 -> {
+                    if (!viewModel.resumeFromLastSpokenSentence()) {
+                        showToast("No saved sentence yet")
+                    }
+                }
+                3 -> {
+                    if (viewModel.saveCurrentTtsAsNovelDefault()) {
+                        showToast("Saved TTS settings for this novel")
+                    }
+                }
+                4 -> {
+                    viewModel.clearNovelTtsOverride()
+                    showToast("Cleared per-novel TTS override")
+                }
+            }
+        }
+    }
+
+    private fun showAddQuoteNoteDialog(selectedText: String, chapterIndex: Int, charOffset: Int) {
+        val input = android.widget.EditText(this).apply {
+            hint = "Optional note for this quote"
+            setPadding(48, 32, 48, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Save Quote with Note")
+            .setMessage(ReaderIntelligenceEngine.cleanSnippet(selectedText, 120))
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val note = input.text?.toString().orEmpty()
+                val title = viewModel.getCurrentBookTitle()
+                val novelKey = viewModel.getCurrentBookNovelKey()
+                val chTitle = viewModel.getCurrentChapterTitleString(this, chapterIndex)
+                ReaderIntelligenceStore.addQuote(
+                    context = this,
+                    novelKey = novelKey,
+                    novelTitle = title,
+                    chapterIndex = chapterIndex,
+                    chapterTitle = chTitle,
+                    charOffset = charOffset,
+                    text = selectedText,
+                    note = note,
+                )
+                showToast("Quote saved with note")
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showTranslateSelectionDialog(selectedText: String) {
+        val fromLang = viewModel.mlFromLanguage
+        val toLang = viewModel.mlToLanguage
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle("Translating…")
+            .setMessage("$fromLang → $toLang")
+            .setCancelable(true)
+            .show()
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                com.lagradost.quicknovel.util.translation.GoogleTranslateOnline.onlineTranslate(
+                    textList = listOf(selectedText),
+                    from = fromLang,
+                    to = toLang,
+                    progress = { _, _ -> },
+                ).firstOrNull().orEmpty()
+            }
+            withContext(Dispatchers.Main) {
+                progressDialog.dismiss()
+                result.onSuccess { translated ->
+                    val display = translated.ifBlank { selectedText }
+                    AlertDialog.Builder(this@ReadActivity2)
+                        .setTitle("Translation ($fromLang → $toLang)")
+                        .setMessage(display)
+                        .setPositiveButton("Copy") { _, _ ->
+                            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Translation", display))
+                            showToast("Copied translation")
+                        }
+                        .setNegativeButton("Close", null)
+                        .show()
+                }.onFailure { err ->
+                    AlertDialog.Builder(this@ReadActivity2)
+                        .setTitle("Translation unavailable")
+                        .setMessage("Could not translate offline or right now: ${err.message ?: err.javaClass.simpleName}")
+                        .setPositiveButton(R.string.ok, null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun showInChapterSearchDialog() {
+        val originalScroll = viewModel.getCurrentScrollPosition()
+        var matches: List<InChapterSearchMatch> = emptyList()
+        var matchIndex = -1
+        var currentQuery = ""
+
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 12)
+        }
+        val queryInput = android.widget.EditText(this).apply {
+            hint = "Search loaded chapter text…"
+            isSingleLine = true
+        }
+        val statusText = android.widget.TextView(this).apply {
+            text = "Enter a word or phrase"
+            setPadding(0, 16, 0, 16)
+        }
+        val previewText = android.widget.TextView(this).apply {
+            text = ""
+            maxLines = 3
+        }
+        val navRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setPadding(0, 16, 0, 0)
+        }
+        val prevBtn = android.widget.Button(this).apply { text = "Prev" }
+        val nextBtn = android.widget.Button(this).apply { text = "Next" }
+        navRow.addView(prevBtn, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        navRow.addView(nextBtn, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        container.addView(queryInput)
+        container.addView(statusText)
+        container.addView(previewText)
+        container.addView(navRow)
+
+        fun jumpToMatch(idx: Int) {
+            if (matches.isEmpty()) return
+            matchIndex = ((idx % matches.size) + matches.size) % matches.size
+            val m = matches[matchIndex]
+            statusText.text = "${matchIndex + 1} / ${matches.size} matches"
+            previewText.text = m.snippet
+            textAdapter.setSearchHighlight(currentQuery, m)
+            viewModel.scrollToDesired(ScrollIndex(m.chapterIndex, 0, m.charOffsetInChapter))
+        }
+
+        queryInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                currentQuery = s?.toString().orEmpty().trim()
+                if (currentQuery.isEmpty()) {
+                    matches = emptyList()
+                    matchIndex = -1
+                    statusText.text = "Enter a word or phrase"
+                    previewText.text = ""
+                    textAdapter.setSearchHighlight("", null)
+                    return
+                }
+                matches = ReaderIntelligenceEngine.searchChapterBlocks(
+                    blocks = viewModel.getCurrentChapterTextBlocks(),
+                    query = currentQuery,
+                )
+                if (matches.isEmpty()) {
+                    matchIndex = -1
+                    statusText.text = "No matches found"
+                    previewText.text = ""
+                    textAdapter.setSearchHighlight(currentQuery, null)
+                } else {
+                    jumpToMatch(0)
+                }
+            }
+        })
+
+        prevBtn.setOnClickListener { jumpToMatch(matchIndex - 1) }
+        nextBtn.setOnClickListener { jumpToMatch(matchIndex + 1) }
+
+        AlertDialog.Builder(this)
+            .setTitle("Search in Chapter")
+            .setView(container)
+            .setPositiveButton("Stay here") { _, _ ->
+                textAdapter.setSearchHighlight("", null)
+            }
+            .setNegativeButton("Restore") { _, _ ->
+                textAdapter.setSearchHighlight("", null)
+                originalScroll?.let { viewModel.scrollToDesired(it) }
+            }
+            .setOnCancelListener {
+                textAdapter.setSearchHighlight("", null)
+                originalScroll?.let { viewModel.scrollToDesired(it) }
+            }
+            .show()
+    }
+
+    private fun showReaderBookmarksDialog() {
+        val novelKey = viewModel.getCurrentBookNovelKey()
+        val novelTitle = viewModel.getCurrentBookTitle()
+        val bookmarks = ReaderIntelligenceStore.getBookmarksForNovel(this, novelKey)
+
+        val options = mutableListOf("+ Bookmark current position")
+        bookmarks.forEach { bm ->
+            val noteSuffix = if (bm.note.isNotBlank()) " — ${bm.note}" else ""
+            val chLabel = bm.chapterTitle.ifBlank { "Ch. ${bm.chapterIndex + 1}" }
+            options.add("$chLabel$noteSuffix\n${bm.snippet.take(64)}")
+        }
+
+        showDialog(
+            options,
+            -1,
+            "Bookmarks",
+            false,
+            {},
+        ) { which ->
+            if (which == 0) {
+                val pos = viewModel.getCurrentScrollPosition() ?: ScrollIndex(0, 0, 0)
+                val chTitle = viewModel.getCurrentChapterTitleString(this, pos.index)
+                val firstSnippet = viewModel.getCurrentChapterTextBlocks()
+                    .firstOrNull { it.first == pos.index }?.third?.take(120) ?: chTitle
+                val noteInput = android.widget.EditText(this).apply {
+                    hint = "Optional title or note"
+                    setPadding(48, 32, 48, 24)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Add Bookmark")
+                    .setMessage(chTitle)
+                    .setView(noteInput)
+                    .setPositiveButton("Save") { _, _ ->
+                        ReaderIntelligenceStore.addOrUpdateBookmark(
+                            context = this,
+                            novelKey = novelKey,
+                            novelTitle = novelTitle,
+                            chapterIndex = pos.index,
+                            chapterTitle = chTitle,
+                            charOffset = pos.char,
+                            snippet = firstSnippet,
+                            note = noteInput.text?.toString().orEmpty(),
+                        )
+                        showToast("Bookmark saved")
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            } else {
+                val bm = bookmarks.getOrNull(which - 1) ?: return@showDialog
+                AlertDialog.Builder(this)
+                    .setTitle(bm.chapterTitle.ifBlank { "Chapter ${bm.chapterIndex + 1}" })
+                    .setMessage(buildString {
+                        if (bm.note.isNotBlank()) {
+                            append(bm.note)
+                            append("\n\n")
+                        }
+                        append(bm.snippet)
+                    })
+                    .setPositiveButton("Jump") { _, _ ->
+                        val target = ReaderIntelligenceEngine.resolvePassagePosition(
+                            targetChapterIndex = bm.chapterIndex,
+                            targetCharOffset = bm.charOffset,
+                            totalChapters = viewModel.getCurrentChapterCount(),
+                        )
+                        if (target == null) {
+                            showToast("Chapter no longer available")
+                        } else {
+                            viewModel.seekToChapterAndChar(target.first, target.second)
+                        }
+                    }
+                    .setNeutralButton("Delete") { _, _ ->
+                        ReaderIntelligenceStore.removeBookmark(this, bm.id)
+                        showToast("Bookmark deleted")
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showSavedQuotesDialog(
+        initialQuery: String = "",
+        initialSort: QuoteSortMode = QuoteSortMode.NEWEST,
+    ) {
+        val quotes = ReaderIntelligenceStore.getQuotes(
+            context = this,
+            query = initialQuery,
+            sortMode = initialSort,
+        )
+        val headerActions = listOf(
+            "Search quotes${if (initialQuery.isNotBlank()) " (\"$initialQuery\")" else ""}",
+            "Sort: ${initialSort.label} (tap to cycle)",
+        )
+        val quoteLabels = quotes.map { q ->
+            val meta = "${q.novelTitle} • ${q.chapterTitle.ifBlank { "Ch. ${q.chapterIndex + 1}" }}"
+            val notePart = if (q.note.isNotBlank()) "\nNote: ${q.note}" else ""
+            "\"${q.text.take(90)}\"\n$meta$notePart"
+        }
+        val items = headerActions + if (quoteLabels.isEmpty()) listOf("No saved quotes yet") else quoteLabels
+
+        showDialog(
+            items,
+            -1,
+            "Saved Quotes (${quotes.size})",
+            false,
+            {},
+        ) { which ->
+            when (which) {
+                0 -> {
+                    val searchInput = android.widget.EditText(this).apply {
+                        hint = "Filter by quote, note, novel, or chapter"
+                        setText(initialQuery)
+                        setPadding(48, 32, 48, 24)
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Search Quotes")
+                        .setView(searchInput)
+                        .setPositiveButton("Filter") { _, _ ->
+                            showSavedQuotesDialog(searchInput.text?.toString().orEmpty(), initialSort)
+                        }
+                        .setNeutralButton("Clear") { _, _ ->
+                            showSavedQuotesDialog("", initialSort)
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+                1 -> {
+                    val modes = QuoteSortMode.entries
+                    val next = modes[(modes.indexOf(initialSort) + 1) % modes.size]
+                    showSavedQuotesDialog(initialQuery, next)
+                }
+                else -> {
+                    val q = quotes.getOrNull(which - 2) ?: return@showDialog
+                    val actions = listOf("Jump to passage", "Edit note", "Copy quote", "Delete quote")
+                    showDialog(
+                        actions,
+                        -1,
+                        q.chapterTitle.ifBlank { "Saved Quote" },
+                        false,
+                        {},
+                    ) { actIdx ->
+                        when (actIdx) {
+                            0 -> {
+                                val target = ReaderIntelligenceEngine.resolvePassagePosition(
+                                    targetChapterIndex = q.chapterIndex,
+                                    targetCharOffset = q.charOffset,
+                                    totalChapters = viewModel.getCurrentChapterCount(),
+                                )
+                                if (q.novelKey != viewModel.getCurrentBookNovelKey()) {
+                                    showToast("Open \"${q.novelTitle}\" to jump to this quote")
+                                } else if (target == null) {
+                                    showToast("Chapter no longer available")
+                                } else {
+                                    viewModel.seekToChapterAndChar(target.first, target.second)
+                                }
+                            }
+                            1 -> {
+                                val noteInput = android.widget.EditText(this).apply {
+                                    setText(q.note)
+                                    hint = "Edit note"
+                                    setPadding(48, 32, 48, 24)
+                                }
+                                AlertDialog.Builder(this)
+                                    .setTitle("Edit Quote Note")
+                                    .setView(noteInput)
+                                    .setPositiveButton("Save") { _, _ ->
+                                        ReaderIntelligenceStore.updateQuoteNote(
+                                            this,
+                                            q.id,
+                                            noteInput.text?.toString().orEmpty(),
+                                        )
+                                        showToast("Note updated")
+                                    }
+                                    .setNegativeButton(R.string.cancel, null)
+                                    .show()
+                            }
+                            2 -> {
+                                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("Quote", q.text))
+                                showToast("Quote copied")
+                            }
+                            3 -> {
+                                ReaderIntelligenceStore.deleteQuote(this, q.id)
+                                showToast("Quote deleted")
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun openCloudflareVerification(chapterIndex: Int, url: String) {

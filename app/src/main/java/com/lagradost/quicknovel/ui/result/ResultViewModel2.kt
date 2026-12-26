@@ -40,6 +40,7 @@ import com.lagradost.quicknovel.downloader.BookReader.streamReadChapters
 import com.lagradost.quicknovel.downloader.BookState
 import com.lagradost.quicknovel.downloader.BookStateChanged
 import com.lagradost.quicknovel.mvvm.logError
+import com.lagradost.quicknovel.updates.FollowedNovel
 import com.lagradost.quicknovel.updates.UpdateCenterStore
 import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.ChapterFilterMethodType
@@ -89,6 +90,8 @@ data class ResultState(
     val customCategories: PersistentList<LibraryCategory> = persistentListOf(),
     val assignedCategoryIds: PersistentSet<Int> = persistentSetOf(),
     val isFollowed: Boolean = false,
+    val followedNovel: FollowedNovel? = null,
+    val isCheckingUpdate: Boolean = false,
     val dialog: ResultDialog? = null,
     val api: APIRepository?,
 )
@@ -115,6 +118,11 @@ sealed class ResultDialog {
         val migratingUrl: String? = null,
         val removeOldSource: Boolean = true,
         val error: String? = null,
+    ) : ResultDialog()
+    data class UpdateTracker(
+        val novel: FollowedNovel,
+        val isChecking: Boolean = false,
+        val statusMessage: String? = null,
     ) : ResultDialog()
 }
 
@@ -146,6 +154,10 @@ sealed class ResultPageAction {
     data class ToggleMigrateRemoveOld(val removeOld: Boolean) : ResultPageAction()
     data class PerformMigration(val candidate: MigrationCandidate) : ResultPageAction()
     object ToggleFollow : ResultPageAction()
+    object OpenUpdateTracker : ResultPageAction()
+    object CheckUpdateNow : ResultPageAction()
+    data class SetFollowNotifications(val enabled: Boolean) : ResultPageAction()
+    object UnfollowNovel : ResultPageAction()
     object DismissDialog : ResultPageAction()
     object ExpandReviews : ResultPageAction()
     object Reload : ResultPageAction()
@@ -312,8 +324,8 @@ class ResultViewModel2(
             val ctx = BaseApplication.context?.applicationContext
             val targetApi = api?.name
             if (ctx != null && !targetApi.isNullOrBlank() && url.isNotBlank()) {
-                val followed = UpdateCenterStore.isFollowed(ctx, targetApi, url)
-                updateState { copy(isFollowed = followed) }
+                val tracked = UpdateCenterStore.getFollowedNovel(ctx, targetApi, url)
+                updateState { copy(isFollowed = tracked != null, followedNovel = tracked) }
             }
         }
         if (loadData) {
@@ -348,7 +360,7 @@ class ResultViewModel2(
             val customCats = getCustomCategories().toPersistentList()
             val assignedIds = getAssignedCategoryIds(id).toPersistentSet()
             val appCtx = BaseApplication.context?.applicationContext
-            val followed = if (appCtx != null) {
+            val tracked = if (appCtx != null) {
                 UpdateCenterStore.syncBaselineFromLoad(
                     context = appCtx,
                     url = value.url,
@@ -358,9 +370,9 @@ class ResultViewModel2(
                     chapterCount = value.chapters ?: 0,
                     latestChapterName = value.latestChapterName,
                 )
-                UpdateCenterStore.isFollowed(appCtx, value.apiName, value.url)
+                UpdateCenterStore.getFollowedNovel(appCtx, value.apiName, value.url)
             } else {
-                false
+                null
             }
             updateState {
                 copy(
@@ -370,7 +382,8 @@ class ResultViewModel2(
                     bookmark = bookmarkState,
                     customCategories = customCats,
                     assignedCategoryIds = assignedIds,
-                    isFollowed = followed,
+                    isFollowed = tracked != null,
+                    followedNovel = tracked,
                     chapters = newChaptersList(value, settings = appSettings)
                 )
             }
@@ -395,7 +408,7 @@ class ResultViewModel2(
                 value.id ?: throw IllegalStateException("loadResult must give an id")
             val bookmarkState = getBookmarkState(id)
             val appCtx = BaseApplication.context?.applicationContext
-            val followed = if (appCtx != null) {
+            val tracked = if (appCtx != null) {
                 UpdateCenterStore.syncBaselineFromLoad(
                     context = appCtx,
                     url = value.url,
@@ -405,9 +418,9 @@ class ResultViewModel2(
                     chapterCount = value.chapters ?: 0,
                     latestChapterName = value.latestChapterName,
                 )
-                UpdateCenterStore.isFollowed(appCtx, value.apiName, value.url)
+                UpdateCenterStore.getFollowedNovel(appCtx, value.apiName, value.url)
             } else {
-                state.value.isFollowed
+                state.value.followedNovel
             }
             updateState {
                 copy(
@@ -415,7 +428,8 @@ class ResultViewModel2(
                     loadingResponse = false,
                     responseError = null,
                     bookmark = bookmarkState,
-                    isFollowed = followed,
+                    isFollowed = tracked != null,
+                    followedNovel = tracked,
                     chapters = newChaptersList(value, settings = appSettings)
                 )
             }
@@ -572,9 +586,18 @@ class ResultViewModel2(
                     val ctx = BaseApplication.context?.applicationContext ?: return@launch
                     val current = state.value.response ?: return@launch
                     if (current.isImported) return@launch
-                    val currentlyFollowed = UpdateCenterStore.isFollowed(ctx, current.apiName, current.url)
-                    if (currentlyFollowed) {
-                        UpdateCenterStore.unfollowNovel(ctx, current.apiName, current.url)
+                    val existing = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url)
+                    if (existing != null) {
+                        updateState {
+                            copy(
+                                isFollowed = true,
+                                followedNovel = existing,
+                                dialog = ResultDialog.UpdateTracker(
+                                    novel = existing,
+                                    isChecking = isCheckingUpdate,
+                                ),
+                            )
+                        }
                     } else {
                         UpdateCenterStore.followNovel(
                             context = ctx,
@@ -586,8 +609,168 @@ class ResultViewModel2(
                             latestChapter = current.latestChapterName,
                             notifyEnabled = true,
                         )
+                        val added = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url)
+                        updateState { copy(isFollowed = true, followedNovel = added) }
+                        postEffect { ResultPageEffect.ToastText("Tracking chapters for ${current.name}") }
                     }
-                    updateState { copy(isFollowed = !currentlyFollowed) }
+                }
+            }
+
+            ResultPageAction.OpenUpdateTracker -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val ctx = BaseApplication.context?.applicationContext ?: return@launch
+                    val current = state.value.response ?: return@launch
+                    val tracked = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: return@launch
+                    updateState {
+                        copy(
+                            isFollowed = true,
+                            followedNovel = tracked,
+                            dialog = ResultDialog.UpdateTracker(
+                                novel = tracked,
+                                isChecking = isCheckingUpdate,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            is ResultPageAction.SetFollowNotifications -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val ctx = BaseApplication.context?.applicationContext ?: return@launch
+                    val current = state.value.response ?: return@launch
+                    val tracked = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: return@launch
+                    UpdateCenterStore.setNotifyEnabled(ctx, tracked.key, action.enabled)
+                    val refreshed = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: tracked.copy(notifyEnabled = action.enabled)
+                    updateState {
+                        copy(
+                            followedNovel = refreshed,
+                            dialog = (dialog as? ResultDialog.UpdateTracker)?.copy(
+                                novel = refreshed,
+                                statusMessage = if (action.enabled) "Update notifications enabled" else "Checking silently (notifications muted)",
+                            ) ?: dialog,
+                        )
+                    }
+                }
+            }
+
+            ResultPageAction.CheckUpdateNow -> {
+                if (state.value.isCheckingUpdate) return
+                viewModelScope.launch(Dispatchers.IO) {
+                    val ctx = BaseApplication.context?.applicationContext ?: return@launch
+                    val current = state.value.response ?: return@launch
+                    val repo = api ?: getApiFromName(current.apiName) ?: return@launch
+                    val tracked = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: return@launch
+                    updateState {
+                        copy(
+                            isCheckingUpdate = true,
+                            dialog = (dialog as? ResultDialog.UpdateTracker)?.copy(
+                                isChecking = true,
+                                statusMessage = "Checking provider...",
+                            ) ?: dialog,
+                        )
+                    }
+                    try {
+                        val resource = withTimeout(45_000L) {
+                            repo.load(current.url, allowCache = false)
+                        }
+                        when (resource) {
+                            is com.lagradost.quicknovel.mvvm.Resource.Success -> {
+                                val loaded = resource.value
+                                val entry = UpdateCenterStore.recordCheckResult(
+                                    context = ctx,
+                                    novelKey = tracked.key,
+                                    response = loaded,
+                                )
+                                val updated = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: tracked
+                                val msg = if (entry != null) {
+                                    "${entry.addedCount} new chapter${if (entry.addedCount == 1) "" else "s"} found"
+                                } else {
+                                    "Up to date"
+                                }
+                                updateState {
+                                    copy(
+                                        isCheckingUpdate = false,
+                                        followedNovel = updated,
+                                        dialog = (dialog as? ResultDialog.UpdateTracker)?.copy(
+                                            novel = updated,
+                                            isChecking = false,
+                                            statusMessage = msg,
+                                        ) ?: dialog,
+                                    )
+                                }
+                                postEffect { ResultPageEffect.ToastText(msg) }
+                            }
+                            is com.lagradost.quicknovel.mvvm.Resource.Failure -> {
+                                val errMsg = resource.errorString.ifBlank { "Check failed" }
+                                UpdateCenterStore.recordCheckResult(
+                                    context = ctx,
+                                    novelKey = tracked.key,
+                                    response = null,
+                                    error = errMsg,
+                                )
+                                val updated = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: tracked
+                                updateState {
+                                    copy(
+                                        isCheckingUpdate = false,
+                                        followedNovel = updated,
+                                        dialog = (dialog as? ResultDialog.UpdateTracker)?.copy(
+                                            novel = updated,
+                                            isChecking = false,
+                                            statusMessage = errMsg,
+                                        ) ?: dialog,
+                                    )
+                                }
+                            }
+                            is com.lagradost.quicknovel.mvvm.Resource.Loading -> {
+                                updateState {
+                                    copy(
+                                        isCheckingUpdate = false,
+                                        dialog = (dialog as? ResultDialog.UpdateTracker)?.copy(
+                                            isChecking = false,
+                                            statusMessage = "Check did not finish",
+                                        ) ?: dialog,
+                                    )
+                                }
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        if (t is CancellationException) throw t
+                        val errMsg = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                        UpdateCenterStore.recordCheckResult(
+                            context = ctx,
+                            novelKey = tracked.key,
+                            response = null,
+                            error = errMsg,
+                        )
+                        val updated = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: tracked
+                        updateState {
+                            copy(
+                                isCheckingUpdate = false,
+                                followedNovel = updated,
+                                dialog = (dialog as? ResultDialog.UpdateTracker)?.copy(
+                                    novel = updated,
+                                    isChecking = false,
+                                    statusMessage = "Check failed: $errMsg",
+                                ) ?: dialog,
+                            )
+                        }
+                    }
+                }
+            }
+
+            ResultPageAction.UnfollowNovel -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val ctx = BaseApplication.context?.applicationContext ?: return@launch
+                    val current = state.value.response ?: return@launch
+                    UpdateCenterStore.unfollowNovel(ctx, current.apiName, current.url)
+                    updateState {
+                        copy(
+                            isFollowed = false,
+                            followedNovel = null,
+                            dialog = null,
+                        )
+                    }
+                    postEffect { ResultPageEffect.ToastText("Stopped tracking ${current.name}") }
                 }
             }
 

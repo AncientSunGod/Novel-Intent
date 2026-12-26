@@ -1,12 +1,17 @@
 package com.lagradost.quicknovel.ui
 
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.method.LinkMovementMethod
+import android.text.style.BackgroundColorSpan
 import android.util.TypedValue
+import android.view.ActionMode
 import android.view.LayoutInflater
+import android.view.Menu
+import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -297,6 +302,32 @@ class TextAdapter(
 
     private var currentTTSLine: TTSHelper.TTSLine? = null
     private val highlightedSpanIds: HashSet<Long> = hashSetOf()
+
+    data class SelectionActionCallbacks(
+        val onSaveQuote: (text: String, chapterIndex: Int, charOffset: Int) -> Unit,
+        val onBookmarkPassage: (text: String, chapterIndex: Int, charOffset: Int) -> Unit,
+        val onAddNote: (text: String, chapterIndex: Int, charOffset: Int) -> Unit,
+        val onTranslate: (text: String) -> Unit,
+    )
+
+    var selectionCallbacks: SelectionActionCallbacks? = null
+    var searchHighlightQuery: String = ""
+        private set
+    var activeSearchMatch: com.lagradost.quicknovel.InChapterSearchMatch? = null
+        private set
+
+    fun setSearchHighlight(
+        query: String,
+        activeMatch: com.lagradost.quicknovel.InChapterSearchMatch? = null,
+    ) {
+        val clean = query.trim()
+        val changed = searchHighlightQuery != clean || activeSearchMatch != activeMatch
+        searchHighlightQuery = clean
+        activeSearchMatch = activeMatch
+        if (changed) {
+            notifyDataSetChanged()
+        }
+    }
 
     fun getHighlightedSpanIds(): Set<Long> = highlightedSpanIds.toSet()
 
@@ -767,19 +798,22 @@ class TextAdapter(
             is SingleTextBinding -> {
                 binding.root.apply {
                     // this is set to fix the nonclick https://stackoverflow.com/questions/8641343/android-clickablespan-not-calling-onclick
-                    text = if (config.bionicReading) {
+                    val baseText = if (config.bionicReading) {
                         obj.bionicText
                     } else {
                         obj.text
                     }
+                    text = applySearchHighlights(baseText, obj, searchHighlightQuery, activeSearchMatch)
 
                     setTextIsSelectable(false) // this is so retarded
+                    customSelectionActionModeCallback = null
 
                     // https://stackoverflow.com/questions/36801486/androidtextisselectable-true-not-working-for-textview-in-recyclerview
                     if (config.isTextSelectable) {
                         post {
                             setTextIsSelectable(true)
                             movementMethod = LinkMovementMethod.getInstance()
+                            customSelectionActionModeCallback = buildSelectionCallback(this, obj)
                             setOnClickListener {
                                 viewModel.switchVisibility()
                             }
@@ -790,14 +824,100 @@ class TextAdapter(
                             viewModel.switchVisibility()
                         }
                     }
-                    //val links = obj.text.getSpans<io.noties.markwon.core.spans.LinkSpan>()
-                    //if (links.isNotEmpty()) {
-                    //   println("URLS: ${links.size} : ${links.map { it.url }}")
-                    //}
                 }
             }
 
             else -> {}
+        }
+    }
+
+    private fun applySearchHighlights(
+        baseText: CharSequence,
+        obj: TextSpan,
+        query: String,
+        activeMatch: com.lagradost.quicknovel.InChapterSearchMatch?,
+    ): CharSequence {
+        if (query.isEmpty() || baseText.isEmpty()) return baseText
+        val raw = baseText.toString()
+        val lower = raw.lowercase()
+        val needle = query.lowercase()
+        var found = lower.indexOf(needle, 0)
+        if (found < 0) return baseText
+        val spannable = SpannableString(baseText)
+        val passiveColor = Color.argb(95, 255, 214, 79)
+        val activeColor = Color.argb(185, 255, 179, 0)
+        while (found >= 0) {
+            val end = (found + needle.length).coerceAtMost(raw.length)
+            val isActive = activeMatch != null &&
+                activeMatch.chapterIndex == obj.index &&
+                activeMatch.charOffsetInChapter == obj.start + found
+            spannable.setSpan(
+                BackgroundColorSpan(if (isActive) activeColor else passiveColor),
+                found,
+                end,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            found = lower.indexOf(needle, (found + needle.length).coerceAtLeast(found + 1))
+        }
+        return spannable
+    }
+
+    private fun buildSelectionCallback(tv: TextView, obj: TextSpan): ActionMode.Callback {
+        val idSaveQuote = 99101
+        val idBookmark = 99102
+        val idAddNote = 99103
+        val idTranslate = 99104
+        return object : ActionMode.Callback {
+            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                if (selectionCallbacks != null) {
+                    menu.add(0, idSaveQuote, 1, "Save quote")
+                    menu.add(0, idBookmark, 2, "Bookmark")
+                    menu.add(0, idAddNote, 3, "Add note")
+                    menu.add(0, idTranslate, 4, "Translate")
+                }
+                return true
+            }
+
+            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+
+            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                val cb = selectionCallbacks ?: return false
+                val start = tv.selectionStart.coerceAtLeast(0)
+                val end = tv.selectionEnd.coerceAtLeast(0)
+                val lo = minOf(start, end).coerceIn(0, tv.text.length)
+                val hi = maxOf(start, end).coerceIn(lo, tv.text.length)
+                val selected = tv.text.subSequence(lo, hi).toString().trim()
+                if (selected.isEmpty()) {
+                    mode.finish()
+                    return false
+                }
+                val charOffset = obj.start + lo
+                return when (item.itemId) {
+                    idSaveQuote -> {
+                        cb.onSaveQuote(selected, obj.index, charOffset)
+                        mode.finish()
+                        true
+                    }
+                    idBookmark -> {
+                        cb.onBookmarkPassage(selected, obj.index, charOffset)
+                        mode.finish()
+                        true
+                    }
+                    idAddNote -> {
+                        cb.onAddNote(selected, obj.index, charOffset)
+                        mode.finish()
+                        true
+                    }
+                    idTranslate -> {
+                        cb.onTranslate(selected)
+                        mode.finish()
+                        true
+                    }
+                    else -> false
+                }
+            }
+
+            override fun onDestroyActionMode(mode: ActionMode) {}
         }
     }
 

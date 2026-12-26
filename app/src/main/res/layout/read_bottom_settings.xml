@@ -66,6 +66,45 @@
                     app:cornerRadius="22dp"
                     app:icon="@drawable/ic_baseline_autorenew_24" />
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/read_tool_search"
+                        style="@style/BlackButton"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="0dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:text="Search"
+                        app:cornerRadius="22dp"
+                        app:icon="@drawable/search_icon_white" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/read_tool_bookmarks"
+                        style="@style/BlackButton"
+                        android:layout_width="0dp"
+                        android:layout_marginHorizontal="2dp"
+                        android:layout_weight="1"
+                        android:text="Marks"
+                        app:cornerRadius="22dp"
+                        app:icon="@drawable/ic_baseline_bookmark_24" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/read_tool_quotes"
+                        style="@style/BlackButton"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="0dp"
+                        android:layout_weight="1"
+                        android:text="Quotes"
+                        app:cornerRadius="22dp"
+                        app:icon="@drawable/ic_baseline_menu_book_24" />
+                </LinearLayout>
+
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -430,6 +469,15 @@
                     app:cornerRadius="22dp"
                     app:icon="@drawable/swipe_vertical_24px"
                     tools:text="TTS scroll mode: Top-Anchored Lock" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/read_advanced_tts"
+                    style="@style/BlackButton"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="8dp"
+                    android:text="Advanced TTS"
+                    app:cornerRadius="22dp"
+                    app:icon="@drawable/ic_outline_settings_24" />
 
                 <TextView
                     android:id="@+id/read_settings_tts_speed_text"

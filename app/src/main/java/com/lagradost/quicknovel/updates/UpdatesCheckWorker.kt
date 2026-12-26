@@ -105,7 +105,8 @@ class UpdatesCheckWorker(
         const val SUMMARY_NOTIFICATION_ID = 7401
         const val EXTRA_OPEN_UPDATES = "extra_open_updates_center"
         private const val SOURCE_TIMEOUT_MS = 25_000L
-        private const val REQUEST_DELAY_MS = 350L
+        private const val REQUEST_DELAY_MS = 600L
+        private const val SAME_PROVIDER_DELAY_MS = 1_100L
     }
 
     override suspend fun doWork(): Result {
@@ -118,9 +119,12 @@ class UpdatesCheckWorker(
                 UpdateCenterStore.syncBookmarkedAndDownloadedSeed(appContext, forceSyncAll = false)
             }
             val startSnapshot = UpdateCenterStore.markRunStarted(appContext)
-            val targets = startSnapshot.followed.filter { it.notifyEnabled && !it.isMuted }
+            val targets = startSnapshot.followed
+            val followedByKey = targets.associateBy { it.key }
 
             val newlyDetected = mutableListOf<ChapterUpdateEntry>()
+            val notifiable = mutableListOf<ChapterUpdateEntry>()
+            var lastApiName: String? = null
             for ((index, novel) in targets.withIndex()) {
                 val api = Apis.getApiFromNameNull(novel.apiName)
                 if (api == null) {
@@ -153,6 +157,14 @@ class UpdatesCheckWorker(
                         )
                         if (emitted != null) {
                             newlyDetected.add(emitted)
+                            val tracked = followedByKey[novel.key]
+                            if (tracked != null &&
+                                tracked.notifyEnabled &&
+                                !tracked.isMuted &&
+                                tracked.lastNotifiedEntryId != emitted.id
+                            ) {
+                                notifiable.add(emitted)
+                            }
                         }
                     }
                 } catch (t: Throwable) {
@@ -165,15 +177,23 @@ class UpdatesCheckWorker(
                     )
                 }
 
+                lastApiName = novel.apiName
                 if (index < targets.lastIndex) {
-                    delay(REQUEST_DELAY_MS)
+                    val nextApi = targets[index + 1].apiName
+                    val waitMs = if (nextApi.equals(lastApiName, ignoreCase = true)) {
+                        SAME_PROVIDER_DELAY_MS
+                    } else {
+                        REQUEST_DELAY_MS
+                    }
+                    delay(waitMs)
                 }
             }
 
             UpdateCenterStore.markRunCompleted(appContext)
 
-            if (newlyDetected.isNotEmpty() && settings.chapterUpdatesNotifications.get()) {
-                postChapterUpdatesNotification(appContext, newlyDetected)
+            if (notifiable.isNotEmpty() && settings.chapterUpdatesNotifications.get()) {
+                postChapterUpdatesNotification(appContext, notifiable)
+                UpdateCenterStore.markEntriesNotified(appContext, notifiable)
             }
 
             Result.success()

@@ -25,6 +25,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 @Immutable
+data class ChapterSnapshotItem(
+    val url: String = "",
+    val title: String = "",
+)
+
+@Immutable
+data class ChapterDiffSummary(
+    val uniqueCount: Int = 0,
+    val newChapterCount: Int = 0,
+    val changedTitleCount: Int = 0,
+    val missingChapterCount: Int = 0,
+    val duplicateChapterCount: Int = 0,
+    val reorderedOnly: Boolean = false,
+)
+
+@Immutable
 data class FollowedNovel(
     val key: String = "",
     val url: String = "",
@@ -37,8 +53,15 @@ data class FollowedNovel(
     val isMuted: Boolean = false,
     val addedAtMs: Long = 0L,
     val lastCheckedAtMs: Long? = null,
+    val lastSuccessfulCheckAtMs: Long? = null,
     val lastUpdatedAtMs: Long? = null,
     val lastError: String? = null,
+    val knownChapterFingerprints: List<String> = emptyList(),
+    val knownChapterTitles: Map<String, String> = emptyMap(),
+    val missingChapterCount: Int = 0,
+    val changedTitleCount: Int = 0,
+    val duplicateChapterCount: Int = 0,
+    val lastNotifiedEntryId: String? = null,
 )
 
 @Immutable
@@ -88,10 +111,111 @@ data class CheckApplyResult(
 )
 
 object UpdateCenterEngine {
+    private const val MAX_TRACKED_FINGERPRINTS = 4000
+    private const val MAX_TRACKED_TITLES = 250
+
     fun novelKey(apiName: String, url: String): String {
         val cleanApi = apiName.trim()
         val cleanUrl = url.trim().trimEnd('/')
         return "$cleanApi|$cleanUrl"
+    }
+
+    /**
+     * Normalizes a chapter URL by stripping fragments, trailing slashes, and common
+     * tracking parameters so reordering or minor URL variations never look like new chapters.
+     */
+    fun normalizeChapterUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        val noFragment = trimmed.substringBefore('#')
+        val base = noFragment.substringBefore('?').trimEnd('/').lowercase()
+        return base
+    }
+
+    /**
+     * Builds a stable identifier for a chapter: normalized URL when present, otherwise
+     * normalized title. Used for duplicate, reorder, and new-chapter detection.
+     */
+    fun chapterFingerprint(title: String, url: String): String {
+        val normUrl = normalizeChapterUrl(url)
+        if (normUrl.isNotEmpty()) {
+            val hash = normUrl.hashCode().toUInt().toString(16)
+            val tail = normUrl.substringAfterLast('/').take(48)
+            return "u:$tail:$hash"
+        }
+        val normTitle = title.trim().lowercase().replace(Regex("\\s+"), " ")
+        return "t:${normTitle.take(64)}:${normTitle.hashCode().toUInt().toString(16)}"
+    }
+
+    /**
+     * Compares a newly fetched chapter list against stored fingerprints to detect
+     * genuinely new chapters, changed titles, missing chapters, duplicates, and pure reorderings.
+     */
+    fun diffChapters(
+        previousFingerprints: List<String>,
+        previousTitles: Map<String, String>,
+        incomingChapters: List<ChapterSnapshotItem>,
+    ): Triple<ChapterDiffSummary, List<String>, Map<String, String>> {
+        val seenIncoming = LinkedHashMap<String, String>()
+        var duplicates = 0
+        for (item in incomingChapters) {
+            val fp = chapterFingerprint(item.title, item.url)
+            val cleanTitle = item.title.trim()
+            if (seenIncoming.containsKey(fp)) {
+                duplicates++
+            } else {
+                seenIncoming[fp] = cleanTitle
+            }
+        }
+
+        val prevSet = previousFingerprints.toHashSet()
+        val hasBaseline = prevSet.isNotEmpty()
+        var newCount = 0
+        var changedTitles = 0
+        for ((fp, title) in seenIncoming) {
+            if (hasBaseline && fp !in prevSet) {
+                newCount++
+            } else if (hasBaseline) {
+                val oldTitle = previousTitles[fp]
+                if (oldTitle != null && title.isNotEmpty() && !oldTitle.equals(title, ignoreCase = true)) {
+                    changedTitles++
+                }
+            }
+        }
+
+        val missingCount = if (hasBaseline) {
+            prevSet.count { it !in seenIncoming.keys }
+        } else {
+            0
+        }
+
+        val reorderedOnly = hasBaseline &&
+            newCount == 0 &&
+            missingCount == 0 &&
+            previousFingerprints.size == seenIncoming.size &&
+            previousFingerprints != seenIncoming.keys.toList()
+
+        val mergedFingerprints = LinkedHashSet<String>()
+        mergedFingerprints.addAll(previousFingerprints)
+        mergedFingerprints.addAll(seenIncoming.keys)
+        val boundedFingerprints = mergedFingerprints.toList().let { list ->
+            if (list.size > MAX_TRACKED_FINGERPRINTS) list.takeLast(MAX_TRACKED_FINGERPRINTS) else list
+        }
+
+        val nextTitles = seenIncoming.entries
+            .toList()
+            .takeLast(MAX_TRACKED_TITLES)
+            .associate { it.key to it.value }
+
+        val summary = ChapterDiffSummary(
+            uniqueCount = seenIncoming.size,
+            newChapterCount = newCount,
+            changedTitleCount = changedTitles,
+            missingChapterCount = missingCount,
+            duplicateChapterCount = duplicates,
+            reorderedOnly = reorderedOnly,
+        )
+        return Triple(summary, boundedFingerprints, nextTitles)
     }
 
     fun makeEntryId(
@@ -226,6 +350,7 @@ object UpdateCenterEngine {
         posterUrl: String? = null,
         nowMs: Long = System.currentTimeMillis(),
         error: String? = null,
+        chapterItems: List<ChapterSnapshotItem>? = null,
     ): CheckApplyResult {
         val existing = snapshot.followed.firstOrNull { it.key == novelKey }
             ?: return CheckApplyResult(snapshot, null)
@@ -246,20 +371,46 @@ object UpdateCenterEngine {
         val prevCount = existing.lastKnownChapterCount
         val prevLatest = existing.lastKnownLatestChapter?.trim().orEmpty()
         val cleanLatestName = latestChapterName?.trim()?.takeIf { it.isNotBlank() }
-        val hasMoreChapters = prevCount > 0 && latestChapterCount > prevCount
-        val hasNewLatestTitle = prevCount > 0 &&
-            latestChapterCount >= prevCount &&
-            cleanLatestName != null &&
-            prevLatest.isNotEmpty() &&
-            !cleanLatestName.equals(prevLatest, ignoreCase = true)
+
+        val diffTriple = chapterItems?.takeIf { it.isNotEmpty() }?.let { items ->
+            diffChapters(
+                previousFingerprints = existing.knownChapterFingerprints,
+                previousTitles = existing.knownChapterTitles,
+                incomingChapters = items,
+            )
+        }
+
+        val effectiveCount = diffTriple?.first?.uniqueCount ?: latestChapterCount
+        val hasMoreChapters: Boolean
+        val hasNewLatestTitle: Boolean
+
+        if (diffTriple != null && existing.knownChapterFingerprints.isNotEmpty()) {
+            val summary = diffTriple.first
+            // Fingerprint diff prevents reordered old chapters from ever looking new.
+            hasMoreChapters = summary.newChapterCount > 0
+            hasNewLatestTitle = false
+        } else {
+            hasMoreChapters = prevCount > 0 && effectiveCount > prevCount
+            hasNewLatestTitle = prevCount > 0 &&
+                effectiveCount >= prevCount &&
+                cleanLatestName != null &&
+                prevLatest.isNotEmpty() &&
+                !cleanLatestName.equals(prevLatest, ignoreCase = true)
+        }
 
         val updatedNovel = existing.copy(
             posterUrl = posterUrl ?: existing.posterUrl,
-            lastKnownChapterCount = maxOf(prevCount, latestChapterCount),
+            lastKnownChapterCount = maxOf(prevCount, effectiveCount),
             lastKnownLatestChapter = cleanLatestName ?: existing.lastKnownLatestChapter,
             lastCheckedAtMs = nowMs,
+            lastSuccessfulCheckAtMs = nowMs,
             lastUpdatedAtMs = if (hasMoreChapters || hasNewLatestTitle) nowMs else existing.lastUpdatedAtMs,
             lastError = null,
+            knownChapterFingerprints = diffTriple?.second ?: existing.knownChapterFingerprints,
+            knownChapterTitles = diffTriple?.third ?: existing.knownChapterTitles,
+            missingChapterCount = diffTriple?.first?.missingChapterCount ?: existing.missingChapterCount,
+            changedTitleCount = diffTriple?.first?.changedTitleCount ?: existing.changedTitleCount,
+            duplicateChapterCount = diffTriple?.first?.duplicateChapterCount ?: existing.duplicateChapterCount,
         )
         val updatedFollowed = snapshot.followed.map { if (it.key == novelKey) updatedNovel else it }
 
@@ -272,7 +423,7 @@ object UpdateCenterEngine {
 
         val candidateId = makeEntryId(
             novelKey = novelKey,
-            newCount = latestChapterCount,
+            newCount = effectiveCount,
             latestChapterName = cleanLatestName,
             latestChapterUrl = latestChapterUrl,
         )
@@ -590,6 +741,7 @@ object UpdateCenterStore {
                     posterUrl = response.posterUrl,
                     nowMs = now,
                     error = error,
+                    chapterItems = response.data.map { ChapterSnapshotItem(url = it.url, title = it.name) },
                 )
                 is EpubResponse -> UpdateCenterEngine.applyRecordCheck(
                     snapshot = current,
@@ -600,6 +752,7 @@ object UpdateCenterStore {
                     posterUrl = response.posterUrl,
                     nowMs = now,
                     error = error,
+                    chapterItems = response.downloadLinks.map { ChapterSnapshotItem(url = it.url, title = it.name) },
                 )
                 else -> UpdateCenterEngine.applyRecordCheck(
                     snapshot = current,
@@ -629,6 +782,24 @@ object UpdateCenterStore {
             }.onFailure { logError(it) }
         }
         return emitted
+    }
+
+    fun markEntriesNotified(
+        context: Context,
+        entries: List<ChapterUpdateEntry>,
+    ): UpdateCenterSnapshot = mutate(context) { current ->
+        val byNovel = entries.associateBy { it.novelKey }
+        current.copy(
+            followed = current.followed.map { novel ->
+                val notified = byNovel[novel.key]
+                if (notified != null) novel.copy(lastNotifiedEntryId = notified.id) else novel
+            }
+        )
+    }
+
+    fun getFollowedNovel(context: Context, apiName: String, url: String): FollowedNovel? {
+        val key = UpdateCenterEngine.novelKey(apiName, url)
+        return ensureLoaded(context).followed.firstOrNull { it.key == key }
     }
 
     fun markRunCompleted(context: Context, lastError: String? = null): UpdateCenterSnapshot =

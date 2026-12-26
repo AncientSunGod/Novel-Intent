@@ -1625,6 +1625,7 @@ class ReadActivityViewModel : ViewModel() {
 
     fun init(book: AbstractBook, context: Context) {
         this.book = book
+        applyNovelTtsPrefsIfAny(context)
         val sourceName = (book as? QuickBook)?.data?.meta?.apiName ?: "Local EPUB"
         CrashLog.updateContext(
             "Reader active; source=$sourceName; textReplacementRules=${getTextReplacements().size}"
@@ -1802,6 +1803,107 @@ class ReadActivityViewModel : ViewModel() {
 
     private val ttsThreadMutex = Mutex()
 
+    fun getNovelTtsPrefs(): PerNovelTtsPrefs? {
+        val ctx = context ?: return null
+        if (!::book.isInitialized) return null
+        return AdvancedTtsStore.getNovelPrefs(ctx, book.title())
+    }
+
+    fun applyNovelTtsPrefsIfAny(ctx: Context) {
+        if (!::book.isInitialized) return
+        val saved = AdvancedTtsStore.getNovelPrefs(ctx, book.title()) ?: return
+        ttsSpeed = saved.speed
+        ttsPitch = saved.pitch
+        if (saved.engine == EdgeTtsConstants.ENGINE_EDGE) {
+            BaseApplication.setKey(EPUB_TTS_ENGINE, EdgeTtsConstants.ENGINE_EDGE)
+            BaseApplication.setKey(EPUB_EDGE_VOICE, saved.edgeVoice)
+        } else {
+            BaseApplication.setKey(EPUB_TTS_ENGINE, EdgeTtsConstants.ENGINE_SYSTEM)
+            if (!saved.systemVoice.isNullOrBlank()) {
+                BaseApplication.setKey(EPUB_VOICE, saved.systemVoice)
+            }
+        }
+    }
+
+    fun saveCurrentTtsAsNovelDefault(): Boolean {
+        val ctx = context ?: return false
+        if (!::book.isInitialized) return false
+        val engine = if (isEdgeTTSEngine()) EdgeTtsConstants.ENGINE_EDGE else EdgeTtsConstants.ENGINE_SYSTEM
+        val prefs = PerNovelTtsPrefs(
+            engine = engine,
+            edgeVoice = getSelectedEdgeTTSVoiceName(),
+            systemVoice = BaseApplication.getKey<String>(EPUB_VOICE),
+            speed = ttsSpeed,
+            pitch = ttsPitch,
+        )
+        AdvancedTtsStore.saveNovelPrefs(ctx, book.title(), prefs)
+        return true
+    }
+
+    fun clearNovelTtsOverride() {
+        val ctx = context ?: return
+        if (!::book.isInitialized) return
+        AdvancedTtsStore.clearNovelPrefs(ctx, book.title())
+    }
+
+    fun getLastSpokenSentenceResume(): SentenceResumePoint? {
+        val ctx = context ?: return null
+        if (!::book.isInitialized) return null
+        return AdvancedTtsStore.getResumePoint(ctx, book.title())
+    }
+
+    fun resumeFromLastSpokenSentence(): Boolean {
+        val resume = getLastSpokenSentenceResume() ?: return false
+        if (!::book.isInitialized || book.size() <= 0) return false
+        val safeTarget = ReaderIntelligenceEngine.resolvePassagePosition(
+            targetChapterIndex = resume.chapterIndex,
+            targetCharOffset = resume.startChar,
+            totalChapters = book.size(),
+        ) ?: return false
+        seekToChapterAndChar(safeTarget.first, safeTarget.second, startTtsAfter = true)
+        return true
+    }
+
+    fun getCurrentBookNovelKey(): String {
+        if (!::book.isInitialized) return ""
+        val url = (book as? QuickBook)?.data?.meta?.let { meta ->
+            chaptersTitlesInternal.firstOrNull()?.let { null } ?: meta.name
+        }
+        return ReaderIntelligenceEngine.makeNovelKey(book.title(), null)
+    }
+
+    fun getCurrentBookTitle(): String {
+        return if (::book.isInitialized) book.title() else ""
+    }
+
+    fun getCurrentChapterTitleString(context: Context, index: Int = currentIndex): String {
+        if (!::book.isInitialized) return "Chapter ${index + 1}"
+        val safeIdx = index.coerceIn(0, (book.size() - 1).coerceAtLeast(0))
+        return runCatching { book.getChapterTitle(safeIdx).asString(context) }
+            .getOrElse { "Chapter ${safeIdx + 1}" }
+    }
+
+    fun getCurrentChapterCount(): Int {
+        return if (::book.isInitialized) book.size() else 0
+    }
+
+    fun getCurrentChapterTextBlocks(): List<Triple<Int, Int, String>> {
+        val items = _text.value ?: return emptyList()
+        return items.filterIsInstance<TextSpan>().map { span ->
+            Triple(span.index, span.start, span.text.toString())
+        }
+    }
+
+    fun getCurrentScrollPosition(): ScrollIndex? {
+        return desiredIndex ?: ScrollIndex(currentIndex, 0, 0)
+    }
+
+    fun cancelTtsSleepTimer() {
+        ttsTimer = 0L
+        ttsSleepMode = TtsSleepTimerMode.OFF
+        ttsTimeRemaining.postValue(null)
+    }
+
     fun startTTSWorker() = ioSafe {
         TTSNotificationService.start(this@ReadActivityViewModel, context ?: return@ioSafe)
     }
@@ -1811,7 +1913,10 @@ class ReadActivityViewModel : ViewModel() {
         try {
             val ttsStartTime = System.currentTimeMillis()
             var ttsEndTime = ttsStartTime + ttsTimer
-            val ttsHasTimer = ttsEndTime > ttsStartTime
+            val ttsHasTimer = ttsSleepMode == TtsSleepTimerMode.DURATION && ttsEndTime > ttsStartTime
+            if (!ttsHasTimer) {
+                ttsTimeRemaining.postValue(null)
+            }
 
             val dIndex = desiredTTSIndex ?: desiredIndex ?: return@coroutineScope
 
@@ -1938,6 +2043,7 @@ class ReadActivityViewModel : ViewModel() {
                         _ttsLine.postValue(line)
 
                         // wait for next line
+                        var wasInterrupted = false
                         val waitFor = ttsSession.speak(
                             line,
                             nextLine
@@ -1952,7 +2058,21 @@ class ReadActivityViewModel : ViewModel() {
                         ttsSession.waitForOr(waitFor, {
                             currentTTSStatus != TTSHelper.TTSStatus.IsRunning || pendingTTSSkip != 0
                         }) {
+                            wasInterrupted = true
                             notify()
+                        }
+
+                        if (ttsSession.isValidTTS() && !wasInterrupted && pendingTTSSkip == 0 && ::book.isInitialized) {
+                            val appCtx = context
+                            if (appCtx != null) {
+                                AdvancedTtsTextProcessor.makeResumePoint(
+                                    chapterIndex = index,
+                                    startChar = line.startChar,
+                                    rawText = line.speakOutMsg,
+                                )?.let { pt ->
+                                    AdvancedTtsStore.saveResumePoint(appCtx, book.title(), pt)
+                                }
+                            }
                         }
 
                         // wait for pause
@@ -1984,6 +2104,18 @@ class ReadActivityViewModel : ViewModel() {
                     // this may case a bug where you cant seek back if the entire chapter is none
                     // but this is better than restarting the chapter
                     if (ttsInnerIndex > 0 || lines.isEmpty()) {
+                        if (ttsSleepMode == TtsSleepTimerMode.END_OF_CHAPTER) {
+                            ttsSleepMode = TtsSleepTimerMode.OFF
+                            ttsTimeRemaining.postValue(null)
+                            showToast("TTS sleep timer: Stopped at end of chapter")
+                            currentTTSStatus = TTSHelper.TTSStatus.IsStopped
+                            break
+                        }
+                        if (!ttsAutoNextChapter) {
+                            showToast("Reached end of chapter")
+                            currentTTSStatus = TTSHelper.TTSStatus.IsStopped
+                            break
+                        }
                         // goto next chapter and set inner to 0
                         index++
                         ttsInnerIndex = 0
@@ -2095,6 +2227,42 @@ class ReadActivityViewModel : ViewModel() {
     fun scrollToDesired(scrollIndex: ScrollIndex) {
         changeIndex(scrollIndex)
         updateReadArea(seekToDesired = true)
+    }
+
+    fun seekToChapterAndChar(
+        index: Int,
+        charOffset: Int,
+        startTtsAfter: Boolean = false,
+    ) = ioSafe {
+        if (!::book.isInitialized || index < 0 || index >= book.size()) return@ioSafe
+        val safeChar = charOffset.coerceAtLeast(0)
+
+        if (!startTtsAfter && currentTTSStatus != TTSHelper.TTSStatus.IsStopped) {
+            currentTTSStatus = TTSHelper.TTSStatus.IsStopped
+        }
+
+        _loadingStatus.postValue(Resource.Loading())
+        pendingSeekChapterIndex = index
+        requested += index
+        loadIndividualChapter(index, notify = false, postLoading = true)
+
+        val scrollTarget = ScrollIndex(index, 0, safeChar)
+        setKey(EPUB_CURRENT_POSITION, book.title(), index)
+        setKey(EPUB_CURRENT_POSITION_SCROLL_CHAR, book.title(), safeChar)
+
+        desiredIndex = scrollTarget
+        currentIndex = index
+        desiredTTSIndex = scrollTarget
+
+        updateReadArea(seekToDesired = true)
+        _chapterTile.postValue(chaptersTitlesInternal[index])
+
+        viewModelScope.launch(Dispatchers.IO) {
+            updateIndexAsync(index, notify = true, includePrevious = false)
+        }
+        if (startTtsAfter) {
+            startTTS()
+        }
     }
 
     fun seekToChapter(index: Int) = ioSafe {
@@ -2382,6 +2550,20 @@ class ReadActivityViewModel : ViewModel() {
     var ttsTimer by PreferenceDelegateLiveView(
         EPUB_SLEEP_TIMER, 0, Long::class, ttsTimerLive
     )
+
+    val ttsAutoNextChapterLive: MutableLiveData<Boolean> = MutableLiveData(true)
+    var ttsAutoNextChapter by PreferenceDelegateLiveView(
+        EPUB_TTS_AUTO_NEXT_CHAPTER, true, Boolean::class, ttsAutoNextChapterLive
+    )
+
+    private var ttsSleepModeKey by PreferenceDelegate(
+        EPUB_TTS_SLEEP_MODE, TtsSleepTimerMode.OFF.prefValue, String::class
+    )
+    var ttsSleepMode: TtsSleepTimerMode
+        get() = TtsSleepTimerMode.fromPref(ttsSleepModeKey)
+        set(value) {
+            ttsSleepModeKey = value.prefValue
+        }
 
     val ttsTimeRemaining: MutableLiveData<Long?> = MutableLiveData(null)
 

@@ -231,19 +231,25 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
         val tts = requireTTS(action) ?: return null
 
+        val spokenCurrent = AdvancedTtsTextProcessor.cleanSpokenText(line.speakOutMsg)
+        if (spokenCurrent.isEmpty()) {
+            return null
+        }
+        val spokenNext = next?.let { AdvancedTtsTextProcessor.cleanSpokenText(it.speakOutMsg) }?.takeIf { it.isNotEmpty() }
+
         val queue = TTSQueue
         val ret = if (queue?.first == line) {
             queue.second
         } else {
             TTSQueueId++
-            tts.speak(line.speakOutMsg, TextToSpeech.QUEUE_FLUSH, null, TTSQueueId.toString())
+            tts.speak(spokenCurrent, TextToSpeech.QUEUE_FLUSH, null, TTSQueueId.toString())
             TTSQueueId
         }
 
-        if (next != null) {
+        if (next != null && spokenNext != null) {
             TTSQueueId++
             TTSQueue = next to TTSQueueId
-            tts.speak(next.speakOutMsg, TextToSpeech.QUEUE_ADD, null, TTSQueueId.toString())
+            tts.speak(spokenNext, TextToSpeech.QUEUE_ADD, null, TTSQueueId.toString())
         }
         return ret
     }
@@ -255,15 +261,22 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     ): Int? {
         edgeLastError = false
         val voiceName = getSelectedEdgeVoiceName()
+        val spokenCurrent = AdvancedTtsTextProcessor.cleanSpokenText(line.speakOutMsg)
+        if (spokenCurrent.isEmpty()) {
+            return null
+        }
 
         // Prefetch the next sentence in parallel while we synthesize/play the current one
-        next?.let {
-            edgeSynthesizer.prefetch(it.speakOutMsg, voiceName, speed, pitch)
+        next?.let { nextLine ->
+            val spokenNext = AdvancedTtsTextProcessor.cleanSpokenText(nextLine.speakOutMsg)
+            if (spokenNext.isNotEmpty()) {
+                edgeSynthesizer.prefetch(spokenNext, voiceName, speed, pitch)
+            }
         }
 
         val audioBytes = try {
             edgeSynthesizer.synthesize(
-                text = line.speakOutMsg,
+                text = spokenCurrent,
                 voice = voiceName,
                 speed = speed,
                 pitch = pitch,

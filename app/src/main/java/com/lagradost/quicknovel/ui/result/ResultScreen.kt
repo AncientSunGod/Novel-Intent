@@ -841,6 +841,152 @@ object ResultScreen {
                     }
                 )
             }
+            is ResultDialog.UpdateTracker -> {
+                val tracked = dialog.novel
+                val glassStyle = LocalGlassStyle.current
+                val dialogShape = GlassCardShape()
+                val fmtTime: (Long?) -> String = { ms ->
+                    if (ms == null || ms <= 0L) {
+                        "Never"
+                    } else {
+                        android.text.format.DateUtils.getRelativeTimeSpanString(
+                            ms,
+                            System.currentTimeMillis(),
+                            android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                        ).toString()
+                    }
+                }
+                EnableDialogWindowBlur()
+                AlertDialog(
+                    onDismissRequest = { onAction(DismissDialog) },
+                    containerColor = crystalDialogContainerColor(),
+                    shape = dialogShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(
+                            shape = dialogShape,
+                            borderAlpha = (glassStyle.borderAlpha * 1.15f).coerceAtLeast(0.16f),
+                            accentGlow = true,
+                        ),
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Chapter Tracker",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = tracked.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (!tracked.lastKnownLatestChapter.isNullOrBlank()) {
+                                Text(
+                                    text = "Latest: ${tracked.lastKnownLatestChapter}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = "Known chapters: ${tracked.lastKnownChapterCount}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "Last checked: ${fmtTime(tracked.lastCheckedAtMs)}\nLast successful: ${fmtTime(tracked.lastSuccessfulCheckAtMs)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (tracked.missingChapterCount > 0 || tracked.changedTitleCount > 0 || tracked.duplicateChapterCount > 0) {
+                                val parts = buildList {
+                                    if (tracked.changedTitleCount > 0) add("${tracked.changedTitleCount} renamed")
+                                    if (tracked.missingChapterCount > 0) add("${tracked.missingChapterCount} missing")
+                                    if (tracked.duplicateChapterCount > 0) add("${tracked.duplicateChapterCount} duplicate")
+                                }
+                                Text(
+                                    text = "Diff notes: ${parts.joinToString(" • ")}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (!tracked.lastError.isNullOrBlank()) {
+                                Text(
+                                    text = "Last error: ${tracked.lastError}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                            if (!dialog.statusMessage.isNullOrBlank()) {
+                                Text(
+                                    text = dialog.statusMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Notifications",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = if (tracked.notifyEnabled) "Alert when new chapters arrive" else "Check quietly in Update Centre",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = tracked.notifyEnabled,
+                                    onCheckedChange = { enabled ->
+                                        onAction(ResultPageAction.SetFollowNotifications(enabled))
+                                    },
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = { onAction(ResultPageAction.CheckUpdateNow) },
+                            enabled = !dialog.isChecking,
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            if (dialog.isChecking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(if (dialog.isChecking) "Checking..." else "Check now")
+                        }
+                    },
+                    dismissButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = { onAction(ResultPageAction.UnfollowNovel) }) {
+                                Text("Unfollow", color = MaterialTheme.colorScheme.error)
+                            }
+                            TextButton(onClick = { onAction(DismissDialog) }) {
+                                Text("Close")
+                            }
+                        }
+                    },
+                )
+            }
             is ResultDialog.Migrate -> {
                 var queryDraft by remember(dialog.sourceUrl) { mutableStateOf(dialog.query) }
                 val glassStyle = LocalGlassStyle.current
