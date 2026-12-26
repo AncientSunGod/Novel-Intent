@@ -3,6 +3,7 @@ package com.lagradost.quicknovel
 import com.lagradost.quicknovel.ui.download.CategoryPack
 import com.lagradost.quicknovel.ui.download.CategoryPackNovel
 import com.lagradost.quicknovel.ui.download.NeoNexusPackEngine
+import com.lagradost.quicknovel.util.MigrationResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -216,14 +217,19 @@ class NeoNexusPackStoreTest {
 
         val migrated = NeoNexusPackEngine.applyMigrationToPacks(
             packs = listOf(unlockedPack, lockedPack),
-            oldUrl = "https://old.example/villain-clan",
-            oldApiName = "novelarrow",
-            newUrl = "https://new.example/villain-clan",
-            newApiName = "NovelBin",
-            newId = 999,
-            newName = "Turns Out, I'm In A Villain Clan!",
-            newPosterUrl = "https://new.example/cover1.jpg",
-            totalChapters = 250,
+            sourceId = 101,
+            sourceUrl = "https://old.example/villain-clan",
+            sourceApiName = "Novel Arrow",
+            migration = MigrationResult(
+                newId = 999,
+                newApiName = "NovelBin",
+                newUrl = "https://new.example/villain-clan",
+                newName = "Turns Out, I'm In A Villain Clan!",
+                totalChapters = 250,
+                matchedChapterIndex = null,
+                removedOldEntry = true,
+            ),
+            newPoster = "https://new.example/cover1.jpg",
             targetPackId = null,
         )
 
@@ -231,6 +237,7 @@ class NeoNexusPackStoreTest {
         assertEquals("https://new.example/villain-clan", updatedUnlocked.source)
         assertEquals("NovelBin", updatedUnlocked.apiName)
         assertEquals(999, updatedUnlocked.id)
+        assertEquals("https://new.example/cover1.jpg", updatedUnlocked.poster)
         assertEquals(250, updatedUnlocked.totalChapters)
         assertEquals(12, updatedUnlocked.lastChaptersRead)
 
