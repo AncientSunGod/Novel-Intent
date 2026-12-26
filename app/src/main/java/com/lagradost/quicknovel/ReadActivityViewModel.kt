@@ -691,8 +691,18 @@ class ReadActivityViewModel : ViewModel() {
     var currentIndex = Int.MIN_VALUE
         private set
 
+    /**
+     * Guards against stale RecyclerView scroll callbacks overwriting currentIndex /
+     * saved progress back to an earlier chapter while an explicit open or seek is settling.
+     */
+    @Volatile
+    private var pendingSeekChapterIndex: Int? = null
 
-
+    fun markSeekSettled(index: Int? = null) {
+        if (index == null || pendingSeekChapterIndex == index) {
+            pendingSeekChapterIndex = null
+        }
+    }
 
     /** lower padding for preloading current-chapterPaddingBottom*/
     private var initPaddingBottom = 1//these are to reduce loadings times
@@ -762,12 +772,18 @@ class ReadActivityViewModel : ViewModel() {
         index: Int,
         notify: Boolean = true,
         postLoading: Boolean = false,
+        includePrevious: Boolean = true,
     ) {
-        val range =
-            if(!notify) (index - initPaddingBottom..index + initPaddingTop)
-            else (index - chapterPaddingBottom..index + chapterPaddingTop)
+        val bottomPadding = if (!notify) initPaddingBottom else chapterPaddingBottom
+        val topPadding = if (!notify) initPaddingTop else chapterPaddingTop
+        val orderedIndices = buildPreloadChapterOrder(
+            centerIndex = index,
+            paddingBottom = bottomPadding,
+            paddingTop = topPadding,
+            includePrevious = includePrevious,
+        )
 
-        for (idx in range) {
+        for (idx in orderedIndices) {
             requested += idx
             loadIndividualChapter(idx, notify = notify, postLoading = postLoading)
             val hitChallenge = chapterMutex.withLock {
@@ -776,19 +792,23 @@ class ReadActivityViewModel : ViewModel() {
             }
             if (hitChallenge) break
         }
-
     }
 
-    private fun updateIndex(index: Int) {
-        val range = (index - chapterPaddingBottom .. index + chapterPaddingTop)
-        val needToLoad = range.any { !requested.contains(it) }
+    private fun updateIndex(index: Int, includePrevious: Boolean = true) {
+        val orderedIndices = buildPreloadChapterOrder(
+            centerIndex = index,
+            paddingBottom = chapterPaddingBottom,
+            paddingTop = chapterPaddingTop,
+            includePrevious = includePrevious,
+        )
+        val needToLoad = orderedIndices.any { !requested.contains(it) }
         if (needToLoad)
             ioSafe {
-                updateIndexAsync(index)
+                updateIndexAsync(index, includePrevious = includePrevious)
             }
     }
 
-    fun onScroll(visibility: ScrollVisibilityIndex?) {
+    fun onScroll(visibility: ScrollVisibilityIndex?, allowPreviousPreload: Boolean = false) {
         if (visibility == null) return
         // dynamically increase padding in case of very small chapters with a maximum of 10 chapters
         val first = visibility.firstInMemory.index
@@ -798,6 +818,15 @@ class ReadActivityViewModel : ViewModel() {
         val current = currentIndex
 
         val save = visibility.firstFullyVisible ?: visibility.firstInMemory
+        val pendingTarget = pendingSeekChapterIndex
+        if (pendingTarget != null) {
+            if (save.index != pendingTarget) {
+                // Ignore stale pre-layout scroll events that still point at a neighbouring chapter.
+                return
+            }
+            pendingSeekChapterIndex = null
+        }
+
         desiredTTSIndex = visibility.firstFullyVisibleUnderLine?.toScroll()
         changeIndex(save.toScroll())
 
@@ -805,9 +834,9 @@ class ReadActivityViewModel : ViewModel() {
         if (current != save.index)
             updateReadArea()
 
-        // load forwards and backwards
-        updateIndex(visibility.firstInMemory.index)
-        updateIndex(visibility.lastInMemory.index)
+        // Only preload previous chapter(s) when the user explicitly scrolls upward.
+        updateIndex(visibility.firstInMemory.index, includePrevious = allowPreviousPreload)
+        updateIndex(visibility.lastInMemory.index, includePrevious = false)
     }
 
     private fun chapterIdxToSpanDisplay(index: Int): List<SpanDisplay> {
@@ -877,16 +906,21 @@ class ReadActivityViewModel : ViewModel() {
         when (readerType) {
             ReadingType.DEFAULT, ReadingType.INF_SCROLL -> {
                 for (idx in cIndex - chapterPaddingBottom..cIndex + chapterPaddingTop) {
-                    if (idx < chaptersTitlesInternal.size && idx >= 0)
-                        chapters.add(
-                            ChapterStartSpanned(
-                                idx,
-                                0,
-                                chaptersTitlesInternal[idx],
-                                canReload
+                    val spansForIdx = chapterIdxToSpanDisplay(idx)
+                    // Avoid prepending an unloaded previous-chapter header above the opened chapter.
+                    if (idx == cIndex || spansForIdx.isNotEmpty()) {
+                        if (idx < chaptersTitlesInternal.size && idx >= 0) {
+                            chapters.add(
+                                ChapterStartSpanned(
+                                    idx,
+                                    0,
+                                    chaptersTitlesInternal[idx],
+                                    canReload
+                                )
                             )
-                        )
-                    chapters.addAll(chapterIdxToSpanDisplay(idx))
+                        }
+                        chapters.addAll(spansForIdx)
+                    }
                 }
             }
 
@@ -1550,14 +1584,15 @@ class ReadActivityViewModel : ViewModel() {
                         EPUB_CURRENT_POSITION_SCROLL_CHAR, book.title()
                     ) ?: 0
                     val innerIndex = innerCharToIndex(currentIndex, char) ?: 0
+                    pendingSeekChapterIndex = currentIndex
                     changeIndex(ScrollIndex(currentIndex, innerIndex, char))
                     updateReadArea(seekToDesired = true)
 
-                    // Neighbouring chapters are preloaded only after the first chapter has
-                    // been handed to the adapter, so they cannot delay the initial render.
+                    // Preload forward chapters only after the first chapter is rendered;
+                    // previous chapters load on demand when the user scrolls up.
                     val initialIndex = currentIndex
                     viewModelScope.launch(Dispatchers.IO) {
-                        updateIndexAsync(initialIndex, notify = true)
+                        updateIndexAsync(initialIndex, notify = true, includePrevious = false)
                     }
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
@@ -2073,9 +2108,11 @@ class ReadActivityViewModel : ViewModel() {
 
         // set loading
         _loadingStatus.postValue(Resource.Loading())
+        pendingSeekChapterIndex = index
 
-        // load the chapters
-        updateIndexAsync(index, notify = false, postLoading = true)
+        // Load the requested chapter first (without auto-loading the previous chapter above it)
+        requested += index
+        loadIndividualChapter(index, notify = false, postLoading = true)
         // set the keys
         setKey(EPUB_CURRENT_POSITION, book.title(), index)
         setKey(EPUB_CURRENT_POSITION_SCROLL_CHAR, book.title(), 0)
@@ -2089,6 +2126,11 @@ class ReadActivityViewModel : ViewModel() {
         updateReadArea(seekToDesired = true)
         // update the view
         _chapterTile.postValue(chaptersTitlesInternal[index])
+
+        // Preload ahead asynchronously after rendering the target chapter
+        viewModelScope.launch(Dispatchers.IO) {
+            updateIndexAsync(index, notify = true, includePrevious = false)
+        }
         //_loadingStatus.postValue(Resource.Success(true))
     }
 

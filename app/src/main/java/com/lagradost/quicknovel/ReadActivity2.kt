@@ -673,6 +673,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         return lines
     }
 
+    private var userScrolledUpInReader: Boolean = false
+
     private fun postLines(lines: ArrayList<TextVisualLine>) {
         // RecyclerView can dispatch its initial layout callbacks before the async book
         // loader has constructed the book and renderer. Ignore those callbacks safely.
@@ -696,7 +698,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 lastHalfVisible = lines.firstOrNull {
                     it.bottom >= bottomY
                 },
-            )
+            ),
+            allowPreviousPreload = userScrolledUpInReader,
         )
     }
 
@@ -2091,15 +2094,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         observe(viewModel.chaptersTitles) { titles ->
             binding.readActionChapters.setOnClickListener {
                 val palette = buildReaderDialogPalette()
-                val currentChapter = viewModel.desiredIndex?.index
-                val validChapter =
-                    currentChapter != null && currentChapter >= 0 && currentChapter < titles.size
+                val rawCurrent = viewModel.desiredIndex?.index ?: viewModel.currentIndex
+                val currentChapter = rawCurrent.takeIf { it in titles.indices }
+                val validChapter = currentChapter != null
 
                 val headerView = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(20.toPx, 18.toPx, 20.toPx, 12.toPx)
                     addView(android.widget.TextView(this@ReadActivity2).apply {
-                        text = if (validChapter) {
+                        text = if (currentChapter != null) {
                             titles[currentChapter].asString(this@ReadActivity2)
                         } else {
                             getString(R.string.select_chapter)
@@ -2111,7 +2114,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                     addView(android.widget.TextView(this@ReadActivity2).apply {
-                        text = if (validChapter) {
+                        text = if (currentChapter != null) {
                             "Chapter ${currentChapter + 1} of ${titles.size}"
                         } else {
                             "${titles.size} chapters"
@@ -2141,7 +2144,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         parent: android.view.ViewGroup,
                     ): View {
                         val row = super.getView(position, convertView, parent) as android.widget.TextView
-                        val isCurrent = validChapter && position == currentChapter
+                        val isCurrent = currentChapter != null && position == currentChapter
                         row.setTextColor(if (isCurrent) palette.accentColor else palette.textColor)
                         row.setTypeface(
                             null,
@@ -2167,26 +2170,249 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     }
                 }
 
+                val container = FrameLayout(this)
+                val maxListHeight = (resources.displayMetrics.heightPixels * 0.62f).roundToInt()
+
+                val listView = android.widget.ListView(this).apply {
+                    adapter = arrayAdapter
+                    choiceMode = AbsListView.CHOICE_MODE_SINGLE
+                    divider = android.graphics.drawable.ColorDrawable(palette.subtleDividerColor)
+                    dividerHeight = 1.toPx
+                    setPadding(12.toPx, 4.toPx, 32.toPx, 8.toPx)
+                    clipToPadding = false
+                    isVerticalScrollBarEnabled = false
+                    isFastScrollEnabled = false
+                }
+                container.addView(
+                    listView,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        maxListHeight,
+                    ),
+                )
+
+                val trackMarginV = 10.toPx
+                val railWidth = 34.toPx
+                val thumbIdleWidth = 7.toPx
+                val thumbActiveWidth = 11.toPx
+                val thumbHeight = 46.toPx
+
+                val trackView = View(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 4.toPx.toFloat()
+                        setColor(palette.subtleDividerColor)
+                    }
+                }
+
+                val thumbDrawable = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 12.toPx.toFloat()
+                    setColor(palette.accentColor)
+                    setStroke(1.toPx, palette.activeRowBorderColor)
+                }
+
+                val thumbView = View(this).apply {
+                    background = thumbDrawable
+                    alpha = 0.88f
+                }
+
+                val rail = FrameLayout(this).apply {
+                    visibility = if (chapterLabels.size > 1) View.VISIBLE else View.GONE
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Scroll chapters"
+                    addView(
+                        trackView,
+                        FrameLayout.LayoutParams(
+                            3.toPx,
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            android.view.Gravity.CENTER_HORIZONTAL,
+                        ),
+                    )
+                    addView(
+                        thumbView,
+                        FrameLayout.LayoutParams(
+                            thumbIdleWidth,
+                            thumbHeight,
+                            android.view.Gravity.CENTER_HORIZONTAL or android.view.Gravity.TOP,
+                        ),
+                    )
+                }
+                container.addView(
+                    rail,
+                    FrameLayout.LayoutParams(
+                        railWidth,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.view.Gravity.END,
+                    ).apply {
+                        topMargin = trackMarginV
+                        bottomMargin = trackMarginV
+                        marginEnd = 4.toPx
+                    },
+                )
+
+                val bubbleView = android.widget.TextView(this).apply {
+                    visibility = View.GONE
+                    alpha = 0f
+                    setTextColor(palette.textColor)
+                    textSize = 12.5f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    maxWidth = 220.toPx
+                    setPadding(12.toPx, 7.toPx, 12.toPx, 7.toPx)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 14.toPx.toFloat()
+                        setColor(palette.surfaceColor)
+                        setStroke(1.toPx, palette.accentColor)
+                    }
+                    elevation = 6.toPx.toFloat()
+                }
+                container.addView(
+                    bubbleView,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.END or android.view.Gravity.TOP,
+                    ).apply {
+                        topMargin = trackMarginV
+                        marginEnd = railWidth + 10.toPx
+                    },
+                )
+
+                var isDraggingThumb = false
+
+                fun updateThumbAndBubble(targetFraction: Float, showBubbleForIndex: Int? = null) {
+                    val usableHeight = (rail.height - thumbHeight).coerceAtLeast(1)
+                    val thumbTop = (targetFraction.coerceIn(0f, 1f) * usableHeight)
+                    thumbView.translationY = thumbTop
+                    if (showBubbleForIndex != null && chapterLabels.isNotEmpty()) {
+                        val safeIdx = showBubbleForIndex.coerceIn(0, chapterLabels.lastIndex)
+                        val titleSnippet = chapterLabels[safeIdx].take(26)
+                        bubbleView.text = "${safeIdx + 1}/${chapterLabels.size} · $titleSnippet"
+                        val measuredBubbleH = bubbleView.height.takeIf { it > 0 } ?: 32.toPx
+                        val bubbleTop = (thumbTop + (thumbHeight - measuredBubbleH) / 2f)
+                            .coerceIn(0f, (rail.height - measuredBubbleH).coerceAtLeast(0).toFloat())
+                        bubbleView.translationY = bubbleTop
+                        if (bubbleView.visibility != View.VISIBLE) {
+                            bubbleView.visibility = View.VISIBLE
+                            bubbleView.animate().alpha(1f).setDuration(90L).start()
+                        }
+                    }
+                }
+
+                fun syncThumbFromList() {
+                    if (isDraggingThumb || chapterLabels.size <= 1 || rail.height <= 0) return
+                    val first = listView.firstVisiblePosition
+                    val visible = listView.childCount
+                    val maxFirst = (chapterLabels.size - visible).coerceAtLeast(1)
+                    val frac = (first.toFloat() / maxFirst.toFloat()).coerceIn(0f, 1f)
+                    updateThumbAndBubble(frac)
+                }
+
+                listView.setOnScrollListener(object : AbsListView.OnScrollListener {
+                    override fun onScrollStateChanged(view: AbsListView?, scrollState: Int) {}
+                    override fun onScroll(
+                        view: AbsListView?,
+                        firstVisibleItem: Int,
+                        visibleItemCount: Int,
+                        totalItemCount: Int,
+                    ) {
+                        syncThumbFromList()
+                    }
+                })
+
+                rail.setOnTouchListener { view, event ->
+                    if (chapterLabels.size <= 1) return@setOnTouchListener false
+                    val usableHeight = (view.height - thumbHeight).coerceAtLeast(1).toFloat()
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                            view.parent?.requestDisallowInterceptTouchEvent(true)
+                            isDraggingThumb = true
+                            val clampedY = (event.y - thumbHeight / 2f).coerceIn(0f, usableHeight)
+                            val frac = (clampedY / usableHeight).coerceIn(0f, 1f)
+                            val targetIdx = mapScrubYToChapterIndex(clampedY, usableHeight, chapterLabels.size)
+                            val lp = thumbView.layoutParams as FrameLayout.LayoutParams
+                            if (lp.width != thumbActiveWidth) {
+                                lp.width = thumbActiveWidth
+                                thumbView.layoutParams = lp
+                                thumbView.alpha = 1f
+                            }
+                            listView.setSelectionFromTop(targetIdx, 0)
+                            updateThumbAndBubble(frac, showBubbleForIndex = targetIdx)
+                            true
+                        }
+
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            isDraggingThumb = false
+                            val lp = thumbView.layoutParams as FrameLayout.LayoutParams
+                            if (lp.width != thumbIdleWidth) {
+                                lp.width = thumbIdleWidth
+                                thumbView.layoutParams = lp
+                                thumbView.alpha = 0.88f
+                            }
+                            bubbleView.animate()
+                                .alpha(0f)
+                                .setDuration(180L)
+                                .withEndAction { bubbleView.visibility = View.GONE }
+                                .start()
+                            view.performClick()
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
+
                 val dialog = AlertDialog.Builder(this, R.style.AlertDialogCustom)
                     .setCustomTitle(headerView)
+                    .setView(container)
                     .setNegativeButton(R.string.cancel) { d, _ -> d.dismiss() }
-                    .setAdapter(arrayAdapter) { _, which ->
-                        viewModel.seekToChapter(which)
-                    }
                     .create()
+
+                listView.setOnItemClickListener { _, _, which, _ ->
+                    dialog.dismiss()
+                    viewModel.seekToChapter(which)
+                }
+
+                fun centerOnCurrentChapter() {
+                    if (currentChapter == null) {
+                        syncThumbFromList()
+                        return
+                    }
+                    val offset = resolveChapterPickerScrollOffset(
+                        listHeightPx = listView.height,
+                        rowHeightPx = 56.toPx,
+                    )
+                    listView.setItemChecked(currentChapter, true)
+                    listView.setSelectionFromTop(currentChapter, offset)
+                    listView.post { syncThumbFromList() }
+                }
 
                 dialog.setOnShowListener {
                     styleCrystalGlassDialog(dialog, palette)
-                    dialog.listView?.apply {
-                        choiceMode = AbsListView.CHOICE_MODE_SINGLE
-                        divider = android.graphics.drawable.ColorDrawable(palette.subtleDividerColor)
-                        dividerHeight = 1.toPx
-                        setPadding(12.toPx, 4.toPx, 12.toPx, 8.toPx)
-                        clipToPadding = false
-                        isVerticalScrollBarEnabled = true
-                        if (validChapter) {
-                            setSelectionFromTop(currentChapter, 140.toPx)
-                            setItemChecked(currentChapter, true)
+                    if (currentChapter != null) {
+                        listView.setItemChecked(currentChapter, true)
+                    }
+                    // Wait until ListView has real measured height so AlertDialog layout never resets to index 0.
+                    var didScrollInitial = false
+                    val layoutListener = object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                        override fun onGlobalLayout() {
+                            if (listView.height > 0 && !didScrollInitial) {
+                                didScrollInitial = true
+                                listView.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                                centerOnCurrentChapter()
+                            }
+                        }
+                    }
+                    listView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+                    listView.post {
+                        if (listView.height > 0 && !didScrollInitial) {
+                            didScrollInitial = true
+                            listView.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
+                            centerOnCurrentChapter()
                         }
                     }
                 }
@@ -2369,6 +2595,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         val end = event.getY(0)
                         val dy = (end - start).div(Resources.getSystem().displayMetrics.density)
                             .coerceIn(-1.5f, 1.5f)
+                        if (dy > 0.2f && !canScrollVertically(-1) && !userScrolledUpInReader) {
+                            userScrolledUpInReader = true
+                            onScroll()
+                        }
                         // if cant scroll in the direction then translate Y with the dy
                         val translated = !canScrollVertically(-1) || !canScrollVertically(1)
                         if (translated) {
@@ -2405,6 +2635,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             addOnScrollListener(object :
                 RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    if (dy < 0) {
+                        userScrolledUpInReader = true
+                    }
                     val clampDelta = if (!isTtsAutoScrolling &&
                         shouldClampTtsDrag(viewModel.ttsScrollMode) &&
                         dy != 0
@@ -2464,25 +2697,60 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         //here inserted novel chapter text into recyclerview
         observe(viewModel.chapter) { chapter ->
+            val previousList = cachedChapter
+            val firstVisiblePosBefore = textLayoutManager.findFirstVisibleItemPosition()
+            val anchorDataIdxBefore = if (firstVisiblePosBefore != RecyclerView.NO_POSITION) {
+                (firstVisiblePosBefore - textAdapter.headers).takeIf { it in previousList.indices }
+            } else null
+            val anchorId = anchorDataIdxBefore?.let { previousList[it].id }
+            val anchorTop = if (firstVisiblePosBefore != RecyclerView.NO_POSITION) {
+                textLayoutManager.findViewByPosition(firstVisiblePosBefore)?.top ?: 0
+            } else 0
+
             cachedChapter = chapter.data
 
             if (chapter.seekToDesired || chapter.forceRefresh) {
+                if (chapter.seekToDesired) {
+                    userScrolledUpInReader = false
+                }
                 textAdapter.submitIncomparableList(chapter.data) {
                     viewModel._loadingStatus.postValue(Resource.Success(true))
                     if (chapter.seekToDesired) {
                         scrollToDesired()
-                    }
-                    onScroll()
-                    if (isSystemUiVisible) {
-                        binding.realText.post { refreshLiquidGlassBackdrops(force = true) }
+                        // Defer onScroll until RecyclerView finishes laying out at the target chapter
+                        // so a stale position-0 callback cannot overwrite currentIndex back to index - 1.
+                        binding.realText.post {
+                            viewModel.markSeekSettled()
+                            onScroll()
+                            if (isSystemUiVisible) {
+                                refreshLiquidGlassBackdrops(force = true)
+                            }
+                        }
+                    } else {
+                        onScroll()
+                        if (isSystemUiVisible) {
+                            binding.realText.post { refreshLiquidGlassBackdrops(force = true) }
+                        }
                     }
                 }
             } else {
                 textAdapter.submitList(chapter.data) {
                     viewModel._loadingStatus.postValue(Resource.Success(true))
-                    onScroll()
-                    if (isSystemUiVisible) {
-                        binding.realText.post { refreshLiquidGlassBackdrops(force = true) }
+                    // Keep the visible line locked in place if a previous chapter was inserted above it.
+                    if (anchorId != null && anchorDataIdxBefore != null) {
+                        val newDataIdx = chapter.data.indexOfFirst { it.id == anchorId }
+                        if (newDataIdx != -1 && newDataIdx != anchorDataIdxBefore) {
+                            textLayoutManager.scrollToPositionWithOffset(
+                                newDataIdx + textAdapter.headers,
+                                anchorTop,
+                            )
+                        }
+                    }
+                    binding.realText.post {
+                        onScroll()
+                        if (isSystemUiVisible) {
+                            refreshLiquidGlassBackdrops(force = true)
+                        }
                     }
                 }
             }

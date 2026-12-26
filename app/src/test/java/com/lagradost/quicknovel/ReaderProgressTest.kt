@@ -379,4 +379,54 @@ class ReaderProgressTest {
         assertEquals(false, shouldRespectDragCooldown(TtsScrollMode.CLASSIC_TOP, elapsedSinceReleaseMs = 200L))
         assertEquals(false, shouldRespectDragCooldown(TtsScrollMode.MANUAL, elapsedSinceReleaseMs = 200L))
     }
+
+    @Test
+    fun preloadOrderPrioritizesCurrentAndForwardChapters() {
+        assertEquals(
+            listOf(880, 881, 882),
+            buildPreloadChapterOrder(
+                centerIndex = 880,
+                paddingBottom = 1,
+                paddingTop = 2,
+                includePrevious = false,
+            ),
+        )
+        assertEquals(
+            listOf(880, 881, 882, 879),
+            buildPreloadChapterOrder(
+                centerIndex = 880,
+                paddingBottom = 1,
+                paddingTop = 2,
+                includePrevious = true,
+            ),
+        )
+        // Never emits negative chapter indices
+        assertEquals(
+            listOf(0, 1, 2),
+            buildPreloadChapterOrder(
+                centerIndex = 0,
+                paddingBottom = 2,
+                paddingTop = 2,
+                includePrevious = true,
+            ),
+        )
+    }
+
+    @Test
+    fun chapterPickerCenterOffsetCentersActiveRowSafely() {
+        assertEquals(272, resolveChapterPickerScrollOffset(listHeightPx = 600, rowHeightPx = 56))
+        assertEquals(0, resolveChapterPickerScrollOffset(listHeightPx = 0, rowHeightPx = 56))
+        assertEquals(0, resolveChapterPickerScrollOffset(listHeightPx = 40, rowHeightPx = 80))
+    }
+
+    @Test
+    fun scrubYMapsLinearlyAndClampsToValidChapterBounds() {
+        assertEquals(0, mapScrubYToChapterIndex(touchY = -20f, trackHeightPx = 1000f, chapterCount = 893))
+        assertEquals(0, mapScrubYToChapterIndex(touchY = 0f, trackHeightPx = 1000f, chapterCount = 893))
+        assertEquals(446, mapScrubYToChapterIndex(touchY = 500f, trackHeightPx = 1000f, chapterCount = 893))
+        assertEquals(892, mapScrubYToChapterIndex(touchY = 1000f, trackHeightPx = 1000f, chapterCount = 893))
+        assertEquals(892, mapScrubYToChapterIndex(touchY = 1500f, trackHeightPx = 1000f, chapterCount = 893))
+        assertEquals(0, mapScrubYToChapterIndex(touchY = 500f, trackHeightPx = 1000f, chapterCount = 1))
+        assertEquals(0, mapScrubYToChapterIndex(touchY = 500f, trackHeightPx = 0f, chapterCount = 893))
+    }
 }

@@ -175,3 +175,59 @@ internal fun calculateReaderBottomOverlayHeight(
     }
     return if (isOverlayVisible || isProgressBarVisible) base + safeGap else base
 }
+
+/**
+ * Returns chapter indices to preload in priority order: current chapter first,
+ * then forward chapters (next..+paddingTop), and finally previous chapters
+ * (prev..-paddingBottom) only when [includePrevious] is true.
+ */
+internal fun buildPreloadChapterOrder(
+    centerIndex: Int,
+    paddingBottom: Int,
+    paddingTop: Int,
+    includePrevious: Boolean,
+): List<Int> {
+    val result = ArrayList<Int>(paddingBottom.coerceAtLeast(0) + paddingTop.coerceAtLeast(0) + 1)
+    result.add(centerIndex)
+    val safeTop = paddingTop.coerceAtLeast(0)
+    for (offset in 1..safeTop) {
+        result.add(centerIndex + offset)
+    }
+    if (includePrevious) {
+        val safeBottom = paddingBottom.coerceAtLeast(0)
+        for (offset in 1..safeBottom) {
+            val prev = centerIndex - offset
+            if (prev >= 0) {
+                result.add(prev)
+            }
+        }
+    }
+    return result
+}
+
+/**
+ * Computes the top offset for ListView.setSelectionFromTop so the active chapter
+ * appears centered with surrounding chapters visible above and below it.
+ */
+internal fun resolveChapterPickerScrollOffset(
+    listHeightPx: Int,
+    rowHeightPx: Int,
+): Int {
+    if (listHeightPx <= 0) return 0
+    val safeRowHeight = rowHeightPx.coerceAtLeast(0)
+    return ((listHeightPx - safeRowHeight) / 2).coerceAtLeast(0)
+}
+
+/**
+ * Maps a vertical touch coordinate along a fast-scroll rail to a valid chapter index.
+ */
+internal fun mapScrubYToChapterIndex(
+    touchY: Float,
+    trackHeightPx: Float,
+    chapterCount: Int,
+): Int {
+    if (chapterCount <= 1 || trackHeightPx <= 0f) return 0
+    val fraction = (touchY / trackHeightPx).coerceIn(0f, 1f)
+    return (fraction * (chapterCount - 1)).roundToInt().coerceIn(0, chapterCount - 1)
+}
+
