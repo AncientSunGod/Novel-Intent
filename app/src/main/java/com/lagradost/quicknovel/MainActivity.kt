@@ -109,6 +109,10 @@ class MainActivity : AppCompatActivity() {
                 _mainActivity = WeakReference(value)
             }
 
+        fun setBottomNavSuppressed(suppressed: Boolean) {
+            mainActivity?.applyBottomNavSuppression(suppressed)
+        }
+
         fun loadPreviewPage(searchResponse: SearchResponse) {
             mainActivity?.loadPopup(searchResponse.url, searchResponse.apiName)
         }
@@ -356,7 +360,7 @@ class MainActivity : AppCompatActivity() {
     fun loadPopup(
         result: ImmutableSearchResponse,
     ) {
-        val api = Apis.getApiFromNameOrNull(result.apiName)
+        val api = Apis.resolveRepository(result.apiName, result.url)
         viewModel2.value =
             ResultViewModel2(
                 api = api,
@@ -364,6 +368,7 @@ class MainActivity : AppCompatActivity() {
                 initializer = result,
                 loadData = result.id == null,
                 loadingResponse = result.id == null,
+                fallbackApiName = result.apiName,
                 appSettings = AppSettings(this)
             )
     }
@@ -384,8 +389,17 @@ class MainActivity : AppCompatActivity() {
         url: String,
         apiName: String,
     ) {
-        val api = Apis.getApiFromNameOrNull(apiName) ?: return
-        viewModel2.value = ResultViewModel2(api = api, url = url, initializer = null, appSettings = AppSettings(this))
+        val api = Apis.resolveRepository(apiName, url)
+        val cachedInit = ResultViewModel2.resolveCachedInitializer(url = url, apiName = apiName)
+        viewModel2.value = ResultViewModel2(
+            api = api,
+            url = url,
+            initializer = cachedInit,
+            loadData = api != null && cachedInit == null,
+            loadingResponse = cachedInit == null,
+            fallbackApiName = apiName,
+            appSettings = AppSettings(this)
+        )
     }
 
     fun importUri(uri: Uri) = safe {
@@ -575,6 +589,14 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    private var lastNavVisible: Boolean = true
+    private var isBottomNavSuppressed: Boolean = false
+
+    fun applyBottomNavSuppression(suppressed: Boolean) {
+        isBottomNavSuppressed = suppressed
+        binding?.navView?.isVisible = lastNavVisible && !isBottomNavSuppressed
+    }
+
     private fun updateNavBar(destination: NavDestination) {
         //this.hideKeyboard()
 
@@ -588,8 +610,9 @@ class MainActivity : AppCompatActivity() {
             R.id.navigation_settings,
         ).contains(destination.id)
 
+        lastNavVisible = isNavVisible
         binding?.apply {
-            navView.isVisible = isNavVisible
+            navView.isVisible = isNavVisible && !isBottomNavSuppressed
         }
     }
 

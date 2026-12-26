@@ -170,4 +170,73 @@ class NeoNexusPackStoreTest {
             )
         )
     }
+
+    @Test
+    fun tabNameNormalizationTrimsFallsBackAndClamps() {
+        assertEquals("Collections", NeoNexusPackEngine.normalizeTabName(""))
+        assertEquals("Collections", NeoNexusPackEngine.normalizeTabName("   "))
+        assertEquals("My Shelf", NeoNexusPackEngine.normalizeTabName("  My Shelf  "))
+        val oversized = "A".repeat(60)
+        assertEquals(36, NeoNexusPackEngine.normalizeTabName(oversized).length)
+    }
+
+    @Test
+    fun applyMigrationUpdatesMatchingNovelsAndRespectsLocks() {
+        val unlockedPack = NeoNexusPackEngine.fromCategoryPack(
+            pack = CategoryPack(
+                categoryName = "Unlocked",
+                novels = listOf(
+                    CategoryPackNovel(
+                        id = 101,
+                        source = "https://old.example/villain-clan/",
+                        name = "Turns Out, I'm In A Villain Clan!",
+                        apiName = "Novel Arrow",
+                        poster = "https://old.example/cover1.jpg",
+                        lastChaptersRead = 12,
+                        readChaptersCount = 12,
+                    ),
+                ),
+            ),
+            id = "pack-unlocked",
+        )
+        val lockedPack = NeoNexusPackEngine.fromCategoryPack(
+            pack = CategoryPack(
+                categoryName = "Locked",
+                novels = listOf(
+                    CategoryPackNovel(
+                        id = 101,
+                        source = "https://old.example/villain-clan/",
+                        name = "Turns Out, I'm In A Villain Clan!",
+                        apiName = "Novel Arrow",
+                    ),
+                ),
+            ),
+            id = "pack-locked",
+        ).copy(isLocked = true)
+
+        val migrated = NeoNexusPackEngine.applyMigrationToPacks(
+            packs = listOf(unlockedPack, lockedPack),
+            oldUrl = "https://old.example/villain-clan",
+            oldApiName = "novelarrow",
+            newUrl = "https://new.example/villain-clan",
+            newApiName = "NovelBin",
+            newId = 999,
+            newName = "Turns Out, I'm In A Villain Clan!",
+            newPosterUrl = "https://new.example/cover1.jpg",
+            totalChapters = 250,
+            targetPackId = null,
+        )
+
+        val updatedUnlocked = migrated.first { it.id == "pack-unlocked" }.novels.single()
+        assertEquals("https://new.example/villain-clan", updatedUnlocked.source)
+        assertEquals("NovelBin", updatedUnlocked.apiName)
+        assertEquals(999, updatedUnlocked.id)
+        assertEquals(250, updatedUnlocked.totalChapters)
+        assertEquals(12, updatedUnlocked.lastChaptersRead)
+
+        // Locked pack untouched when targetPackId is not targeting it specifically
+        val stillLocked = migrated.first { it.id == "pack-locked" }.novels.single()
+        assertEquals("https://old.example/villain-clan/", stillLocked.source)
+        assertEquals("Novel Arrow", stillLocked.apiName)
+    }
 }

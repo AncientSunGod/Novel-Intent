@@ -82,6 +82,7 @@ const val LIBRARY_CATEGORIES_ORDER: String = "library_categories_order"
 const val LIBRARY_CATEGORY_ASSIGNMENTS: String = "library_category_assignments"
 const val LIBRARY_NEONEXUS_PACKS: String = "library_neonexus_packs"
 const val LIBRARY_NEONEXUS_COLUMNS: String = "library_neonexus_columns"
+const val LIBRARY_COLLECTIONS_TAB_NAME: String = "library_collections_tab_name"
 /** When inserting many keys use this function, this is because apply for every key is very expensive on memory */
 data class Editor(
     val editor : SharedPreferences.Editor

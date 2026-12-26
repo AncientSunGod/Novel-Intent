@@ -65,6 +65,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -199,6 +200,16 @@ fun DownloadScreen(
         state.neoNexusPacks.firstOrNull { it.id == id }
     }
 
+    DisposableEffect(activeNeoNexusPack != null) {
+        val shouldHide = activeNeoNexusPack != null
+        MainActivity.setBottomNavSuppressed(shouldHide)
+        onDispose {
+            if (shouldHide) {
+                MainActivity.setBottomNavSuppressed(false)
+            }
+        }
+    }
+
     val totalUniqueLibraryBooks = remember(state.pages) {
         state.pages.flatMap { it.data.keys }.distinct().size
     }
@@ -242,6 +253,7 @@ fun DownloadScreen(
                             sourceFilter = state.sourceFilter,
                             availableSources = state.availableSources,
                             selectionMode = state.selectionMode,
+                            activeCategory = state.categories.getOrNull(state.activePage),
                             onAction = onAction,
                         )
                     }
@@ -382,9 +394,21 @@ fun DownloadScreen(
                     NeoNexusTabGrid(
                         packs = state.neoNexusPacks,
                         columns = state.neoNexusColumns,
+                        tabName = state.collectionsTabName,
+                        onRenameTab = { name -> onAction(DownloadPageAction.RenameCollectionsTab(name)) },
                         onSetColumns = { cols -> onAction(DownloadPageAction.SetNeoNexusColumns(cols)) },
                         query = state.query,
                         onOpenPack = { packId -> onAction(DownloadPageAction.OpenNeoNexusPack(packId)) },
+                        onRenamePack = { packId, name -> onAction(DownloadPageAction.RenameNeoNexusPack(packId, name)) },
+                        onToggleLockPack = { packId -> onAction(DownloadPageAction.ToggleLockNeoNexusPack(packId)) },
+                        onExportPack = { packId -> onAction(DownloadPageAction.ExportNeoNexusPack(packId)) },
+                        onDeletePack = { packId -> onAction(DownloadPageAction.DeleteNeoNexusPack(packId)) },
+                        onConvertToCategory = { packId, removeAfter ->
+                            onAction(DownloadPageAction.ConvertNeoNexusToCategory(packId, removeAfter))
+                        },
+                        onBulkMigratePack = { packId ->
+                            onAction(DownloadPageAction.OpenBulkMigrateForPack(packId))
+                        },
                         onImportPack = {
                             runCatching {
                                 neoNexusImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -475,12 +499,17 @@ fun DownloadScreen(
             columns = state.neoNexusColumns,
             onSetColumns = { cols -> onAction(DownloadPageAction.SetNeoNexusColumns(cols)) },
             onBack = { onAction(DownloadPageAction.CloseNeoNexusPack) },
-            onOpenNovel = { entry -> onAction(DownloadPageAction.OpenNeoNexusNovel(entry)) },
+            onOpenNovel = { entry -> onAction(DownloadPageAction.OpenNeoNexusNovel(entry, openPreview = false)) },
+            onOpenNovelInfo = { entry -> onAction(DownloadPageAction.OpenNeoNexusNovel(entry, openPreview = true)) },
             onToggleLock = { onAction(DownloadPageAction.ToggleLockNeoNexusPack(activeNeoNexusPack.id)) },
             onExport = { onAction(DownloadPageAction.ExportNeoNexusPack(activeNeoNexusPack.id)) },
             onRename = { newName -> onAction(DownloadPageAction.RenameNeoNexusPack(activeNeoNexusPack.id, newName)) },
             onDelete = { onAction(DownloadPageAction.DeleteNeoNexusPack(activeNeoNexusPack.id)) },
             onRemoveNovel = { novelId -> onAction(DownloadPageAction.RemoveNovelFromNeoNexusPack(activeNeoNexusPack.id, novelId)) },
+            onBulkMigrate = { onAction(DownloadPageAction.OpenBulkMigrateForPack(activeNeoNexusPack.id)) },
+            onConvertToCategory = { removeAfter ->
+                onAction(DownloadPageAction.ConvertNeoNexusToCategory(activeNeoNexusPack.id, removeAfter))
+            },
         )
     }
     }
@@ -595,6 +624,7 @@ private fun LibraryHeaderControls(
     sourceFilter: String?,
     availableSources: PersistentList<String>,
     selectionMode: Boolean,
+    activeCategory: LibraryCategory?,
     onAction: (DownloadPageAction) -> Unit,
 ) {
     val hasActiveFilter = quickFilter != LibraryQuickFilter.All || sourceFilter != null
@@ -785,6 +815,32 @@ private fun LibraryHeaderControls(
                                 },
                             )
                         }
+                    }
+                    if (activeCategory != null &&
+                        activeCategory.id != LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID
+                    ) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_baseline_collections_bookmark_24),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Convert '${activeCategory.name}' to folder",
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            onClick = {
+                                filterMenuExpanded = false
+                                onAction(DownloadPageAction.ConvertCategoryToNeoNexus(activeCategory.id))
+                            },
+                        )
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     DropdownMenuItem(
@@ -1074,6 +1130,9 @@ fun LibraryDialogs(
             ManageCategoriesDialog(
                 categories = editableCategories,
                 categoryCounts = counts,
+                collectionsTabName = state.collectionsTabName,
+                collectionsCount = state.neoNexusPacks.size,
+                onRenameCollectionsTab = { name -> onAction(DownloadPageAction.RenameCollectionsTab(name)) },
                 onAdd = { name -> onAction(DownloadPageAction.AddCategory(name)) },
                 onRename = { id, name -> onAction(DownloadPageAction.RenameCategory(id, name)) },
                 onDelete = { id -> onAction(DownloadPageAction.DeleteCategory(id)) },
@@ -1158,6 +1217,9 @@ fun LibraryDialogs(
 private fun ManageCategoriesDialog(
     categories: List<LibraryCategory>,
     categoryCounts: Map<Int, Int>,
+    collectionsTabName: String,
+    collectionsCount: Int,
+    onRenameCollectionsTab: (String) -> Unit,
     onAdd: (String) -> Unit,
     onRename: (Int, String) -> Unit,
     onDelete: (Int) -> Unit,
@@ -1273,12 +1335,12 @@ private fun ManageCategoriesDialog(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_baseline_collections_bookmark_24),
-                                contentDescription = "Import NeoNexus pack",
+                                contentDescription = "Import collection file",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Import Pack",
+                                text = "Import Collection",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -1295,6 +1357,84 @@ private fun ManageCategoriesDialog(
                         .height(300.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    item(key = "collections_tab_row") {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(shape = RoundedCornerShape(14.dp), accentGlow = true),
+                        ) {
+                            if (editingId == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = editingName,
+                                        onValueChange = { editingName = it.take(NeoNexusPackEngine.MAX_TAB_NAME_LENGTH) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = {
+                                        onRenameCollectionsTab(editingName)
+                                        editingId = null
+                                    }) { Text("Save") }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = collectionsTabName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "Collections tab · $collectionsCount folder${if (collectionsCount == 1) "" else "s"}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    val tabEditInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .glassPressScale(tabEditInteraction, pressedScale = 0.90f)
+                                            .liquidGlass(shape = CircleShape)
+                                            .interactiveFrostTouch(shape = CircleShape)
+                                            .clickable(
+                                                interactionSource = tabEditInteraction,
+                                                indication = ripple(bounded = true),
+                                                onClick = {
+                                                    editingId = LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID
+                                                    editingName = collectionsTabName
+                                                },
+                                            ),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_baseline_edit_24),
+                                            contentDescription = "Rename Collections tab",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     itemsIndexed(categories, key = { _, cat -> cat.id }) { index, cat ->
                         val count = categoryCounts[cat.id] ?: 0
                         Surface(
@@ -1351,11 +1491,12 @@ private fun ManageCategoriesDialog(
                                     ) {
                                         if (cat.id != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) {
                                             val packInteraction = remember(cat.id) { MutableInteractionSource() }
-                                            Box(
-                                                contentAlignment = Alignment.Center,
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
                                                 modifier = Modifier
-                                                    .size(30.dp)
-                                                    .glassPressScale(packInteraction, pressedScale = 0.90f)
+                                                    .height(30.dp)
+                                                    .glassPressScale(packInteraction, pressedScale = 0.92f)
                                                     .liquidGlass(
                                                         shape = CircleShape,
                                                         accentGlow = count > 0,
@@ -1367,13 +1508,22 @@ private fun ManageCategoriesDialog(
                                                         interactionSource = packInteraction,
                                                         indication = ripple(bounded = true),
                                                         onClick = { onConvertToNeoNexus(cat.id) },
-                                                    ),
+                                                    )
+                                                    .padding(horizontal = 8.dp),
                                             ) {
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_baseline_collections_bookmark_24),
-                                                    contentDescription = "Convert to NeoNexus pack",
+                                                    contentDescription = "Convert to collection folder",
                                                     tint = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                                    modifier = Modifier.size(15.dp),
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                                Text(
+                                                    text = "Pack",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                 )
                                             }
                                             val exportInteraction = remember(cat.id) { MutableInteractionSource() }

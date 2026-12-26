@@ -251,9 +251,9 @@ object ResultScreen {
             if (state.dialog != null) {
                 ResultScreenDialog(state.dialog, onAction)
             }
-            if (state.loadingResponse) {
+            if (state.loadingResponse && state.response == null) {
                 LoadingScreen(Modifier.padding(innerPadding))
-            } else if (state.responseError != null) {
+            } else if (state.responseError != null && state.response == null) {
                 ErrorScreen(
                     padding = innerPadding,
                     error = state.responseError,
@@ -1813,6 +1813,77 @@ object ResultScreen {
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        val responseError = state.responseError
+                        if (responseError != null) {
+                            val bannerContext = LocalContext.current
+                            val cfChallengeBanner = remember(responseError) {
+                                com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(responseError)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(
+                                        0.75.dp,
+                                        MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+                                        RoundedCornerShape(18.dp),
+                                    ),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = throwableToMessage(responseError),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TextButton(
+                                            onClick = { onAction(Reload) },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        ) {
+                                            Text("Retry")
+                                        }
+                                        if (cfChallengeBanner != null) {
+                                            TextButton(
+                                                onClick = {
+                                                    com.lagradost.quicknovel.network.CloudflareChallengeManager.launchVerification(
+                                                        bannerContext,
+                                                        cfChallengeBanner.url.ifBlank { response.url },
+                                                    ) {
+                                                        onAction(Reload)
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            ) {
+                                                Text(stringResource(R.string.open_verification))
+                                            }
+                                        }
+                                        Button(
+                                            onClick = { onAction(ResultPageAction.OpenMigrate) },
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text("Migrate")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (canStream || canReadOffline || dlState != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

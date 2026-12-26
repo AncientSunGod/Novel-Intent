@@ -234,7 +234,9 @@ object CategoryPackHelper {
         canonicalId: Int,
         entry: CategoryPackNovel,
     ): Boolean {
-        if (!hasReadingProgress(entry)) return false
+        val hasProgress = hasReadingProgress(entry)
+        val hasReadState = entry.readType != ReadType.NONE.prefValue
+        if (!hasProgress && !hasReadState) return false
         var changed = false
 
         val incomingPos: Int? = when {

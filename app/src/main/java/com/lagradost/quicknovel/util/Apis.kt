@@ -303,6 +303,53 @@ class Apis {
             }
         }
 
+        private fun normalizeProviderKey(raw: String): String {
+            return raw.lowercase(java.util.Locale.US).replace(Regex("[^a-z0-9]"), "")
+        }
+
+        private fun extractHost(rawUrl: String?): String? {
+            if (rawUrl.isNullOrBlank()) return null
+            val host = runCatching { java.net.URI(rawUrl.trim()).host }.getOrNull()
+                ?.lowercase(java.util.Locale.US)
+                ?.removePrefix("www.")
+                ?.removePrefix("m.")
+                ?.takeIf { it.isNotBlank() }
+            return host
+        }
+
+        fun resolveApi(apiName: String?, url: String? = null): MainAPI? {
+            val allCandidates = (apis + legacyFallbackApis).distinctBy { it.name }
+            val trimmedName = apiName?.trim()
+            if (!trimmedName.isNullOrEmpty()) {
+                // 1. Exact match
+                allCandidates.firstOrNull { it.name == trimmedName }?.let { return it }
+                // 2. Case-insensitive match
+                allCandidates.firstOrNull { it.name.equals(trimmedName, ignoreCase = true) }?.let { return it }
+                // 3. Space/punctuation-normalized match (e.g. "Novel Arrow" -> "NovelArrow")
+                val targetKey = normalizeProviderKey(trimmedName)
+                if (targetKey.isNotEmpty()) {
+                    allCandidates.firstOrNull { normalizeProviderKey(it.name) == targetKey }?.let { return it }
+                }
+            }
+            // 4. URL host match as safe fallback
+            val urlHost = extractHost(url)
+            if (!urlHost.isNullOrBlank()) {
+                allCandidates.firstOrNull { api ->
+                    val apiHost = extractHost(api.mainUrl)
+                    !apiHost.isNullOrBlank() && (
+                        urlHost == apiHost ||
+                            urlHost.endsWith(".$apiHost") ||
+                            apiHost.endsWith(".$urlHost")
+                        )
+                }?.let { return it }
+            }
+            return null
+        }
+
+        fun resolveRepository(apiName: String?, url: String? = null): APIRepository? {
+            return resolveApi(apiName = apiName, url = url)?.let { APIRepository(it) }
+        }
+
         fun getApiFromName(name: String): APIRepository {
             getApiFromNameOrNull(name)?.let { return it }
             val fallback = apis.getOrNull(1) ?: apis.firstOrNull() ?: builtInApis.first()
@@ -310,30 +357,11 @@ class Apis {
         }
 
         fun getApiFromNameNull(apiName: String?): MainAPI? {
-            if (apiName == null) return null
-            for (api in apis) {
-                if (apiName == api.name)
-                    return api
-            }
-            for (api in legacyFallbackApis) {
-                if (apiName == api.name)
-                    return api
-            }
-            return null
+            return resolveApi(apiName = apiName, url = null)
         }
 
         fun getApiFromNameOrNull(name: String): APIRepository? {
-            for (a in apis) {
-                if (a.name == name) {
-                    return APIRepository(a)
-                }
-            }
-            for (a in legacyFallbackApis) {
-                if (a.name == name) {
-                    return APIRepository(a)
-                }
-            }
-            return null
+            return resolveRepository(apiName = name, url = null)
         }
 
         fun printProviders() {

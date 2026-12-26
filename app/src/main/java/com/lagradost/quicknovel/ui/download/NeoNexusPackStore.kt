@@ -11,10 +11,12 @@ import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.mapper
 import com.lagradost.quicknovel.DataStore.setKey
+import com.lagradost.quicknovel.LIBRARY_COLLECTIONS_TAB_NAME
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_COLUMNS
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
 import com.lagradost.quicknovel.RESULT_BOOKMARK
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
+import com.lagradost.quicknovel.util.MigrationResult
 import com.lagradost.quicknovel.util.ResultCached
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,12 +60,19 @@ data class NeoNexusSnapshot(
  */
 object NeoNexusPackEngine {
     const val MAX_PACK_NAME_LENGTH = 40
+    const val MAX_TAB_NAME_LENGTH = 36
+    const val DEFAULT_TAB_NAME = "Collections"
     const val MAX_IMPORT_BYTES = 15L * 1024L * 1024L
     const val MIN_COLUMNS = 2
     const val MAX_COLUMNS = 4
     const val DEFAULT_COLUMNS = 2
 
     fun clampColumns(columns: Int): Int = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+
+    fun normalizeTabName(raw: String?): String {
+        val trimmed = raw?.trim()?.take(MAX_TAB_NAME_LENGTH).orEmpty()
+        return trimmed.ifBlank { DEFAULT_TAB_NAME }
+    }
 
     fun sanitizeFileName(raw: String): String {
         val cleaned = raw.trim()
@@ -322,6 +331,62 @@ object NeoNexusPackEngine {
             slopStatus = null,
         )
     }
+
+    private fun normalizeUrl(raw: String): String =
+        raw.trim().substringBefore("?").substringBefore("#").trimEnd('/')
+
+    /**
+     * Updates matching novel entries inside Collection packs after a provider migration succeeds.
+     * Always preserves reading progress and existing cover art if the new source did not supply one.
+     */
+    fun applyMigrationToPacks(
+        packs: List<NeoNexusPack>,
+        sourceId: Int?,
+        sourceUrl: String,
+        sourceApiName: String?,
+        migration: MigrationResult,
+        newPoster: String? = null,
+        targetPackId: String? = null,
+    ): List<NeoNexusPack> {
+        val normalizedOldUrl = normalizeUrl(sourceUrl)
+        return packs.map { pack ->
+            if (pack.isLocked && pack.id != targetPackId) return@map pack
+            var packModified = false
+            val updatedNovels = pack.novels.map { entry ->
+                val entryId = canonicalNovelId(entry)
+                val matchesById = sourceId != null && entryId == sourceId
+                val matchesByUrl = normalizedOldUrl.isNotEmpty() &&
+                    normalizeUrl(entry.source) == normalizedOldUrl &&
+                    (sourceApiName.isNullOrBlank() || entry.apiName.equals(sourceApiName, ignoreCase = true))
+                if (matchesById || matchesByUrl) {
+                    packModified = true
+                    val updatedPos = migration.matchedChapterIndex ?: entry.currentPosition
+                    val updatedReadCount = if (migration.matchedChapterIndex != null) {
+                        maxOf(entry.lastChaptersRead, migration.matchedChapterIndex + 1)
+                    } else {
+                        entry.lastChaptersRead
+                    }
+                    entry.copy(
+                        id = migration.newId,
+                        source = migration.newUrl,
+                        apiName = migration.newApiName,
+                        name = migration.newName.ifBlank { entry.name },
+                        poster = newPoster?.takeIf { it.isNotBlank() } ?: entry.poster,
+                        totalChapters = maxOf(migration.totalChapters, entry.totalChapters),
+                        currentPosition = updatedPos,
+                        lastChaptersRead = updatedReadCount,
+                    )
+                } else {
+                    entry
+                }
+            }
+            if (packModified) {
+                pack.copy(novels = deduplicateNovels(updatedNovels))
+            } else {
+                pack
+            }
+        }
+    }
 }
 
 /**
@@ -339,6 +404,62 @@ object NeoNexusPackStore {
             LIBRARY_NEONEXUS_PACKS,
             NeoNexusPackEngine.encodeSnapshot(packs),
         )
+    }
+
+    fun loadTabName(context: Context): String {
+        val raw = context.getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_COLLECTIONS_TAB_NAME, NeoNexusPackEngine.DEFAULT_TAB_NAME)
+        return NeoNexusPackEngine.normalizeTabName(raw)
+    }
+
+    fun saveTabName(context: Context, rawName: String): String {
+        val normalized = NeoNexusPackEngine.normalizeTabName(rawName)
+        context.setKey(DOWNLOAD_SETTINGS, LIBRARY_COLLECTIONS_TAB_NAME, normalized)
+        return normalized
+    }
+
+    fun findPackNovel(
+        context: Context,
+        url: String,
+        apiName: String? = null,
+    ): CategoryPackNovel? {
+        val targetNorm = url.trim().substringBefore("?").substringBefore("#").trimEnd('/')
+        if (targetNorm.isEmpty()) return null
+        val packs = loadPacks(context)
+        return packs.asSequence()
+            .flatMap { it.novels.asSequence() }
+            .firstOrNull { entry ->
+                val normSource = entry.source.trim().substringBefore("?").substringBefore("#").trimEnd('/')
+                normSource == targetNorm && (
+                    apiName.isNullOrBlank() ||
+                        entry.apiName.equals(apiName, ignoreCase = true)
+                    )
+            }
+    }
+
+    fun replaceNovelAcrossPacks(
+        context: Context,
+        sourceId: Int?,
+        sourceUrl: String,
+        sourceApiName: String?,
+        migration: MigrationResult,
+        newPoster: String? = null,
+        targetPackId: String? = null,
+    ): List<NeoNexusPack> {
+        val current = loadPacks(context)
+        if (current.isEmpty()) return current
+        val next = NeoNexusPackEngine.applyMigrationToPacks(
+            packs = current,
+            sourceId = sourceId,
+            sourceUrl = sourceUrl,
+            sourceApiName = sourceApiName,
+            migration = migration,
+            newPoster = newPoster,
+            targetPackId = targetPackId,
+        )
+        if (next != current) {
+            savePacks(context, next)
+        }
+        return next
     }
 
     fun loadColumns(context: Context): Int {

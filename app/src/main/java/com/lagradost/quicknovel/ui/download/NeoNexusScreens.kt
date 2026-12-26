@@ -101,9 +101,17 @@ private fun rememberNeoNexusResponse(entry: CategoryPackNovel): ImmutableSearchR
 fun NeoNexusTabGrid(
     packs: List<NeoNexusPack>,
     columns: Int,
+    tabName: String,
+    onRenameTab: (String) -> Unit,
     onSetColumns: (Int) -> Unit,
     query: String,
     onOpenPack: (String) -> Unit,
+    onRenamePack: (String, String) -> Unit,
+    onToggleLockPack: (String) -> Unit,
+    onExportPack: (String) -> Unit,
+    onDeletePack: (String) -> Unit,
+    onConvertToCategory: (packId: String, removeCollection: Boolean) -> Unit,
+    onBulkMigratePack: (String) -> Unit,
     onImportPack: () -> Unit,
     onConvertCategory: () -> Unit,
     modifier: Modifier = Modifier,
@@ -127,6 +135,58 @@ fun NeoNexusTabGrid(
         }
     }
 
+    var showRenameTabDialog by remember { mutableStateOf(false) }
+    var renameTargetPack by remember { mutableStateOf<NeoNexusPack?>(null) }
+    var deleteTargetPack by remember { mutableStateOf<NeoNexusPack?>(null) }
+    var convertTargetPack by remember { mutableStateOf<NeoNexusPack?>(null) }
+
+    if (showRenameTabDialog) {
+        RenameTabDialog(
+            currentName = tabName,
+            onDismiss = { showRenameTabDialog = false },
+            onSave = { nextName ->
+                onRenameTab(nextName)
+                showRenameTabDialog = false
+            },
+        )
+    }
+
+    renameTargetPack?.let { target ->
+        RenameCollectionDialog(
+            currentName = target.name,
+            onDismiss = { renameTargetPack = null },
+            onSave = { nextName ->
+                onRenamePack(target.id, nextName)
+                renameTargetPack = null
+            },
+        )
+    }
+
+    deleteTargetPack?.let { target ->
+        ActionDialog(
+            title = "Delete '${target.name}'?",
+            text = "Removes this collection folder. Your regular bookmarks and downloads stay safe.",
+            confirmText = "Delete",
+            dismissText = "Cancel",
+            dismiss = { deleteTargetPack = null },
+            confirm = {
+                deleteTargetPack = null
+                onDeletePack(target.id)
+            },
+        )
+    }
+
+    convertTargetPack?.let { target ->
+        ConvertCollectionToCategoryDialog(
+            pack = target,
+            onDismiss = { convertTargetPack = null },
+            onConfirm = { removeAfter ->
+                convertTargetPack = null
+                onConvertToCategory(target.id, removeAfter)
+            },
+        )
+    }
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(cols),
         modifier = modifier.fillMaxSize(),
@@ -146,16 +206,35 @@ fun NeoNexusTabGrid(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = if (packs.isEmpty()) {
-                            "Portable shelf packs"
-                        } else {
-                            "${packs.size} pack${if (packs.size == 1) "" else "s"}"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(CircleShape)
+                            .clickable { showRenameTabDialog = true }
+                            .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
+                    ) {
+                        Text(
+                            text = if (packs.isEmpty()) {
+                                tabName
+                            } else {
+                                "$tabName · ${packs.size}"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_baseline_edit_24),
+                            contentDescription = "Rename tab",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -223,14 +302,14 @@ fun NeoNexusTabGrid(
                             )
                         }
                         Text(
-                            text = if (trimmedQuery.isBlank()) "No NeoNexus packs yet" else "No matching packs",
+                            text = if (trimmedQuery.isBlank()) "No folders in $tabName" else "No matching collections",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                         )
                         Text(
                             text = if (trimmedQuery.isBlank()) {
-                                "Convert any bookmark category into a NeoNexus collage pack or import a .neonexus.json / .json file."
+                                "Convert any category (like Good Ones) into a folder here, or import a .json collection file."
                             } else {
                                 "Try a different title or clear your search filter."
                             },
@@ -261,10 +340,178 @@ fun NeoNexusTabGrid(
                     pack = pack,
                     columns = cols,
                     onClick = { onOpenPack(pack.id) },
+                    onRename = { renameTargetPack = pack },
+                    onBulkMigrate = { onBulkMigratePack(pack.id) },
+                    onConvertToCategory = { convertTargetPack = pack },
+                    onExport = { onExportPack(pack.id) },
+                    onToggleLock = { onToggleLockPack(pack.id) },
+                    onDelete = { deleteTargetPack = pack },
                 )
             }
         }
     }
+}
+
+@Composable
+private fun RenameTabDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var draft by remember(currentName) { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = crystalDialogContainerColor(0.94f),
+        shape = GlassCardShape(),
+        title = {
+            EnableDialogWindowBlur()
+            Text("Rename Collections tab", fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(NeoNexusPackEngine.MAX_TAB_NAME_LENGTH) },
+                    label = { Text("Tab name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!currentName.equals(NeoNexusPackEngine.DEFAULT_TAB_NAME, ignoreCase = false)) {
+                    TextButton(
+                        onClick = { draft = NeoNexusPackEngine.DEFAULT_TAB_NAME },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    ) {
+                        Text("Reset to '${NeoNexusPackEngine.DEFAULT_TAB_NAME}'")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = draft.isNotBlank(),
+                onClick = { onSave(draft) },
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun RenameCollectionDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var draft by remember(currentName) { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = crystalDialogContainerColor(0.94f),
+        shape = GlassCardShape(),
+        title = {
+            EnableDialogWindowBlur()
+            Text("Rename collection", fontWeight = FontWeight.Bold)
+        },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(NeoNexusPackEngine.MAX_PACK_NAME_LENGTH) },
+                label = { Text("Collection name") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = draft.isNotBlank(),
+                onClick = { onSave(draft) },
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun ConvertCollectionToCategoryDialog(
+    pack: NeoNexusPack,
+    onDismiss: () -> Unit,
+    onConfirm: (removeCollection: Boolean) -> Unit,
+) {
+    var removeAfter by remember(pack.id) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = crystalDialogContainerColor(0.94f),
+        shape = GlassCardShape(),
+        title = {
+            EnableDialogWindowBlur()
+            Text("Convert to Bookmark Category", fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Adds all ${pack.novels.size} book(s) from '${pack.name}' (with covers & reading progress) into a normal Library bookmark category named '${pack.name}'.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!pack.isLocked) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { removeAfter = !removeAfter }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Remove collection folder after",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "Keep off to have it in both places",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = removeAfter,
+                            onCheckedChange = { removeAfter = it },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(removeAfter) },
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("Convert")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable
@@ -359,6 +606,12 @@ private fun NeoNexusPackCard(
     pack: NeoNexusPack,
     columns: Int,
     onClick: () -> Unit,
+    onRename: () -> Unit,
+    onBulkMigrate: () -> Unit,
+    onConvertToCategory: () -> Unit,
+    onExport: () -> Unit,
+    onToggleLock: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val isCompact = columns >= 3
     val isTight = columns >= 4
@@ -370,6 +623,7 @@ private fun NeoNexusPackCard(
     val shape = RoundedCornerShape(corner)
     val interaction = remember(pack.id) { MutableInteractionSource() }
     val previews = remember(pack.novels) { pack.novels.take(4) }
+    var cardMenuExpanded by remember { mutableStateOf(false) }
     val countLabel = if (isCompact) {
         "${pack.novels.size}"
     } else {
@@ -388,10 +642,11 @@ private fun NeoNexusPackCard(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
                 shape = shape,
             )
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = ripple(bounded = true),
                 onClick = onClick,
+                onLongClick = { cardMenuExpanded = true },
             ),
     ) {
         // 2x2 collage grid of up to 4 covers (matches the NeoNexus showcase video)
@@ -478,7 +733,7 @@ private fun NeoNexusPackCard(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_outline_lock_24),
-                    contentDescription = "Locked pack",
+                    contentDescription = "Locked collection",
                     tint = Color.White,
                     modifier = Modifier.size(if (isCompact) 12.dp else 14.dp),
                 )
@@ -538,6 +793,115 @@ private fun NeoNexusPackCard(
                 )
             }
         }
+
+        CrystalDropdownMenu(
+            expanded = cardMenuExpanded,
+            onDismissRequest = { cardMenuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("Multi-Migrate novels") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    cardMenuExpanded = false
+                    onBulkMigrate()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Convert to Bookmark Category") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.folder_24px),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    cardMenuExpanded = false
+                    onConvertToCategory()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Export & share") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_outline_share_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    cardMenuExpanded = false
+                    onExport()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(if (pack.isLocked) "Unlock collection" else "Lock collection") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(
+                            if (pack.isLocked) R.drawable.ic_outline_lock_open_24 else R.drawable.ic_outline_lock_24
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    cardMenuExpanded = false
+                    onToggleLock()
+                },
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                enabled = !pack.isLocked,
+                text = { Text("Rename collection") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_edit_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    cardMenuExpanded = false
+                    onRename()
+                },
+            )
+            DropdownMenuItem(
+                enabled = !pack.isLocked,
+                text = {
+                    Text(
+                        text = "Delete collection",
+                        color = if (pack.isLocked) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.delete_24px),
+                        contentDescription = null,
+                        tint = if (pack.isLocked) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    cardMenuExpanded = false
+                    onDelete()
+                },
+            )
+        }
     }
 }
 
@@ -568,11 +932,14 @@ fun NeoNexusPackDetailOverlay(
     onSetColumns: (Int) -> Unit,
     onBack: () -> Unit,
     onOpenNovel: (CategoryPackNovel) -> Unit,
+    onOpenNovelInfo: (CategoryPackNovel) -> Unit,
     onToggleLock: () -> Unit,
     onExport: () -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onRemoveNovel: (Int) -> Unit,
+    onBulkMigrate: () -> Unit,
+    onConvertToCategory: (removeCollection: Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val cols = NeoNexusPackEngine.clampColumns(columns)
@@ -586,6 +953,7 @@ fun NeoNexusPackDetailOverlay(
     var menuExpanded by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showConvertDialog by remember { mutableStateOf(false) }
     var pendingRemoveNovel by remember { mutableStateOf<CategoryPackNovel?>(null) }
 
     val glassStyle = LocalGlassStyle.current
@@ -600,41 +968,23 @@ fun NeoNexusPackDetailOverlay(
     val backgroundColor = MaterialTheme.colorScheme.background
 
     if (showRenameDialog) {
-        var draft by remember(pack.name) { mutableStateOf(pack.name) }
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            containerColor = crystalDialogContainerColor(0.94f),
-            shape = GlassCardShape(),
-            title = {
-                EnableDialogWindowBlur()
-                Text("Rename pack", fontWeight = FontWeight.Bold)
+        RenameCollectionDialog(
+            currentName = pack.name,
+            onDismiss = { showRenameDialog = false },
+            onSave = { nextName ->
+                onRename(nextName)
+                showRenameDialog = false
             },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it.take(NeoNexusPackEngine.MAX_PACK_NAME_LENGTH) },
-                    label = { Text("Collection name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                Button(
-                    enabled = draft.isNotBlank(),
-                    onClick = {
-                        onRename(draft)
-                        showRenameDialog = false
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text("Cancel")
-                }
+        )
+    }
+
+    if (showConvertDialog) {
+        ConvertCollectionToCategoryDialog(
+            pack = pack,
+            onDismiss = { showConvertDialog = false },
+            onConfirm = { removeAfter ->
+                showConvertDialog = false
+                onConvertToCategory(removeAfter)
             },
         )
     }
@@ -642,7 +992,7 @@ fun NeoNexusPackDetailOverlay(
     if (showDeleteConfirm) {
         ActionDialog(
             title = "Delete '${pack.name}'?",
-            text = "Removes this NeoNexus pack from your shelf. Your regular bookmarks and downloads stay safe.",
+            text = "Removes this collection folder. Your regular bookmarks and downloads stay safe.",
             confirmText = "Delete",
             dismissText = "Cancel",
             dismiss = { showDeleteConfirm = false },
@@ -671,7 +1021,12 @@ fun NeoNexusPackDetailOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(backgroundColor),
+            .background(backgroundColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -799,6 +1154,27 @@ fun NeoNexusPackDetailOverlay(
                                 )
                             }
                         }
+
+                        if (pack.novels.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NeoNexusActionPill(
+                                    label = "Multi-Migrate",
+                                    iconRes = R.drawable.ic_baseline_swap_horiz_24,
+                                    accent = true,
+                                    onClick = onBulkMigrate,
+                                )
+                                NeoNexusActionPill(
+                                    label = "To Category",
+                                    iconRes = R.drawable.folder_24px,
+                                    accent = false,
+                                    onClick = { showConvertDialog = true },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -806,7 +1182,7 @@ fun NeoNexusPackDetailOverlay(
             if (pack.novels.isEmpty()) {
                 item(key = "empty_pack") {
                     Text(
-                        text = "This pack has no novels left.",
+                        text = "This collection has no novels left.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -833,12 +1209,10 @@ fun NeoNexusPackDetailOverlay(
                                 NeoNexusNovelCard(
                                     entry = entry,
                                     columns = cols,
+                                    canRemove = !pack.isLocked,
                                     onClick = { onOpenNovel(entry) },
-                                    onLongClick = {
-                                        if (!pack.isLocked) {
-                                            pendingRemoveNovel = entry
-                                        }
-                                    },
+                                    onMoreInfo = { onOpenNovelInfo(entry) },
+                                    onRemove = { pendingRemoveNovel = entry },
                                 )
                             }
                         }
@@ -901,7 +1275,7 @@ fun NeoNexusPackDetailOverlay(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_baseline_more_vert_24),
-                        contentDescription = "Pack options",
+                        contentDescription = "Collection options",
                         tint = Color.White,
                         modifier = Modifier.size(22.dp),
                     )
@@ -911,7 +1285,35 @@ fun NeoNexusPackDetailOverlay(
                     onDismissRequest = { menuExpanded = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Export & share pack") },
+                        text = { Text("Multi-Migrate novels") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onBulkMigrate()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Convert to Bookmark Category") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.folder_24px),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            showConvertDialog = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Export & share collection") },
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_outline_share_24),
@@ -925,7 +1327,7 @@ fun NeoNexusPackDetailOverlay(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (pack.isLocked) "Unlock pack" else "Lock pack") },
+                        text = { Text(if (pack.isLocked) "Unlock collection" else "Lock collection") },
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(
@@ -943,7 +1345,7 @@ fun NeoNexusPackDetailOverlay(
                     HorizontalDivider()
                     DropdownMenuItem(
                         enabled = !pack.isLocked,
-                        text = { Text("Rename pack") },
+                        text = { Text("Rename collection") },
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_baseline_edit_24),
@@ -960,7 +1362,7 @@ fun NeoNexusPackDetailOverlay(
                         enabled = !pack.isLocked,
                         text = {
                             Text(
-                                text = "Delete pack",
+                                text = "Delete collection",
                                 color = if (pack.isLocked) {
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                                 } else {
@@ -995,8 +1397,10 @@ fun NeoNexusPackDetailOverlay(
 private fun NeoNexusNovelCard(
     entry: CategoryPackNovel,
     columns: Int,
+    canRemove: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onMoreInfo: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     val isCompact = columns >= 3
     val isTight = columns >= 4
@@ -1008,6 +1412,7 @@ private fun NeoNexusNovelCard(
     val shape = RoundedCornerShape(corner)
     val interaction = remember(entry.source, entry.apiName) { MutableInteractionSource() }
     val response = rememberNeoNexusResponse(entry)
+    var novelMenuExpanded by remember { mutableStateOf(false) }
     val progressLabel = remember(entry.isRead, entry.lastChaptersRead, entry.readChaptersCount) {
         when {
             entry.isRead -> "Read"
@@ -1033,7 +1438,7 @@ private fun NeoNexusNovelCard(
                 interactionSource = interaction,
                 indication = ripple(bounded = true),
                 onClick = onClick,
-                onLongClick = onLongClick,
+                onLongClick = { novelMenuExpanded = true },
             ),
     ) {
         AsyncImage(
@@ -1158,5 +1563,62 @@ private fun NeoNexusNovelCard(
                     },
                 ),
         )
+
+        CrystalDropdownMenu(
+            expanded = novelMenuExpanded,
+            onDismissRequest = { novelMenuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("Open novel") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_menu_book_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    novelMenuExpanded = false
+                    onClick()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("More info") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.info_24px),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    novelMenuExpanded = false
+                    onMoreInfo()
+                },
+            )
+            if (canRemove) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "Remove from collection",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.delete_24px),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = {
+                        novelMenuExpanded = false
+                        onRemove()
+                    },
+                )
+            }
+        }
     }
 }

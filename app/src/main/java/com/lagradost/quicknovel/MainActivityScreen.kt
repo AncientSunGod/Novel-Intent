@@ -131,11 +131,14 @@ object MainActivityScreen {
         val innerPadding = PaddingValues(
             all = MaterialTheme.padding.large
         )
-        if (state.loadingResponse) {
+        if (state.loadingResponse && state.response == null) {
             LoadingScreen(
                 innerPadding = innerPadding
             )
-        } else if (state.responseError != null) {
+        } else if (state.responseError != null && state.response == null) {
+            state.dialog?.let { dialog ->
+                ResultScreen.ResultScreenDialog(dialog = dialog, onAction = onAction)
+            }
             ErrorScreen(
                 error = state.responseError,
                 innerPadding = innerPadding,
@@ -240,6 +243,14 @@ object MainActivityScreen {
                 },
                 icon = painterResource(R.drawable.refresh),
                 text = stringResource(R.string.reload_error),
+            )
+            IconTextButton2(
+                modifier = modifier,
+                onClick = {
+                    onAction(ResultPageAction.OpenMigrate)
+                },
+                icon = painterResource(R.drawable.ic_baseline_swap_horiz_24),
+                text = "Migrate to another source",
             )
             IconTextButton2(
                 modifier = modifier,
@@ -438,6 +449,43 @@ object MainActivityScreen {
 
             val modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium)
             Column {
+                val responseError = state.responseError
+                if (responseError != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = MaterialTheme.padding.large, vertical = 4.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = responseError.message ?: stringResource(R.string.error_loading),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { onAction(ResultPageAction.Reload) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(stringResource(R.string.reload_error))
+                                }
+                                androidx.compose.material3.TextButton(
+                                    onClick = { onAction(ResultPageAction.OpenMigrate) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text("Migrate source")
+                                }
+                            }
+                        }
+                    }
+                }
                 if (!response.synopsis.isNullOrBlank()) {
                     Text(
                         text = response.synopsis.html(),

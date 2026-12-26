@@ -24,9 +24,11 @@ import com.lagradost.quicknovel.RESULT_BOOKMARK
 import com.lagradost.quicknovel.RESULT_BOOKMARK_STATE
 import com.lagradost.quicknovel.StreamResponse
 import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
+import com.lagradost.quicknovel.ui.download.NeoNexusPackStore
 import com.lagradost.quicknovel.updates.UpdateCenterStore
-import com.lagradost.quicknovel.util.Apis.Companion.getApiFromNameOrNull
 import com.lagradost.quicknovel.util.Apis.Companion.getApiSettings
+import com.lagradost.quicknovel.util.Apis.Companion.resolveApi
+import com.lagradost.quicknovel.util.Apis.Companion.resolveRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -174,11 +176,12 @@ object ProviderMigrationHelper {
         context: Context,
         excludeApiName: String?,
     ): List<String> {
+        val resolvedExclude = resolveApi(excludeApiName)?.name ?: excludeApiName
         val enabledNames = runCatching { context.getApiSettings() }.getOrNull()
         val activeApis = Apis.apis.filter { api ->
-            api.name != excludeApiName && (enabledNames.isNullOrEmpty() || api.name in enabledNames)
+            api.name != resolvedExclude && (enabledNames.isNullOrEmpty() || api.name in enabledNames)
         }
-        val pool = activeApis.ifEmpty { Apis.apis.filter { it.name != excludeApiName } }
+        val pool = activeApis.ifEmpty { Apis.apis.filter { it.name != resolvedExclude } }
         return pool.map { it.name }.sorted()
     }
 
@@ -192,14 +195,15 @@ object ProviderMigrationHelper {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
 
+        val resolvedExclude = resolveApi(excludeApiName)?.name ?: excludeApiName
         val enabledNames = runCatching { context.getApiSettings() }.getOrNull()
         val apisToQuery = if (!targetApiFilter.isNullOrBlank()) {
-            listOfNotNull(Apis.getApiFromNameNull(targetApiFilter))
+            listOfNotNull(resolveApi(targetApiFilter))
         } else {
             val enabled = Apis.apis.filter { api ->
-                api.name != excludeApiName && (enabledNames.isNullOrEmpty() || api.name in enabledNames)
+                api.name != resolvedExclude && (enabledNames.isNullOrEmpty() || api.name in enabledNames)
             }
-            enabled.ifEmpty { Apis.apis.filter { it.name != excludeApiName } }
+            enabled.ifEmpty { Apis.apis.filter { it.name != resolvedExclude } }
         }
 
         val normalizedExcludeUrl = excludeUrl?.substringBefore("?")?.substringBefore("#")?.trimEnd('/')
@@ -300,8 +304,9 @@ object ProviderMigrationHelper {
         fallbackPosterUrl: String? = null,
         removeOldSource: Boolean = true,
         notifyListeners: Boolean = true,
+        targetPackId: String? = null,
     ): MigrationResult = withContext(Dispatchers.IO) {
-        val targetRepo = getApiFromNameOrNull(targetApiName)
+        val targetRepo = resolveRepository(targetApiName, targetUrl)
             ?: throw ErrorLoadingException("Provider '$targetApiName' is not available.")
 
         val loadedResponse = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
@@ -475,7 +480,31 @@ object ProviderMigrationHelper {
             Triple(matchedIdx, categoriesForOld, didRemoveOld)
         }
 
-        // 8. Refresh Library, Bookmarks & Categories live without app restart
+        val migrationResult = MigrationResult(
+            newId = newId,
+            newApiName = targetRepo.api.name,
+            newUrl = targetUrl,
+            newName = stream.name,
+            totalChapters = stream.data.size,
+            matchedChapterIndex = matchedIndex,
+            removedOldEntry = removedOld,
+        )
+
+        runCatching {
+            val migratedPoster = getKey<ResultCached>(RESULT_BOOKMARK, newId.toString())?.poster
+                ?: fallbackPosterUrl
+            NeoNexusPackStore.replaceNovelAcrossPacks(
+                context = context,
+                sourceId = resolvedSourceId ?: sourceId,
+                sourceUrl = sourceUrl,
+                sourceApiName = sourceApiName,
+                migration = migrationResult,
+                newPoster = migratedPoster,
+                targetPackId = targetPackId,
+            )
+        }
+
+        // Refresh Library, Bookmarks & Categories live without app restart
         if (notifyListeners) {
             BookDownloader2.bookmarkChanged(newId)
             if (removedOld && resolvedSourceId != null) {
@@ -486,15 +515,7 @@ object ProviderMigrationHelper {
             }
         }
 
-        MigrationResult(
-            newId = newId,
-            newApiName = targetApiName,
-            newUrl = targetUrl,
-            newName = stream.name,
-            totalChapters = stream.data.size,
-            matchedChapterIndex = matchedIndex,
-            removedOldEntry = removedOld,
-        )
+        migrationResult
     }
 
     /**

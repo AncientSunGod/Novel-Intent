@@ -15,6 +15,7 @@ import com.lagradost.cloudstream4.state.StateContainer
 import com.lagradost.quicknovel.APIRepository
 import com.lagradost.quicknovel.BaseApplication
 import com.lagradost.quicknovel.BaseApplication.Companion.getKey
+import com.lagradost.quicknovel.BaseApplication.Companion.getKeys
 import com.lagradost.quicknovel.BaseApplication.Companion.removeKey
 import com.lagradost.quicknovel.BaseApplication.Companion.setKey
 import com.lagradost.quicknovel.BookDownloader2
@@ -24,6 +25,8 @@ import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_CHAPTER
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_SCROLL_CHAR
 import com.lagradost.quicknovel.EPUB_CURRENT_VISUAL_POSITION
+import com.lagradost.quicknovel.ErrorLoadingException
+import com.lagradost.quicknovel.HISTORY_FOLDER
 import com.lagradost.quicknovel.LIBRARY_CATEGORIES_ORDER
 import com.lagradost.quicknovel.LIBRARY_CATEGORY_ASSIGNMENTS
 import com.lagradost.quicknovel.LIBRARY_CUSTOM_CATEGORIES
@@ -54,10 +57,12 @@ import com.lagradost.quicknovel.ui.common.SearchResponseAction
 import com.lagradost.quicknovel.ui.common.SearchResponseOperation
 import com.lagradost.quicknovel.ui.download.LibraryCategory
 import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
+import com.lagradost.quicknovel.ui.download.NeoNexusPackEngine
+import com.lagradost.quicknovel.ui.download.NeoNexusPackStore
 import com.lagradost.quicknovel.ui.result.ResultDialog.Bookmark
 import com.lagradost.quicknovel.ui.result.ResultPageEffect.Error
 import com.lagradost.quicknovel.ui.result.ResultPageEffect.Toast
-import com.lagradost.quicknovel.util.Apis.Companion.getApiFromName
+import com.lagradost.quicknovel.util.Apis.Companion.resolveRepository
 import com.lagradost.quicknovel.util.MigrationCandidate
 import com.lagradost.quicknovel.util.ProviderMigrationHelper
 import com.lagradost.quicknovel.util.ResultCached
@@ -212,6 +217,7 @@ class ResultViewModel2(
     loadData: Boolean = true,
     /** Is this loading from the start? */
     loadingResponse: Boolean = true,
+    val fallbackApiName: String = api?.name.orEmpty(),
 ) : ViewModel(), ActionHandler<ResultPageAction>,
     StateContainer<ResultState> by DefaultStateContainer(
         initialState = ResultState(
@@ -226,6 +232,9 @@ class ResultViewModel2(
                 }
             },
             bookmark = initializer?.id?.let { getBookmarkState(it) } ?: ReadType.NONE,
+            customCategories = getCustomCategories().toPersistentList(),
+            assignedCategoryIds = initializer?.id?.let { getAssignedCategoryIds(it).toPersistentSet() }
+                ?: persistentSetOf(),
             chapters = newChaptersList(initializer, appSettings),
             api = api,
             loadUrl = url
@@ -258,14 +267,45 @@ class ResultViewModel2(
             )
         }
 
+        fun resolveCachedInitializer(url: String, apiName: String?): ImmutableSearchResponse? {
+            val normalizedTarget = url.trim().substringBefore("?").substringBefore("#").trimEnd('/')
+            if (normalizedTarget.isEmpty()) return null
+            val cachedMatch = sequence {
+                getKeys(RESULT_BOOKMARK)?.forEach { key ->
+                    getKey<ResultCached>(key)?.let { yield(it) }
+                }
+                getKeys(HISTORY_FOLDER)?.forEach { key ->
+                    getKey<ResultCached>(key)?.let { yield(it) }
+                }
+            }.firstOrNull { cached ->
+                val normCached = cached.source.trim().substringBefore("?").substringBefore("#").trimEnd('/')
+                normCached == normalizedTarget && (
+                    apiName.isNullOrBlank() ||
+                        cached.apiName.equals(apiName, ignoreCase = true)
+                    )
+            }
+            if (cachedMatch != null) {
+                return ImmutableSearchResponse.from(cachedMatch)
+            }
+            val appCtx = BaseApplication.context?.applicationContext ?: return null
+            val packNovel = NeoNexusPackStore.findPackNovel(appCtx, url = url, apiName = apiName)
+                ?: return null
+            val cached = NeoNexusPackEngine.toResultCached(packNovel)
+            return ImmutableSearchResponse.from(cached)
+        }
+
         fun provideFactory(bundle: Bundle, settings: AppSettings) = viewModelFactory {
             initializer {
                 val url = bundle.getString("url")!!
                 val apiName = bundle.getString("apiName")!!
+                val resolvedRepo = resolveRepository(apiName = apiName, url = url)
+                val cachedInit = resolveCachedInitializer(url = url, apiName = apiName)
                 ResultViewModel2(
-                    api = getApiFromName(apiName),
+                    api = resolvedRepo,
                     url = url,
-                    initializer = null,
+                    initializer = cachedInit,
+                    loadingResponse = cachedInit == null,
+                    fallbackApiName = apiName,
                     appSettings = settings
                 )
             }
@@ -343,17 +383,48 @@ class ResultViewModel2(
     }
 
     suspend fun initLoad() = withContext(Dispatchers.IO) {
+        val currentResponse = state.value.response ?: resolveCachedInitializer(url = url, apiName = fallbackApiName)
+        val activeApi = api
+        if (activeApi == null) {
+            val missingName = fallbackApiName.ifBlank { currentResponse?.apiName.orEmpty() }.ifBlank { "This source" }
+            val missingError = ErrorLoadingException(
+                "Source '$missingName' is not installed or unavailable. You can still view saved info or migrate to another source."
+            )
+            val id = currentResponse?.id
+            updateState {
+                copy(
+                    response = currentResponse ?: response,
+                    bookmark = id?.let { getBookmarkState(it) } ?: bookmark,
+                    customCategories = getCustomCategories().toPersistentList(),
+                    assignedCategoryIds = id?.let { getAssignedCategoryIds(it).toPersistentSet() } ?: assignedCategoryIds,
+                    responseError = missingError,
+                    loadingResponse = false,
+                )
+            }
+            return@withContext
+        }
+
         val result = try {
             withTimeout(45_000L) {
-                api?.loadResult(url)
+                activeApi.loadResult(url)
             }
         } catch (_: TimeoutCancellationException) {
             Result.failure(TimeoutException("Loading timed out. Tap Retry to try again."))
         }
-        result?.onFailure { error ->
+        result.onFailure { error ->
             if (error is CancellationException) return@onFailure
-            updateState { copy(responseError = error, loadingResponse = false) }
-        }?.onSuccess { value ->
+            val fallbackId = currentResponse?.id
+            updateState {
+                copy(
+                    response = currentResponse ?: response,
+                    bookmark = fallbackId?.let { getBookmarkState(it) } ?: bookmark,
+                    customCategories = getCustomCategories().toPersistentList(),
+                    assignedCategoryIds = fallbackId?.let { getAssignedCategoryIds(it).toPersistentSet() } ?: assignedCategoryIds,
+                    responseError = error,
+                    loadingResponse = false,
+                )
+            }
+        }.onSuccess { value ->
             val id =
                 value.id ?: throw IllegalStateException("loadResult must give an id")
             val bookmarkState = getBookmarkState(id)
@@ -399,11 +470,22 @@ class ResultViewModel2(
         }
     }
 
-    suspend fun requireLoadData() = withContext(Dispatchers.IO) {
-        if (state.value.response?.loadData != null) return@withContext
-        api?.loadResult(url)?.onFailure { error ->
+    suspend fun requireLoadData(): Boolean = withContext(Dispatchers.IO) {
+        if (state.value.response?.loadData != null) return@withContext true
+        val activeApi = api
+        if (activeApi == null) {
+            val missingName = fallbackApiName.ifBlank { state.value.response?.apiName.orEmpty() }.ifBlank { "This source" }
+            postEffect {
+                ResultPageEffect.ToastText(
+                    "Source '$missingName' is unavailable. Use Migrate to read or download."
+                )
+            }
+            return@withContext false
+        }
+        var loaded = false
+        activeApi.loadResult(url).onFailure { error ->
             logError(error)
-        }?.onSuccess { value ->
+        }.onSuccess { value ->
             val id =
                 value.id ?: throw IllegalStateException("loadResult must give an id")
             val bookmarkState = getBookmarkState(id)
@@ -434,7 +516,9 @@ class ResultViewModel2(
                 )
             }
             setBookmark(id = id, response = value, type = bookmarkState)
+            loaded = true
         }
+        loaded
     }
 
     override fun onCleared() {
@@ -658,7 +742,7 @@ class ResultViewModel2(
                 viewModelScope.launch(Dispatchers.IO) {
                     val ctx = BaseApplication.context?.applicationContext ?: return@launch
                     val current = state.value.response ?: return@launch
-                    val repo = api ?: getApiFromName(current.apiName) ?: return@launch
+                    val repo = api ?: resolveRepository(current.apiName, current.url) ?: return@launch
                     val tracked = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: return@launch
                     updateState {
                         copy(
@@ -777,7 +861,8 @@ class ResultViewModel2(
             ResultPageAction.OpenMigrate -> {
                 val ctx = BaseApplication.context?.applicationContext ?: return
                 val current = state.value.response
-                val sourceApiName = current?.apiName ?: api?.name.orEmpty()
+                val sourceApiName = current?.apiName?.takeIf { it.isNotBlank() }
+                    ?: fallbackApiName.ifBlank { api?.name.orEmpty() }
                 val sourceUrl = current?.url?.takeIf { it.isNotBlank() } ?: url
                 val sourceId = ProviderMigrationHelper.resolveSourceId(sourceUrl, sourceApiName, current?.id)
                 val sourceTitle = ProviderMigrationHelper.resolveSourceTitle(
@@ -1145,9 +1230,10 @@ class ResultViewModel2(
 
             is ResultPageAction.DownloadSelection -> {
                 viewModelScope.launch {
-                    requireLoadData()
+                    if (!requireLoadData()) return@launch
+                    val targetResponse = state.value.response ?: action.response
                     BookDownloader.download(
-                        response = action.response,
+                        response = targetResponse,
                         bookPackage = Chapters(action.selection)
                     )
                 }
@@ -1290,8 +1376,10 @@ class ResultViewModel2(
             SearchResponseOperation.Stream -> {
                 viewModelScope.launch {
                     updateState { copy(response = response?.copy(generating = true)) }
-                    requireLoadData()
-                    BookReader.streamRead(action.response)
+                    val ok = requireLoadData()
+                    if (ok) {
+                        BookReader.streamRead(state.value.response ?: action.response)
+                    }
                     updateState { copy(response = response?.copy(generating = false)) }
                 }
             }
@@ -1316,11 +1404,12 @@ class ResultViewModel2(
 
             SearchResponseOperation.Download -> {
                 viewModelScope.launch {
-                    requireLoadData()
+                    if (!requireLoadData()) return@launch
+                    val targetResponse = state.value.response ?: action.response
                     BookDownloader.download(
-                        response = action.response,
+                        response = targetResponse,
                         bookPackage = AfterOffset(
-                            action.response.downloadState?.downloadOffset ?: 0
+                            targetResponse.downloadState?.downloadOffset ?: 0
                         )
                     )
                 }

@@ -810,6 +810,8 @@ class TextAdapter(
 
                     // https://stackoverflow.com/questions/36801486/androidtextisselectable-true-not-working-for-textview-in-recyclerview
                     if (config.isTextSelectable) {
+                        setOnTouchListener(null)
+                        setOnLongClickListener(null)
                         post {
                             if (tag !== obj) return@post
                             setTextIsSelectable(true)
@@ -822,6 +824,30 @@ class TextAdapter(
                         }
                     } else {
                         movementMethod = LinkMovementMethod.getInstance()
+                        var lastTouchX = -1f
+                        var lastTouchY = -1f
+                        setOnTouchListener { _, event ->
+                            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                                lastTouchX = event.x
+                                lastTouchY = event.y
+                            }
+                            false
+                        }
+                        isLongClickable = true
+                        setOnLongClickListener {
+                            val cb = selectionCallbacks ?: return@setOnLongClickListener false
+                            if (lastTouchX < 0f || lastTouchY < 0f || text.isNullOrBlank()) {
+                                return@setOnLongClickListener false
+                            }
+                            val offset = getOffsetForPosition(lastTouchX, lastTouchY)
+                            val word = extractWordAtOffset(text, offset)
+                            if (word.isNotEmpty()) {
+                                cb.onDefineWord(word)
+                                true
+                            } else {
+                                false
+                            }
+                        }
                         setOnClickListener {
                             viewModel.switchVisibility()
                         }
@@ -831,6 +857,27 @@ class TextAdapter(
 
             else -> {}
         }
+    }
+
+    private fun extractWordAtOffset(source: CharSequence, rawOffset: Int): String {
+        if (source.isEmpty()) return ""
+        val len = source.length
+        var idx = rawOffset.coerceIn(0, len - 1)
+        if (!source[idx].isLetterOrDigit()) {
+            if (idx > 0 && source[idx - 1].isLetterOrDigit()) {
+                idx -= 1
+            } else if (idx + 1 < len && source[idx + 1].isLetterOrDigit()) {
+                idx += 1
+            } else {
+                return ""
+            }
+        }
+        fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c == '\'' || c == '-' || c == '\u2019'
+        var start = idx
+        while (start > 0 && isWordChar(source[start - 1])) start--
+        var end = idx + 1
+        while (end < len && isWordChar(source[end])) end++
+        return source.subSequence(start, end).toString().trim('\'', '-', '\u2019', ' ')
     }
 
     private fun applySearchHighlights(
@@ -868,17 +915,37 @@ class TextAdapter(
         val idDefine = 99100
         val idBookmark = 99102
         val idTranslate = 99104
+
+        fun ensureDictionaryItems(menu: Menu): Boolean {
+            if (selectionCallbacks == null) return false
+            var changed = false
+            if (menu.findItem(idDefine) == null) {
+                menu.add(Menu.NONE, idDefine, 0, "Define")
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_WITH_TEXT)
+                changed = true
+            }
+            if (menu.findItem(idBookmark) == null) {
+                menu.add(Menu.NONE, idBookmark, 1, "Bookmark")
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                changed = true
+            }
+            if (menu.findItem(idTranslate) == null) {
+                menu.add(Menu.NONE, idTranslate, 2, "Translate")
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                changed = true
+            }
+            return changed
+        }
+
         return object : ActionMode.Callback {
             override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                if (selectionCallbacks != null) {
-                    menu.add(0, idDefine, 1, "Define")
-                    menu.add(0, idBookmark, 2, "Bookmark")
-                    menu.add(0, idTranslate, 3, "Translate")
-                }
+                ensureDictionaryItems(menu)
                 return true
             }
 
-            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+                return ensureDictionaryItems(menu)
+            }
 
             override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
                 val cb = selectionCallbacks ?: return false
