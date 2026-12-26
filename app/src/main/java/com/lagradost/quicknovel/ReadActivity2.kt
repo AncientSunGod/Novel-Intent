@@ -100,10 +100,12 @@ import com.lagradost.quicknovel.util.UIHelper.fixSystemBarsPadding
 import kotlin.collections.map
 import com.lagradost.quicknovel.util.translation.models.TranslationEngineMode
 import com.lagradost.quicknovel.util.translation.models.TranslatorAgents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal fun shouldSkipTtsAutoScroll(
     ttsLock: Boolean,

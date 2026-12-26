@@ -1888,7 +1888,7 @@ class ReadActivityViewModel : ViewModel() {
     }
 
     fun getCurrentChapterTextBlocks(): List<Triple<Int, Int, String>> {
-        val items = _text.value ?: return emptyList()
+        val items: List<SpanDisplay> = _chapterData.value?.data ?: return emptyList()
         return items.filterIsInstance<TextSpan>().map { span ->
             Triple(span.index, span.start, span.text.toString())
         }
