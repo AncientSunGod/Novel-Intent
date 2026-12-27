@@ -145,6 +145,7 @@ fun removeHighLightedText(tv: TextView) {
     // no need to re render an untouched textview
     if (shouldUpdate) {
         tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
+        tv.invalidate()
     }
 }
 
@@ -185,6 +186,7 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
         }
 
         tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
+        tv.invalidate()
     } catch (t: Throwable) {
         logError(t)
     }
@@ -620,6 +622,14 @@ class TextAdapter(
         }
     }
 
+    override fun onViewDetachedFromWindow(holder: ViewHolderState<Any>) {
+        val binding = holder.view
+        if (binding is SingleTextBinding) {
+            removeHighLightedText(binding.root)
+        }
+        super.onViewDetachedFromWindow(holder)
+    }
+
     override fun onClearView(holder: ViewHolderState<Any>) {
         val binding = holder.view
         if (binding is SingleTextBinding) {
@@ -821,6 +831,7 @@ class TextAdapter(
                             setOnClickListener {
                                 viewModel.switchVisibility()
                             }
+                            updateTTSLine(binding, obj, currentTTSLine)
                         }
                     } else {
                         movementMethod = LinkMovementMethod.getInstance()
@@ -987,8 +998,7 @@ class TextAdapter(
         if (binding !is SingleTextBinding) return
         // if the line does not apply
         if (line == null || line.index != span.index ||
-            (line.startChar < span.start && line.endChar < span.start)
-            || (line.startChar > span.end && line.endChar > span.end)
+            line.endChar <= span.start || line.startChar >= span.end
         ) {
             highlightedSpanIds.remove(span.id)
             removeHighLightedText(binding.root)

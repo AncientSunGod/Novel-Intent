@@ -156,10 +156,11 @@ internal class MultiLineRenderer(
             drawableMid.draw(canvas)
         }
 
-        val lineStartOffset = if (paragDir == Layout.DIR_RIGHT_TO_LEFT) {
-            layout.getLineRight(startLine) + horizontalPadding
+        val endParagDir = layout.getParagraphDirection(endLine)
+        val lineStartOffset = if (endParagDir == Layout.DIR_RIGHT_TO_LEFT) {
+            layout.getLineRight(endLine) + horizontalPadding
         } else {
-            layout.getLineLeft(startLine) - horizontalPadding
+            layout.getLineLeft(endLine) - horizontalPadding
         }.toInt()
 
         // draw the last line

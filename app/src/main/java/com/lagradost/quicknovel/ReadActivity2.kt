@@ -62,6 +62,7 @@ import com.lagradost.quicknovel.databinding.ColorRoundCheckmarkBinding
 import com.lagradost.quicknovel.databinding.ReadBottomSettingsBinding
 import com.lagradost.quicknovel.databinding.ReadMainBinding
 import com.lagradost.quicknovel.databinding.SingleOverscrollChapterBinding
+import com.lagradost.quicknovel.databinding.SingleTextBinding
 import com.lagradost.quicknovel.mvvm.Resource
 import com.lagradost.quicknovel.mvvm.observe
 import com.lagradost.quicknovel.mvvm.observeNullable
@@ -78,6 +79,7 @@ import com.lagradost.quicknovel.ui.FrostedPanelDrawable
 import com.lagradost.quicknovel.ui.TextConfig
 import com.lagradost.quicknovel.ui.TextVisualLine
 import com.lagradost.quicknovel.ui.ViewHolderState
+import com.lagradost.quicknovel.ui.removeHighLightedText
 import com.lagradost.quicknovel.util.Coroutines.ioSafe
 import com.lagradost.quicknovel.util.SingleSelectionHelper.showDialog
 import com.lagradost.quicknovel.util.UIHelper.colorFromAttribute
@@ -533,21 +535,62 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         finish()
     }
 
+    private var isBatteryReceiverRegistered: Boolean = false
+
     val mBatInfoReceiver: BroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctxt: Context?, intent: Intent) {
-            val batteryPct: Float = run {
-                val level: Int = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val scale: Int = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                level * 100 / scale.toFloat()
-            }
-            binding.readBattery.text =
-                binding.readBattery.context?.getString(R.string.battery_format)
-                    ?.format(batteryPct.toInt())
+            updateBatteryDisplay(intent)
         }
     }
 
+    private fun extractBatteryPercent(intent: Intent?): Int? {
+        if (intent != null) {
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            if (level >= 0 && scale > 0) {
+                return ((level * 100f) / scale).roundToInt().coerceIn(0, 100)
+            }
+        }
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val cap = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        return cap?.takeIf { it in 0..100 }
+    }
+
+    private fun updateBatteryDisplay(intent: Intent? = null) {
+        if (!::binding.isInitialized) return
+        val pct = extractBatteryPercent(intent) ?: return
+        binding.readBattery.text =
+            binding.readBattery.context?.getString(R.string.battery_format)?.format(pct)
+                ?: "$pct%"
+    }
+
+    private fun refreshBatteryDisplay() {
+        val sticky = runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                null,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }.getOrNull()
+        updateBatteryDisplay(sticky)
+    }
+
     private fun registerBattery() {
-        this.registerReceiver(mBatInfoReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        if (!isBatteryReceiverRegistered) {
+            val sticky = runCatching {
+                ContextCompat.registerReceiver(
+                    this,
+                    mBatInfoReceiver,
+                    IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                    ContextCompat.RECEIVER_EXPORTED,
+                )
+            }.getOrNull()
+            isBatteryReceiverRegistered = true
+            updateBatteryDisplay(sticky)
+        } else {
+            refreshBatteryDisplay()
+        }
     }
 
     fun parseAction(input: TTSHelper.TTSActionType): Boolean {
@@ -658,6 +701,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         val showProgressPref = viewModel.showReaderProgressLive.value != false
         val showProgress = canShowInReader && isProgressVisibleInOverlay && showProgressPref
         binding.readOverflowProgress.isVisible = false
+        binding.readTimeClock.isVisible = viewModel.showTime
+        binding.readBattery.isVisible = viewModel.showBattery
+        if (viewModel.showBattery && binding.readBattery.text.isNullOrBlank()) {
+            refreshBatteryDisplay()
+        }
         binding.readOverlay.isVisible = canShowInReader && showTimeOrBattery
         binding.readerProgressContainer.isVisible = showProgress
         if (!isSystemUiVisible && progressBarAnimator?.isRunning != true && binding.readerProgressContainer.translationY != 0f) {
@@ -871,21 +919,51 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     private fun updateTTSLine(line: TTSHelper.TTSLine?, depth: Int = 0) {
         val previouslyHighlightedIds = textAdapter.getHighlightedSpanIds()
         textAdapter.updateTTSLine(line)
-        val first = textLayoutManager.findFirstVisibleItemPosition()
-        val last = textLayoutManager.findLastVisibleItemPosition()
-        if (first != RecyclerView.NO_POSITION && last != RecyclerView.NO_POSITION && last >= first) {
-            textAdapter.notifyItemRangeChanged(first, last + 1 - first, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
+
+        // Immediately sync every currently attached paragraph TextView so previous-line highlights
+        // clear in the same frame even during RecyclerView layout/scroll transitions.
+        for (i in 0 until binding.realText.childCount) {
+            val child = binding.realText.getChildAt(i) ?: continue
+            val vh = binding.realText.getChildViewHolder(child) as? ViewHolderState<*> ?: continue
+            val itemBinding = vh.view
+            if (itemBinding is SingleTextBinding) {
+                val realPos = vh.bindingAdapterPosition - textAdapter.headers
+                val span = (itemBinding.root.tag as? TextSpan)
+                    ?: textAdapter.immutableCurrentList.getOrNull(realPos) as? TextSpan
+                if (span != null) {
+                    textAdapter.updateTTSLine(itemBinding, span, line)
+                } else {
+                    removeHighLightedText(itemBinding.root)
+                }
+            }
         }
-        if (previouslyHighlightedIds.isNotEmpty()) {
-            val items = textAdapter.immutableCurrentList
-            for (idx in items.indices) {
-                if (items[idx].id in previouslyHighlightedIds) {
-                    val adapterPos = idx + textAdapter.headers
-                    if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION || adapterPos !in first..last) {
-                        textAdapter.notifyItemChanged(adapterPos, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
+
+        val syncAdapterPayloads = {
+            val first = textLayoutManager.findFirstVisibleItemPosition()
+            val last = textLayoutManager.findLastVisibleItemPosition()
+            if (first != RecyclerView.NO_POSITION && last != RecyclerView.NO_POSITION && last >= first) {
+                textAdapter.notifyItemRangeChanged(first, last + 1 - first, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
+            }
+            if (previouslyHighlightedIds.isNotEmpty()) {
+                val items = textAdapter.immutableCurrentList
+                for (idx in items.indices) {
+                    if (items[idx].id in previouslyHighlightedIds) {
+                        val adapterPos = idx + textAdapter.headers
+                        if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION || adapterPos !in first..last) {
+                            textAdapter.notifyItemChanged(adapterPos, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
+                        }
                     }
                 }
             }
+        }
+        if (binding.realText.isComputingLayout) {
+            binding.realText.post {
+                if (!isFinishing && !isDestroyed) {
+                    syncAdapterPayloads()
+                }
+            }
+        } else {
+            syncAdapterPayloads()
         }
 
         val scrollMode = viewModel.ttsScrollMode
@@ -1099,6 +1177,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         viewModel.resumedApp()
         if (::binding.isInitialized) {
             applyLiquidGlassChrome(viewModel.backgroundColor)
+            refreshBatteryDisplay()
         }
         super.onResume()
     }
@@ -1961,7 +2040,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         dictionaryTts?.shutdown()
         dictionaryTts = null
         dictionaryTtsReady = false
-        this.unregisterReceiver(mBatInfoReceiver)
+        if (isBatteryReceiverRegistered) {
+            runCatching { this.unregisterReceiver(mBatInfoReceiver) }
+            isBatteryReceiverRegistered = false
+        }
         super.onDestroy()
     }
 
@@ -2069,6 +2151,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
 
         registerBattery()
+        binding.readBattery.isVisible = viewModel.showBattery
+        binding.readTimeClock.isVisible = viewModel.showTime
 
         // Reader loading is started after all views, adapters, layout managers and
         // observers have been installed. Previously a very fast cached chapter could
@@ -2182,6 +2266,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         observe(viewModel.showBatteryLive) { show ->
             binding.readBattery.isVisible = show
+            if (show) {
+                refreshBatteryDisplay()
+            }
             updateBottomOverlayVisibility()
         }
 

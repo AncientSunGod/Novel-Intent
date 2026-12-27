@@ -25,17 +25,25 @@ import com.lagradost.quicknovel.util.UIHelper.requestAudioFocus
 import com.lagradost.quicknovel.util.UIHelper.unRequestAudioFocus
 import io.noties.markwon.Markwon
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jsoup.Jsoup
 import java.io.File
 import java.util.Locale
 import java.util.Stack
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 import kotlin.text.replace
 
@@ -92,10 +100,34 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     private var speed: Float = 1.0f
     private var pitch: Float = 1.0f
 
+    private data class PreparedAudioKey(
+        val voice: String,
+        val speed: Float,
+        val pitch: Float,
+        val spokenText: String,
+    )
+
+    private data class PreparedEdgeAudio(
+        val key: PreparedAudioKey,
+        val player: MediaPlayer,
+        val file: File,
+    )
+
     private val edgeSynthesizer = EdgeTtsSynthesizer()
+    private val ttsIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mediaPlayerLock = Any()
     private var mediaPlayer: MediaPlayer? = null
     private var currentTempAudioFile: File? = null
+    private val preparedLock = Any()
+    @Volatile
+    private var preparedNext: PreparedEdgeAudio? = null
+    private var prePrepareJob: Job? = null
+    private val prePrepareGeneration = AtomicLong(0L)
+    private val signalLock = Any()
+    @Volatile
+    private var playbackSignal: CompletableDeferred<Unit>? = null
+    @Volatile
+    private var isSessionReleased = false
     private val tempFileCounter = AtomicInteger(0)
 
     @Volatile
@@ -141,25 +173,97 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         TTSQueue = null
     }
 
-    private fun stopEdgePlayback() {
-        synchronized(mediaPlayerLock) {
-            val mp = mediaPlayer
-            mediaPlayer = null
-            if (mp != null) {
-                runCatching {
-                    mp.setOnCompletionListener(null)
-                    mp.setOnErrorListener(null)
-                    if (mp.isPlaying) {
-                        mp.stop()
-                    }
-                    mp.release()
-                }
-            }
-            currentTempAudioFile?.let { file ->
-                runCatching { file.delete() }
-            }
-            currentTempAudioFile = null
+    private fun signalPlaybackChanged() {
+        val pending = synchronized(signalLock) {
+            playbackSignal.also { playbackSignal = null }
         }
+        pending?.complete(Unit)
+    }
+
+    private fun disposeMediaPlayerAndFile(mp: MediaPlayer?, file: File?) {
+        if (mp != null) {
+            runCatching {
+                mp.setOnCompletionListener(null)
+                mp.setOnErrorListener(null)
+                if (mp.isPlaying) {
+                    mp.stop()
+                }
+                mp.release()
+            }
+        }
+        if (file != null) {
+            runCatching { file.delete() }
+        }
+    }
+
+    private fun clearPreparedNext() {
+        prePrepareGeneration.incrementAndGet()
+        val stale = synchronized(preparedLock) {
+            prePrepareJob?.cancel()
+            prePrepareJob = null
+            preparedNext.also { preparedNext = null }
+        }
+        if (stale != null) {
+            ttsIoScope.launch {
+                disposeMediaPlayerAndFile(stale.player, stale.file)
+            }
+        }
+    }
+
+    private fun consumePreparedNext(key: PreparedAudioKey): PreparedEdgeAudio? {
+        var staleToDispose: PreparedEdgeAudio? = null
+        val matched = synchronized(preparedLock) {
+            val current = preparedNext
+            if (current != null && current.key == key) {
+                preparedNext = null
+                current
+            } else {
+                if (current != null) {
+                    preparedNext = null
+                    staleToDispose = current
+                }
+                null
+            }
+        }
+        staleToDispose?.let { stale ->
+            ttsIoScope.launch {
+                disposeMediaPlayerAndFile(stale.player, stale.file)
+            }
+        }
+        return matched
+    }
+
+    private fun releasePlayerIfCurrentAsync(finishedMp: MediaPlayer, file: File) {
+        val cleared = synchronized(mediaPlayerLock) {
+            if (mediaPlayer === finishedMp) {
+                mediaPlayer = null
+                if (currentTempAudioFile === file) {
+                    currentTempAudioFile = null
+                }
+                true
+            } else {
+                false
+            }
+        }
+        if (cleared) {
+            ttsIoScope.launch {
+                disposeMediaPlayerAndFile(finishedMp, file)
+            }
+        }
+    }
+
+    private fun stopEdgePlayback() {
+        clearPreparedNext()
+        val (mp, file) = synchronized(mediaPlayerLock) {
+            val oldMp = mediaPlayer
+            val oldFile = currentTempAudioFile
+            mediaPlayer = null
+            currentTempAudioFile = null
+            oldMp to oldFile
+        }
+        TTSEndSpeakId = maxOf(TTSEndSpeakId, TTSQueueId)
+        signalPlaybackChanged()
+        disposeMediaPlayerAndFile(mp, file)
     }
 
     private fun showEdgeErrorToast(message: String) {
@@ -173,6 +277,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     fun setSpeed(speed: Float) {
         if (this.speed != speed) {
             edgeSynthesizer.clearCache()
+            clearPreparedNext()
         }
         this.speed = speed
         tts?.setSpeechRate(speed)
@@ -181,6 +286,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     fun setPitch(pitch: Float) {
         if (this.pitch != pitch) {
             edgeSynthesizer.clearCache()
+            clearPreparedNext()
         }
         this.pitch = pitch
         tts?.setPitch(pitch)
@@ -224,9 +330,15 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         line: TTSHelper.TTSLine,
         next: TTSHelper.TTSLine?,
         action: () -> Boolean
+    ): Int? = speak(line, listOfNotNull(next), action)
+
+    suspend fun speak(
+        line: TTSHelper.TTSLine,
+        lookaheadLines: List<TTSHelper.TTSLine>,
+        action: () -> Boolean
     ): Int? {
         if (isEdgeEngine()) {
-            return speakWithEdge(line, next, action)
+            return speakWithEdge(line, lookaheadLines, action)
         }
 
         val tts = requireTTS(action) ?: return null
@@ -235,6 +347,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         if (spokenCurrent.isEmpty()) {
             return null
         }
+        val next = lookaheadLines.firstOrNull()
         val spokenNext = next?.let { AdvancedTtsTextProcessor.cleanSpokenText(it.speakOutMsg) }?.takeIf { it.isNotEmpty() }
 
         val queue = TTSQueue
@@ -254,104 +367,229 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         return ret
     }
 
+    private fun createEdgeAudioTempFile(audioBytes: ByteArray): File {
+        val dir = File(context.cacheDir, "edge_tts")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        val file = File(dir, "tts_${tempFileCounter.incrementAndGet()}.mp3")
+        file.writeBytes(audioBytes)
+        return file
+    }
+
+    private fun createPreparedMediaPlayer(file: File): MediaPlayer {
+        return MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            setDataSource(file.absolutePath)
+            prepare()
+        }
+    }
+
+    private fun schedulePrePrepareNext(
+        lookaheadLines: List<TTSHelper.TTSLine>,
+        voiceName: String,
+        activeSpeed: Float,
+        activePitch: Float,
+        action: () -> Boolean,
+    ) {
+        if (isSessionReleased || lookaheadLines.isEmpty()) return
+        val spokenLookahead = lookaheadLines
+            .mapNotNull { line -> AdvancedTtsTextProcessor.cleanSpokenText(line.speakOutMsg).takeIf { it.isNotEmpty() } }
+        if (spokenLookahead.isEmpty()) return
+
+        edgeSynthesizer.prefetchLines(spokenLookahead, voiceName, activeSpeed, activePitch)
+
+        val nextSpoken = spokenLookahead.first()
+        val targetKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, nextSpoken)
+
+        synchronized(preparedLock) {
+            if (preparedNext?.key == targetKey) return
+            prePrepareJob?.cancel()
+            val gen = prePrepareGeneration.incrementAndGet()
+            prePrepareJob = ttsIoScope.launch {
+                try {
+                    val audioBytes = edgeSynthesizer.synthesize(
+                        text = nextSpoken,
+                        voice = voiceName,
+                        speed = activeSpeed,
+                        pitch = activePitch,
+                        shouldAbort = {
+                            isSessionReleased ||
+                                !isActive ||
+                                gen != prePrepareGeneration.get() ||
+                                action()
+                        },
+                    )
+                    if (audioBytes.isEmpty() ||
+                        isSessionReleased ||
+                        gen != prePrepareGeneration.get() ||
+                        action()
+                    ) {
+                        return@launch
+                    }
+                    val file = createEdgeAudioTempFile(audioBytes)
+                    val mp = try {
+                        createPreparedMediaPlayer(file)
+                    } catch (t: Throwable) {
+                        runCatching { file.delete() }
+                        throw t
+                    }
+                    var staleOld: PreparedEdgeAudio? = null
+                    val stored = synchronized(preparedLock) {
+                        if (isSessionReleased ||
+                            gen != prePrepareGeneration.get() ||
+                            action() ||
+                            voiceName != getSelectedEdgeVoiceName() ||
+                            activeSpeed != speed ||
+                            activePitch != pitch
+                        ) {
+                            false
+                        } else {
+                            staleOld = preparedNext
+                            preparedNext = PreparedEdgeAudio(targetKey, mp, file)
+                            true
+                        }
+                    }
+                    staleOld?.let { disposeMediaPlayerAndFile(it.player, it.file) }
+                    if (!stored) {
+                        disposeMediaPlayerAndFile(mp, file)
+                    }
+                } catch (_: Throwable) {
+                    // Best-effort pre-prepare; main playback path will synthesize normally if needed.
+                }
+            }
+        }
+    }
+
     private suspend fun speakWithEdge(
         line: TTSHelper.TTSLine,
-        next: TTSHelper.TTSLine?,
+        lookaheadLines: List<TTSHelper.TTSLine>,
         action: () -> Boolean
     ): Int? {
         edgeLastError = false
         val voiceName = getSelectedEdgeVoiceName()
+        val activeSpeed = speed
+        val activePitch = pitch
         val spokenCurrent = AdvancedTtsTextProcessor.cleanSpokenText(line.speakOutMsg)
         if (spokenCurrent.isEmpty()) {
             return null
         }
 
-        // Prefetch the next sentence in parallel while we synthesize/play the current one
-        next?.let { nextLine ->
-            val spokenNext = AdvancedTtsTextProcessor.cleanSpokenText(nextLine.speakOutMsg)
-            if (spokenNext.isNotEmpty()) {
-                edgeSynthesizer.prefetch(spokenNext, voiceName, speed, pitch)
+        // Prefetch upcoming sentences + pre-prepare N+1 MediaPlayer in parallel while N prepares/plays
+        schedulePrePrepareNext(lookaheadLines, voiceName, activeSpeed, activePitch, action)
+
+        val currentKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, spokenCurrent)
+        val readyPrepared = consumePreparedNext(currentKey)
+
+        val tempFile: File
+        val preparedMp: MediaPlayer
+        if (readyPrepared != null && !action()) {
+            tempFile = readyPrepared.file
+            preparedMp = readyPrepared.player
+        } else {
+            readyPrepared?.let { stale ->
+                ttsIoScope.launch { disposeMediaPlayerAndFile(stale.player, stale.file) }
             }
-        }
-
-        val audioBytes = try {
-            edgeSynthesizer.synthesize(
-                text = spokenCurrent,
-                voice = voiceName,
-                speed = speed,
-                pitch = pitch,
-                shouldAbort = action,
-            )
-        } catch (_: CancellationException) {
-            return null
-        } catch (t: Throwable) {
-            if (!action()) {
-                edgeLastError = true
-                val detail = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-                showEdgeErrorToast("Edge TTS error: $detail")
-            }
-            return null
-        }
-
-        if (audioBytes.isEmpty() || action()) {
-            return null
-        }
-
-        val tempFile = try {
-            withContext(Dispatchers.IO) {
-                val dir = File(context.cacheDir, "edge_tts")
-                if (!dir.exists()) {
-                    dir.mkdirs()
+            val audioBytes = try {
+                edgeSynthesizer.synthesize(
+                    text = spokenCurrent,
+                    voice = voiceName,
+                    speed = activeSpeed,
+                    pitch = activePitch,
+                    shouldAbort = action,
+                )
+            } catch (_: CancellationException) {
+                return null
+            } catch (t: Throwable) {
+                if (!action()) {
+                    val hasSpeakableWords = EdgeTtsProtocol.normalizeEdgeSpeechText(spokenCurrent)
+                        .any { it.isLetterOrDigit() }
+                    if (hasSpeakableWords) {
+                        edgeLastError = true
+                        val detail = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                        showEdgeErrorToast("Edge TTS error: $detail")
+                    }
                 }
-                val file = File(dir, "tts_${tempFileCounter.incrementAndGet()}.mp3")
-                file.writeBytes(audioBytes)
-                file
+                return null
             }
-        } catch (t: Throwable) {
-            if (!action()) {
-                edgeLastError = true
-                showEdgeErrorToast("Edge TTS audio write failed: ${t.message ?: t.javaClass.simpleName}")
+
+            if (audioBytes.isEmpty() || action()) {
+                return null
             }
-            return null
+
+            val created = try {
+                withContext(Dispatchers.IO) {
+                    val file = createEdgeAudioTempFile(audioBytes)
+                    val mp = try {
+                        createPreparedMediaPlayer(file)
+                    } catch (t: Throwable) {
+                        runCatching { file.delete() }
+                        throw t
+                    }
+                    mp to file
+                }
+            } catch (t: Throwable) {
+                if (!action()) {
+                    edgeLastError = true
+                    showEdgeErrorToast("Edge TTS playback failed: ${t.message ?: t.javaClass.simpleName}")
+                }
+                return null
+            }
+            preparedMp = created.first
+            tempFile = created.second
         }
 
         if (action()) {
-            runCatching { tempFile.delete() }
+            ttsIoScope.launch { disposeMediaPlayerAndFile(preparedMp, tempFile) }
             return null
         }
 
-        stopEdgePlayback()
         val playId = ++TTSQueueId
         return try {
-            synchronized(mediaPlayerLock) {
-                val mp = MediaPlayer().apply {
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build()
-                    )
-                    setDataSource(tempFile.absolutePath)
-                    setOnCompletionListener {
-                        TTSEndSpeakId = maxOf(TTSEndSpeakId, playId)
-                        stopEdgePlayback()
+            val (previousMp, previousFile) = synchronized(mediaPlayerLock) {
+                val oldMp = mediaPlayer
+                val oldFile = currentTempAudioFile
+                if (oldMp != null) {
+                    runCatching {
+                        oldMp.setOnCompletionListener(null)
+                        oldMp.setOnErrorListener(null)
+                        if (oldMp.isPlaying) {
+                            oldMp.stop()
+                        }
                     }
-                    setOnErrorListener { _, _, _ ->
-                        TTSEndSpeakId = maxOf(TTSEndSpeakId, playId)
-                        stopEdgePlayback()
-                        true
-                    }
-                    prepare()
-                    TTSStartSpeakId = maxOf(TTSStartSpeakId, playId)
-                    start()
+                }
+                preparedMp.setOnCompletionListener { finishedMp ->
+                    TTSEndSpeakId = maxOf(TTSEndSpeakId, playId)
+                    signalPlaybackChanged()
+                    releasePlayerIfCurrentAsync(finishedMp, tempFile)
+                }
+                preparedMp.setOnErrorListener { failedMp, _, _ ->
+                    TTSEndSpeakId = maxOf(TTSEndSpeakId, playId)
+                    signalPlaybackChanged()
+                    releasePlayerIfCurrentAsync(failedMp, tempFile)
+                    true
                 }
                 currentTempAudioFile = tempFile
-                mediaPlayer = mp
+                mediaPlayer = preparedMp
+                TTSStartSpeakId = maxOf(TTSStartSpeakId, playId)
+                preparedMp.start()
+                oldMp to oldFile
+            }
+            if (previousMp != null || previousFile != null) {
+                ttsIoScope.launch {
+                    disposeMediaPlayerAndFile(previousMp, previousFile)
+                }
             }
             playId
         } catch (t: Throwable) {
-            runCatching { tempFile.delete() }
+            ttsIoScope.launch { disposeMediaPlayerAndFile(preparedMp, tempFile) }
             TTSEndSpeakId = maxOf(TTSEndSpeakId, playId)
+            signalPlaybackChanged()
             if (!action()) {
                 edgeLastError = true
                 showEdgeErrorToast("Edge TTS playback failed: ${t.message ?: t.javaClass.simpleName}")
@@ -365,11 +603,25 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     suspend fun waitForOr(id: Int?, action: () -> Boolean, then: () -> Unit) {
         if (id == null) return
         while (id > TTSEndSpeakId) {
-            delay(50)
             if (action()) {
                 interruptTTS()
                 then()
                 break
+            }
+            val gate = synchronized(signalLock) {
+                if (id <= TTSEndSpeakId) {
+                    null
+                } else {
+                    playbackSignal ?: CompletableDeferred<Unit>().also { playbackSignal = it }
+                }
+            } ?: break
+            if (action()) {
+                interruptTTS()
+                then()
+                break
+            }
+            withTimeoutOrNull(45L) {
+                gate.await()
             }
         }
     }
@@ -439,6 +691,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 override fun onDone(utteranceId: String) {
                     utteranceId.toIntOrNull()?.let { id ->
                         TTSEndSpeakId = maxOf(TTSEndSpeakId, id)
+                        signalPlaybackChanged()
                     }
                 }
 
@@ -446,12 +699,14 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 override fun onError(utteranceId: String?) {
                     utteranceId?.toIntOrNull()?.let { id ->
                         TTSEndSpeakId = maxOf(TTSEndSpeakId, id)
+                        signalPlaybackChanged()
                     }
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
                     utteranceId?.toIntOrNull()?.let { id ->
                         TTSEndSpeakId = maxOf(TTSEndSpeakId, id)
+                        signalPlaybackChanged()
                     }
                 }
 
@@ -480,7 +735,9 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     }
 
     fun release() {
+        isSessionReleased = true
         stopEdgePlayback()
+        ttsIoScope.cancel()
         edgeSynthesizer.release()
         runCatching {
             val dir = File(context.cacheDir, "edge_tts")
@@ -870,7 +1127,7 @@ object TTSHelper {
     private val startAt =
         Regex("[^-<>_^/\\\\|()«»「」—–¿*~【】〈〉❬❭〈〉❰❱《》〚〛⟦⟧〘〙❲❳❴❵\\[\\]\u200C .\n\"'’‘“”…,]")
     private val prePassRegex = arrayOf(
-        "\\.([A-z])".toRegex() to ",$1",
+        "\\.([A-Za-z])".toRegex() to ",$1",
         "([.:])([0-9])".toRegex() to ",$2",
         "(^|[ \"“‘'])(Dr|Mr|Mrs)\\. ([A-Z])".toRegex() to "$1$2, $3"
     )

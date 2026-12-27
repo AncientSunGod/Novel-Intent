@@ -133,4 +133,49 @@ class EdgeTtsTest {
         assertEquals(1700000000.0, unix!!, 1.0)
         assertNull(EdgeTtsDrm.parseRfcDateToUnixSeconds("not-a-date"))
     }
+
+    @Test
+    fun buildSsmlVariant_handlesMultilingualMinimalAndPlainModes() {
+        val minimalDefault = EdgeTtsProtocol.buildSsmlVariant(
+            text = "Hello there",
+            voice = "en-US-AndrewMultilingualNeural",
+            rate = "+0%",
+            pitch = "+0Hz",
+            locale = "en-US",
+            mode = EdgeTtsProtocol.SsmlMode.SHORT_MINIMAL_PROSODY,
+        )
+        assertTrue(minimalDefault.contains("name='en-US-AndrewMultilingualNeural'"))
+        assertFalse(minimalDefault.contains("<prosody"))
+
+        val minimalWithRate = EdgeTtsProtocol.buildSsmlVariant(
+            text = "Hello there",
+            voice = "en-US-AndrewMultilingualNeural",
+            rate = "+15%",
+            pitch = "+0Hz",
+            locale = "en-US",
+            mode = EdgeTtsProtocol.SsmlMode.SHORT_MINIMAL_PROSODY,
+        )
+        assertTrue(minimalWithRate.contains("<prosody rate='+15%'>Hello there</prosody>"))
+        assertFalse(minimalWithRate.contains("pitch="))
+        assertFalse(minimalWithRate.contains("volume="))
+
+        val plain = EdgeTtsProtocol.buildSsmlVariant(
+            text = "Plain <line>",
+            voice = "en-US-AndrewMultilingualNeural",
+            rate = "+20%",
+            pitch = "+10Hz",
+            locale = "en-US",
+            mode = EdgeTtsProtocol.SsmlMode.SHORT_NO_PROSODY,
+        )
+        assertTrue(plain.contains("<voice name='en-US-AndrewMultilingualNeural'>Plain &lt;line&gt;</voice>"))
+        assertFalse(plain.contains("<prosody"))
+    }
+
+    @Test
+    fun inferLocaleAndNormalizeEdgeSpeechText() {
+        assertEquals("en-GB", EdgeTtsProtocol.inferLocaleFromVoice("en-GB-HollieNeural"))
+        assertEquals("fr-FR", EdgeTtsProtocol.inferLocaleFromVoice("fr-FR-HenriNeural"))
+        assertEquals("en-US", EdgeTtsProtocol.inferLocaleFromVoice("unknown"))
+        assertEquals("Outer God  .", EdgeTtsProtocol.normalizeEdgeSpeechText("Outer God ■■■■■."))
+    }
 }

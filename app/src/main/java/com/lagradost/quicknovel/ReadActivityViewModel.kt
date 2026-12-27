@@ -1745,6 +1745,8 @@ class ReadActivityViewModel : ViewModel() {
     }
 
     fun setEdgeTTSVoice(voice: EdgeTtsVoice) {
+        BaseApplication.setKey(EPUB_TTS_ENGINE, EdgeTtsConstants.ENGINE_EDGE)
+        BaseApplication.setKey(EPUB_EDGE_VOICE, voice.shortName)
         ttsSession?.setEdgeVoice(voice)
     }
 
@@ -2034,7 +2036,11 @@ class ReadActivityViewModel : ViewModel() {
                         if (currentTTSStatus == TTSHelper.TTSStatus.IsStopped) break
 
                         val line = lines[ttsInnerIndex]
-                        val nextLine = lines.getOrNull(ttsInnerIndex + 1)
+                        val lookaheadLines = if (ttsInnerIndex + 1 < lines.size) {
+                            lines.subList(ttsInnerIndex + 1, minOf(lines.size, ttsInnerIndex + 5))
+                        } else {
+                            emptyList()
+                        }
 
                         // set keys
                         /*setKey(
@@ -2067,7 +2073,7 @@ class ReadActivityViewModel : ViewModel() {
                         var wasInterrupted = false
                         val waitFor = ttsSession.speak(
                             line,
-                            nextLine
+                            lookaheadLines
                         ) {
                             currentTTSStatus != TTSHelper.TTSStatus.IsRunning || pendingTTSSkip != 0
                         }
@@ -2085,13 +2091,16 @@ class ReadActivityViewModel : ViewModel() {
 
                         if (ttsSession.isValidTTS() && !wasInterrupted && pendingTTSSkip == 0 && ::book.isInitialized) {
                             val appCtx = context
+                            val bookTitle = book.title()
                             if (appCtx != null) {
                                 AdvancedTtsTextProcessor.makeResumePoint(
                                     chapterIndex = index,
                                     startChar = line.startChar,
                                     rawText = line.speakOutMsg,
                                 )?.let { pt ->
-                                    AdvancedTtsStore.saveResumePoint(appCtx, book.title(), pt)
+                                    ioSafe {
+                                        AdvancedTtsStore.saveResumePoint(appCtx, bookTitle, pt)
+                                    }
                                 }
                             }
                         }
