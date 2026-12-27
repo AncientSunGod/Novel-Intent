@@ -429,4 +429,46 @@ class ReaderProgressTest {
         assertEquals(0, mapScrubYToChapterIndex(touchY = 500f, trackHeightPx = 1000f, chapterCount = 1))
         assertEquals(0, mapScrubYToChapterIndex(touchY = 500f, trackHeightPx = 0f, chapterCount = 893))
     }
+
+    @Test
+    fun overlayAwareTtsViewportBoundsExcludeVisibleBars() {
+        // Hidden UI preserves full reader viewport
+        assertEquals(
+            80 to 2100,
+            computeEffectiveTtsViewportBounds(
+                baseTopY = 80,
+                baseBottomY = 2100,
+                isSystemUiVisible = false,
+                toolbarBottomY = 280,
+                bottomBarTopY = 1880,
+                overlayPaddingPx = 18,
+            ),
+        )
+
+        // Visible floating bars shrink viewport cleanly so sentences never hide behind bars
+        assertEquals(
+            298 to 1862,
+            computeEffectiveTtsViewportBounds(
+                baseTopY = 80,
+                baseBottomY = 2100,
+                isSystemUiVisible = true,
+                toolbarBottomY = 280,
+                bottomBarTopY = 1880,
+                overlayPaddingPx = 18,
+            ),
+        )
+
+        // Collapsed/inverted bars fall back safely to base bounds
+        assertEquals(
+            80 to 2100,
+            computeEffectiveTtsViewportBounds(
+                baseTopY = 80,
+                baseBottomY = 2100,
+                isSystemUiVisible = true,
+                toolbarBottomY = 1500,
+                bottomBarTopY = 1200,
+                overlayPaddingPx = 18,
+            ),
+        )
+    }
 }

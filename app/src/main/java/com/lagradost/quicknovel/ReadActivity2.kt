@@ -191,6 +191,30 @@ internal fun shouldRespectDragCooldown(
     return scrollMode == TtsScrollMode.STICKY_LOCK && elapsedSinceReleaseMs in 0L until cooldownMs
 }
 
+internal fun computeEffectiveTtsViewportBounds(
+    baseTopY: Int,
+    baseBottomY: Int,
+    isSystemUiVisible: Boolean,
+    toolbarBottomY: Int?,
+    bottomBarTopY: Int?,
+    overlayPaddingPx: Int = 0,
+): Pair<Int, Int> {
+    var effectiveTop = baseTopY
+    var effectiveBottom = baseBottomY
+    if (isSystemUiVisible) {
+        if (toolbarBottomY != null) {
+            effectiveTop = maxOf(effectiveTop, toolbarBottomY + overlayPaddingPx)
+        }
+        if (bottomBarTopY != null) {
+            effectiveBottom = minOf(effectiveBottom, bottomBarTopY - overlayPaddingPx)
+        }
+    }
+    if (effectiveBottom <= effectiveTop) {
+        return baseTopY to maxOf(baseTopY + 1, baseBottomY)
+    }
+    return effectiveTop to effectiveBottom
+}
+
 class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     companion object {
         private var _readActivity: WeakReference<ReadActivity2>? = null
@@ -912,8 +936,37 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         this.layoutParams = layoutParams
     }
 
+    private fun getEffectiveTtsBounds(): Pair<Int, Int> {
+        val baseTop = getTopY()
+        val baseBottom = getBottomY()
+        if (!isSystemUiVisible) {
+            return baseTop to baseBottom
+        }
+        val toolbarBottom = binding.readToolbarHolder.takeIf { it.isVisible && it.height > 0 }?.let { bar ->
+            val loc = IntArray(2)
+            bar.getLocationInWindow(loc)
+            val restingTop = loc[1] - bar.translationY.roundToInt()
+            restingTop + bar.height
+        }
+        val bottomBarTop = binding.readerBottomViewHolder.takeIf { it.isVisible && it.height > 0 }?.let { bar ->
+            val loc = IntArray(2)
+            bar.getLocationInWindow(loc)
+            loc[1] - bar.translationY.roundToInt()
+        }
+        return computeEffectiveTtsViewportBounds(
+            baseTopY = baseTop,
+            baseBottomY = baseBottom,
+            isSystemUiVisible = true,
+            toolbarBottomY = toolbarBottom,
+            bottomBarTopY = bottomBarTop,
+            overlayPaddingPx = 6.toPx,
+        )
+    }
+
     var lockTop: Int? = null
     var lockBottom: Int? = null
+    private var lastLockBoundsLine: TTSHelper.TTSLine? = null
+    private var isApplyingTtsClamp: Boolean = false
     var currentScroll: Int = 0
 
     private fun updateTTSLine(line: TTSHelper.TTSLine?, depth: Int = 0) {
@@ -922,6 +975,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         // Immediately sync every currently attached paragraph TextView so previous-line highlights
         // clear in the same frame even during RecyclerView layout/scroll transitions.
+        val updatedPositions = HashSet<Int>()
         for (i in 0 until binding.realText.childCount) {
             val child = binding.realText.getChildAt(i) ?: continue
             val vh = binding.realText.getChildViewHolder(child) as? ViewHolderState<*> ?: continue
@@ -932,6 +986,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     ?: textAdapter.immutableCurrentList.getOrNull(realPos) as? TextSpan
                 if (span != null) {
                     textAdapter.updateTTSLine(itemBinding, span, line)
+                    if (vh.bindingAdapterPosition != RecyclerView.NO_POSITION) {
+                        updatedPositions.add(vh.bindingAdapterPosition)
+                    }
                 } else {
                     removeHighLightedText(itemBinding.root)
                 }
@@ -942,14 +999,20 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             val first = textLayoutManager.findFirstVisibleItemPosition()
             val last = textLayoutManager.findLastVisibleItemPosition()
             if (first != RecyclerView.NO_POSITION && last != RecyclerView.NO_POSITION && last >= first) {
-                textAdapter.notifyItemRangeChanged(first, last + 1 - first, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
+                for (pos in first..last) {
+                    if (pos !in updatedPositions) {
+                        textAdapter.notifyItemChanged(pos, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
+                    }
+                }
             }
             if (previouslyHighlightedIds.isNotEmpty()) {
                 val items = textAdapter.immutableCurrentList
                 for (idx in items.indices) {
                     if (items[idx].id in previouslyHighlightedIds) {
                         val adapterPos = idx + textAdapter.headers
-                        if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION || adapterPos !in first..last) {
+                        if (adapterPos !in updatedPositions &&
+                            (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION || adapterPos !in first..last)
+                        ) {
                             textAdapter.notifyItemChanged(adapterPos, TextAdapter.TTS_HIGHLIGHT_PAYLOAD)
                         }
                     }
@@ -971,6 +1034,13 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             if (line == null) {
                 lockTop = null
                 lockBottom = null
+                lastLockBoundsLine = null
+            } else if (isUserTouchingReader && line != lastLockBoundsLine) {
+                // Sentence advanced while user was holding/scrolling; drop stale previous-sentence
+                // bounds so releasing finger does not clamp back to an already-finished line.
+                lockTop = null
+                lockBottom = null
+                lastLockBoundsLine = line
             }
             return
         }
@@ -984,6 +1054,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 ?: lines.lastOrNull { it.index == line.index && it.startChar < line.endChar }
 
         val safeTopGap = ttsSafeTopGapPx()
+        val (ttsTopY, ttsBottomY) = getEffectiveTtsBounds()
+        val effectiveTopOffsetPx = (ttsTopY - getTopY()).coerceAtLeast(0) + safeTopGap
+
         if (top == null || bottom == null) {
             val innerIndex = viewModel.innerCharToIndex(line.index, line.startChar) ?: return
             val adapterPosition =
@@ -1001,16 +1074,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
 
             if (depth < 4) {
-                textLayoutManager.scrollToPositionWithOffset(adapterPosition, safeTopGap)
+                textLayoutManager.scrollToPositionWithOffset(adapterPosition, effectiveTopOffsetPx)
                 binding.realText.post {
-                    updateTTSLine(line, depth = depth + 1)
+                    if (!isFinishing && !isDestroyed && viewModel.ttsLine.value == line) {
+                        updateTTSLine(line, depth = depth + 1)
+                    }
                 }
             }
             return
         }
 
-        val topScroll = top.top - getTopY()
-        val bottomScroll = bottom.bottom - getBottomY()
+        val topScroll = top.top - ttsTopY
+        val bottomScroll = bottom.bottom - ttsBottomY
 
         if (shouldClampTtsDrag(scrollMode)) {
             // Top-Anchored Lock: clamp drag bounds so the active sentence stays framed cleanly
@@ -1022,10 +1097,12 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             )
             lockTop = nextLockTop
             lockBottom = nextLockBottom
+            lastLockBoundsLine = line
         } else {
             // Free Drag (Smooth Follow): allow free dragging without clamping
             lockTop = null
             lockBottom = null
+            lastLockBoundsLine = null
         }
 
         // Scroll cleanly with distance-adaptive easing so both Top-Anchored Lock
@@ -1045,10 +1122,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         if ((edgeDelta > 0 && binding.realText.canScrollVertically(1)) ||
             (edgeDelta < 0 && binding.realText.canScrollVertically(-1))
         ) {
-            val viewportH = (getBottomY() - getTopY()).coerceAtLeast(binding.realText.height)
+            val viewportH = (ttsBottomY - ttsTopY).coerceAtLeast(binding.realText.height)
             val durationMs = computeTtsSmoothScrollDurationMs(edgeDelta, viewportH)
             if (durationMs <= 0) {
                 isTtsAutoScrolling = true
+                binding.realText.stopScroll()
                 binding.realText.scrollBy(0, edgeDelta)
                 isTtsAutoScrolling = false
             } else {
@@ -2957,6 +3035,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         userScrolledUpInReader = true
                     }
                     val clampDelta = if (!isTtsAutoScrolling &&
+                        !isApplyingTtsClamp &&
                         shouldClampTtsDrag(viewModel.ttsScrollMode) &&
                         dy != 0
                     ) {
@@ -2972,11 +3051,23 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     currentScroll += dy
 
                     if (clampDelta != 0) {
-                        recyclerView.fling(0, 0)
+                        recyclerView.stopScroll()
                         if (!recyclerView.isComputingLayout) {
-                            recyclerView.scrollBy(0, clampDelta)
+                            isApplyingTtsClamp = true
+                            try {
+                                recyclerView.scrollBy(0, clampDelta)
+                            } finally {
+                                isApplyingTtsClamp = false
+                            }
                         } else {
-                            recyclerView.post { recyclerView.scrollBy(0, clampDelta) }
+                            recyclerView.post {
+                                isApplyingTtsClamp = true
+                                try {
+                                    recyclerView.scrollBy(0, clampDelta)
+                                } finally {
+                                    isApplyingTtsClamp = false
+                                }
+                            }
                         }
                     }
 
@@ -3004,8 +3095,17 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     if (newState == RecyclerView.SCROLL_STATE_SETTLING || newState == RecyclerView.SCROLL_STATE_IDLE) {
                         lastScrollUpdate = SystemClock.uptimeMillis()
                         onScroll()
-                        if (newState == RecyclerView.SCROLL_STATE_IDLE && isSystemUiVisible) {
-                            refreshLiquidGlassBackdrops(force = true)
+                        if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                            if (isSystemUiVisible) {
+                                refreshLiquidGlassBackdrops(force = true)
+                            }
+                            if (!isUserTouchingReader &&
+                                shouldClampTtsDrag(viewModel.ttsScrollMode) &&
+                                lockTop == null &&
+                                viewModel.ttsLine.value != null
+                            ) {
+                                updateTTSLine(viewModel.ttsLine.value)
+                            }
                         }
                     }
                 }

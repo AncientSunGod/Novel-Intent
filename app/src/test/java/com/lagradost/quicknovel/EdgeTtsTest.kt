@@ -178,4 +178,124 @@ class EdgeTtsTest {
         assertEquals("en-US", EdgeTtsProtocol.inferLocaleFromVoice("unknown"))
         assertEquals("Outer God  .", EdgeTtsProtocol.normalizeEdgeSpeechText("Outer God ■■■■■."))
     }
+
+    @Test
+    fun buildSsmlVariant_canonicalMinimalAndNoProsodyForMultilingual() {
+        val canonicalMinimal = EdgeTtsProtocol.buildSsmlVariant(
+            text = "Hello world",
+            voice = "en-US-AndrewMultilingualNeural",
+            rate = "+50%",
+            pitch = "+0Hz",
+            locale = "en-US",
+            mode = EdgeTtsProtocol.SsmlMode.CANONICAL_MINIMAL_PROSODY,
+        )
+        assertTrue(canonicalMinimal.contains("Microsoft Server Speech Text to Speech Voice (en-US, AndrewMultilingualNeural)"))
+        assertTrue(canonicalMinimal.contains("<prosody rate='+50%'>Hello world</prosody>"))
+        assertFalse(canonicalMinimal.contains("volume="))
+
+        val canonicalPlain = EdgeTtsProtocol.buildSsmlVariant(
+            text = "Hello world",
+            voice = "en-US-AndrewMultilingualNeural",
+            rate = "+50%",
+            pitch = "+10Hz",
+            locale = "en-US",
+            mode = EdgeTtsProtocol.SsmlMode.CANONICAL_NO_PROSODY,
+        )
+        assertTrue(canonicalPlain.contains("<voice name='Microsoft Server Speech Text to Speech Voice (en-US, AndrewMultilingualNeural)'>Hello world</voice>"))
+        assertFalse(canonicalPlain.contains("<prosody"))
+    }
+
+    @Test
+    fun speedScaling_capsServerRateAndSyncsInterSentenceGap() {
+        // Server SSML caps at 2.0x (+100%) so residual playback speed supplies 1.25x -> 2.5x total
+        val serverAt25 = EdgeTtsProtocol.computeServerSynthSpeed(2.5f, EdgeTtsProtocol.SsmlMode.CANONICAL_MINIMAL_PROSODY)
+        assertEquals(2.0f, serverAt25, 0.001f)
+        assertEquals(1.25f, EdgeTtsProtocol.computeResidualPlaybackFactor(2.5f, serverAt25), 0.001f)
+
+        // When a voice falls back to NO_PROSODY (1.0x), AudioTrack supplies the full 2.5x / 3.0x speed
+        val serverNoProsody = EdgeTtsProtocol.computeServerSynthSpeed(3.0f, EdgeTtsProtocol.SsmlMode.CANONICAL_NO_PROSODY)
+        assertEquals(1.0f, serverNoProsody, 0.001f)
+        assertEquals(3.0f, EdgeTtsProtocol.computeResidualPlaybackFactor(3.0f, serverNoProsody), 0.001f)
+
+        // Wall-clock gap scales proportionally with speed (no 1x fixed stall between sentences)
+        val gap1x = EdgeTtsProtocol.computeSpeedSyncedGapMs(1.0f, basePauseMs = 120L)
+        val gap25x = EdgeTtsProtocol.computeSpeedSyncedGapMs(2.5f, basePauseMs = 120L)
+        val gap3x = EdgeTtsProtocol.computeSpeedSyncedGapMs(3.0f, basePauseMs = 120L)
+        assertEquals(120L, gap1x)
+        assertEquals(48L, gap25x)
+        assertEquals(40L, gap3x)
+
+        // PCM silence sample count multiplies by playbackSpeed so wall-clock duration matches gap25x
+        val pcmSamples = EdgeTtsProtocol.computePcmSilenceSampleCount(
+            requestedSpeed = 2.5f,
+            playbackSpeed = 1.25f,
+            sampleRate = 24000,
+            channelCount = 1,
+            basePauseMs = 120L,
+        )
+        // 48ms * 1.25 = 60ms -> 0.06 * 24000 = 1440 samples
+        assertEquals(1440, pcmSamples)
+    }
+
+    @Test
+    fun trimAndPadPcm_stripsEdgeSilenceAndAppendsSpeedSyncedTail() {
+        val sampleRate = 24000
+        val leadingSilence = ShortArray(3600) // 150ms baked-in leading silence
+        val speech = ShortArray(2400) { 4000 } // 100ms speech
+        val trailingSilence = ShortArray(9600) // 400ms baked-in trailing silence
+        val raw = leadingSilence + speech + trailingSilence
+
+        val out1x = EdgeTtsProtocol.trimAndPadPcm(
+            samples = raw,
+            sampleRate = sampleRate,
+            channelCount = 1,
+            requestedSpeed = 1.0f,
+            playbackSpeed = 1.0f,
+            basePauseMs = 120L,
+        )
+        val out25x = EdgeTtsProtocol.trimAndPadPcm(
+            samples = raw,
+            sampleRate = sampleRate,
+            channelCount = 1,
+            requestedSpeed = 2.5f,
+            playbackSpeed = 1.25f,
+            basePauseMs = 120L,
+        )
+
+        // 400ms trailing + 150ms leading should be stripped down cleanly; 2.5x wall-clock duration is much shorter
+        val wallMs1x = (out1x.size.toDouble() / sampleRate.toDouble()) * 1000.0
+        val wallMs25x = (out25x.size.toDouble() / sampleRate.toDouble()) * 1000.0 / 1.25
+        assertTrue(wallMs1x in 215.0..245.0)
+        assertTrue(wallMs25x in 130.0..155.0)
+        assertTrue(out1x.takeLast(1200).all { it == 0.toShort() })
+        assertTrue(out25x.takeLast(1000).all { it == 0.toShort() })
+    }
+
+    @Test
+    fun ttsParseText_neverSticksPreviousSentenceFragmentAcrossLinesOrPunctuation() {
+        val ellipsisText = "Wait… Next sentence."
+        val ellipsisLines = TTSHelper.ttsParseText(ellipsisText, 0)
+        assertEquals(2, ellipsisLines.size)
+        assertEquals("Wait…", ellipsisText.substring(ellipsisLines[0].startChar, ellipsisLines[0].endChar))
+        assertEquals("Next sentence.", ellipsisText.substring(ellipsisLines[1].startChar, ellipsisLines[1].endChar))
+
+        val missingSpaceText = "He smiled.Then left."
+        val missingSpaceLines = TTSHelper.ttsParseText(missingSpaceText, 0)
+        assertEquals(2, missingSpaceLines.size)
+        assertEquals("He smiled.", missingSpaceText.substring(missingSpaceLines[0].startChar, missingSpaceLines[0].endChar))
+        assertEquals("Then left.", missingSpaceText.substring(missingSpaceLines[1].startChar, missingSpaceLines[1].endChar))
+
+        val nbspText = "Hello.\u00A0\"Wait?!\"\u00A0Next"
+        val nbspLines = TTSHelper.ttsParseText(nbspText, 0)
+        assertEquals(3, nbspLines.size)
+        assertEquals('H', nbspText[nbspLines[0].startChar])
+        assertEquals('W', nbspText[nbspLines[1].startChar])
+        assertEquals('N', nbspText[nbspLines[2].startChar])
+
+        val numberText = "Pi is 3.14 today. Next."
+        val numberLines = TTSHelper.ttsParseText(numberText, 0)
+        assertEquals(2, numberLines.size)
+        assertEquals("Pi is 3.14 today.", numberText.substring(numberLines[0].startChar, numberLines[0].endChar))
+        assertEquals("Next.", numberText.substring(numberLines[1].startChar, numberLines[1].endChar))
+    }
 }

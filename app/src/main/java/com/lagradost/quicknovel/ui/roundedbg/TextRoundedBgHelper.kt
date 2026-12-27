@@ -77,22 +77,48 @@ class TextRoundedBgHelper(
      * @param layout Layout that contains the text
      */
     fun draw(canvas: Canvas, text: Spanned, layout: Layout) {
-        // ideally the calculations here should be cached since they are not cheap. However, proper
-        // invalidation of the cache is required whenever anything related to text has changed.
         val spans = text.getSpans(0, text.length, Annotation::class.java)
         spans.forEach { span ->
-            if (span.value.equals("rounded")) {
-                val spanStart = text.getSpanStart(span)
-                val spanEnd = text.getSpanEnd(span)
-                val startLine = layout.getLineForOffset(spanStart)
-                val endLine = layout.getLineForOffset(spanEnd)
+            if (span.value == "rounded") {
+                val rawStart = text.getSpanStart(span)
+                val rawEnd = text.getSpanEnd(span)
+                if (rawStart < 0 || rawEnd <= rawStart || rawEnd > text.length) {
+                    return@forEach
+                }
 
-                // start can be on the left or on the right depending on the language direction.
-                val startOffset = (layout.getPrimaryHorizontal(spanStart)
-                    + -1 * layout.getParagraphDirection(startLine) * horizontalPadding).toInt()
-                // end can be on the left or on the right depending on the language direction.
-                val endOffset = (layout.getPrimaryHorizontal(spanEnd)
-                    + layout.getParagraphDirection(endLine) * horizontalPadding).toInt()
+                val initialStartLine = layout.getLineForOffset(rawStart)
+                val initialEndLine = layout.getLineForOffset(rawEnd)
+                var startLine = initialStartLine
+                var endLine = initialEndLine
+
+                while (startLine < endLine && rawStart >= layout.getLineVisibleEnd(startLine)) {
+                    startLine++
+                }
+                while (endLine > startLine && rawEnd <= layout.getLineStart(endLine)) {
+                    endLine--
+                }
+
+                val startOffset = if (startLine > initialStartLine) {
+                    if (layout.getParagraphDirection(startLine) == Layout.DIR_RIGHT_TO_LEFT) {
+                        (layout.getLineRight(startLine) + horizontalPadding).toInt()
+                    } else {
+                        (layout.getLineLeft(startLine) - horizontalPadding).toInt()
+                    }
+                } else {
+                    (layout.getPrimaryHorizontal(rawStart) +
+                        -1 * layout.getParagraphDirection(startLine) * horizontalPadding).toInt()
+                }
+
+                val endOffset = if (endLine < initialEndLine) {
+                    if (layout.getParagraphDirection(endLine) == Layout.DIR_RIGHT_TO_LEFT) {
+                        (layout.getLineLeft(endLine) - horizontalPadding).toInt()
+                    } else {
+                        (layout.getLineRight(endLine) + horizontalPadding).toInt()
+                    }
+                } else {
+                    (layout.getPrimaryHorizontal(rawEnd) +
+                        layout.getParagraphDirection(endLine) * horizontalPadding).toInt()
+                }
 
                 val renderer = if (startLine == endLine) singleLineRenderer else multiLineRenderer
                 renderer.draw(canvas, layout, startLine, endLine, startOffset, endOffset)

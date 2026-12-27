@@ -127,26 +127,35 @@ fun TextVisualLine.toScroll(): ScrollIndex {
 }
 
 fun removeHighLightedText(tv: TextView) {
-    val existing = tv.text as? android.text.Spanned
-    val hasRounded = existing?.getSpans<android.text.Annotation>(0, existing.length)
-        ?.any { it.value == "rounded" } == true
+    val existing = tv.text as? Spannable
+    if (existing != null) {
+        val spans = existing.getSpans<android.text.Annotation>(0, existing.length)
+        var removed = false
+        for (s in spans) {
+            if (s.value == "rounded") {
+                existing.removeSpan(s)
+                removed = true
+            }
+        }
+        if (removed) {
+            tv.invalidate()
+        }
+        return
+    }
+
+    val rawSpanned = tv.text as? android.text.Spanned ?: return
+    val hasRounded = rawSpanned.getSpans<android.text.Annotation>(0, rawSpanned.length)
+        .any { it.value == "rounded" }
     if (!hasRounded) return
 
     val wordToSpan: Spannable = SpannableString(tv.text)
-    val spans = wordToSpan.getSpans<android.text.Annotation>(0, wordToSpan.length)
-    var shouldUpdate = false
-    for (s in spans) {
+    for (s in wordToSpan.getSpans<android.text.Annotation>(0, wordToSpan.length)) {
         if (s.value == "rounded") {
             wordToSpan.removeSpan(s)
-            shouldUpdate = true
         }
     }
-
-    // no need to re render an untouched textview
-    if (shouldUpdate) {
-        tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
-        tv.invalidate()
-    }
+    tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
+    tv.invalidate()
 }
 
 fun setHighLightedText(tv: TextView, start: Int, end: Int) {
@@ -158,24 +167,42 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
         val existingAnnotations = existingSpanned?.getSpans<android.text.Annotation>(0, length)
             ?.filter { it.value == "rounded" }
             .orEmpty()
-        if (existingAnnotations.size == 1) {
+        if (safeEnd > safeStart && existingAnnotations.size == 1) {
             val only = existingAnnotations.first()
             if (existingSpanned!!.getSpanStart(only) == safeStart &&
                 existingSpanned.getSpanEnd(only) == safeEnd
             ) {
                 return
             }
+        } else if (safeEnd <= safeStart && existingAnnotations.isEmpty()) {
+            return
+        }
+
+        val currentSpannable = tv.text as? Spannable
+        if (currentSpannable != null) {
+            for (s in currentSpannable.getSpans<android.text.Annotation>(0, length)) {
+                if (s.value == "rounded") {
+                    currentSpannable.removeSpan(s)
+                }
+            }
+            if (safeEnd > safeStart) {
+                currentSpannable.setSpan(
+                    android.text.Annotation("", "rounded"),
+                    safeStart,
+                    safeEnd,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            tv.invalidate()
+            return
         }
 
         val wordToSpan: Spannable = SpannableString(tv.text)
-        val spans = wordToSpan.getSpans<android.text.Annotation>(0, length)
-
-        // remove previous HighLighted text
-        for (s in spans) {
-            if (s.value == "rounded")
+        for (s in wordToSpan.getSpans<android.text.Annotation>(0, length)) {
+            if (s.value == "rounded") {
                 wordToSpan.removeSpan(s)
+            }
         }
-
         if (safeEnd > safeStart) {
             wordToSpan.setSpan(
                 android.text.Annotation("", "rounded"),
@@ -184,7 +211,6 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }
-
         tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
         tv.invalidate()
     } catch (t: Throwable) {
@@ -812,7 +838,15 @@ class TextAdapter(
                     } else {
                         obj.text
                     }
-                    text = applySearchHighlights(baseText, obj, searchHighlightQuery, activeSearchMatch)
+                    val displayText = applySearchHighlights(baseText, obj, searchHighlightQuery, activeSearchMatch)
+                    val cleanText = SpannableString(displayText).apply {
+                        for (s in getSpans<android.text.Annotation>(0, length)) {
+                            if (s.value == "rounded") {
+                                removeSpan(s)
+                            }
+                        }
+                    }
+                    setText(cleanText, TextView.BufferType.SPANNABLE)
 
                     setTextIsSelectable(false) // this is so retarded
                     customSelectionActionModeCallback = null

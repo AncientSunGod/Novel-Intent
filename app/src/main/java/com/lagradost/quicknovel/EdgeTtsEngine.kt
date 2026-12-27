@@ -25,6 +25,9 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
@@ -37,6 +40,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -591,6 +595,8 @@ object EdgeTtsProtocol {
 
     enum class SsmlMode {
         CANONICAL_PROSODY,
+        CANONICAL_MINIMAL_PROSODY,
+        CANONICAL_NO_PROSODY,
         SHORT_MINIMAL_PROSODY,
         SHORT_NO_PROSODY,
     }
@@ -603,6 +609,125 @@ object EdgeTtsProtocol {
     fun normalizeEdgeSpeechText(text: String): String {
         val stripped = stripIncompatibleEdgeChars(text)
         return UNPRONOUNCEABLE_SYMBOLS_REGEX.replace(stripped, " ").trim()
+    }
+
+    fun computeServerSynthSpeed(requestedSpeed: Float, mode: SsmlMode): Float {
+        if (mode == SsmlMode.CANONICAL_NO_PROSODY || mode == SsmlMode.SHORT_NO_PROSODY) {
+            return 1.0f
+        }
+        val safe = requestedSpeed.takeIf { it.isFinite() } ?: 1.0f
+        // Keep Edge SSML rate within 0.5x..2.0x (-50%..+100%), which all voices support reliably;
+        // any speed outside 0.5x..2.0x is applied cleanly by AudioTrack PlaybackParams.
+        return safe.coerceIn(0.5f, 2.0f)
+    }
+
+    fun computeResidualPlaybackFactor(requested: Float, appliedServer: Float): Float {
+        val safeReq = requested.takeIf { it.isFinite() && it > 0f } ?: 1.0f
+        val safeApplied = appliedServer.takeIf { it.isFinite() && it > 0f } ?: 1.0f
+        return (safeReq / safeApplied).coerceIn(0.25f, 4.0f)
+    }
+
+    fun computeSpeedSyncedGapMs(requestedSpeed: Float, basePauseMs: Long = 120L): Long {
+        val safeSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.25f, 5.0f) ?: 1.0f
+        return (basePauseMs / safeSpeed).roundToInt().toLong().coerceIn(22L, 420L)
+    }
+
+    fun computePcmSilenceSampleCount(
+        requestedSpeed: Float,
+        playbackSpeed: Float,
+        sampleRate: Int,
+        channelCount: Int,
+        basePauseMs: Long = 120L,
+    ): Int {
+        if (sampleRate <= 0 || channelCount <= 0) return 0
+        val wallClockGapMs = computeSpeedSyncedGapMs(requestedSpeed, basePauseMs)
+        val safePlayback = playbackSpeed.takeIf { it.isFinite() && it > 0f } ?: 1.0f
+        val pcmGapMs = wallClockGapMs.toDouble() * safePlayback.toDouble()
+        val frames = ((pcmGapMs * sampleRate.toDouble()) / 1000.0).roundToInt().coerceAtLeast(0)
+        return frames * channelCount
+    }
+
+    /**
+     * Trims baked-in leading/trailing silence from Edge TTS MP3->PCM audio, applies tiny anti-click
+     * fade ramps, and appends a proportional inter-sentence pause synced to [requestedSpeed].
+     */
+    fun trimAndPadPcm(
+        samples: ShortArray,
+        sampleRate: Int,
+        channelCount: Int,
+        requestedSpeed: Float,
+        playbackSpeed: Float,
+        basePauseMs: Long = 120L,
+        silenceThreshold: Int = 280,
+    ): ShortArray {
+        val channels = channelCount.coerceAtLeast(1)
+        val totalFrames = samples.size / channels
+        if (totalFrames <= 0) return ShortArray(0)
+
+        var firstActiveFrame = -1
+        var lastActiveFrame = -1
+        for (frame in 0 until totalFrames) {
+            val base = frame * channels
+            var active = false
+            for (ch in 0 until channels) {
+                if (abs(samples[base + ch].toInt()) > silenceThreshold) {
+                    active = true
+                    break
+                }
+            }
+            if (active) {
+                if (firstActiveFrame == -1) firstActiveFrame = frame
+                lastActiveFrame = frame
+            }
+        }
+        if (firstActiveFrame == -1 || lastActiveFrame < firstActiveFrame) {
+            return ShortArray(0)
+        }
+
+        val leadFrames = ((4.0 * sampleRate) / 1000.0).roundToInt().coerceIn(0, 256)
+        val tailFrames = ((6.0 * sampleRate) / 1000.0).roundToInt().coerceIn(0, 384)
+        val startFrame = (firstActiveFrame - leadFrames).coerceAtLeast(0)
+        val endFrame = (lastActiveFrame + tailFrames).coerceAtMost(totalFrames - 1)
+        val activeFrameCount = endFrame - startFrame + 1
+        val activeSampleCount = activeFrameCount * channels
+
+        val padSamples = computePcmSilenceSampleCount(
+            requestedSpeed = requestedSpeed,
+            playbackSpeed = playbackSpeed,
+            sampleRate = sampleRate,
+            channelCount = channels,
+            basePauseMs = basePauseMs,
+        )
+
+        val out = ShortArray(activeSampleCount + padSamples)
+        System.arraycopy(samples, startFrame * channels, out, 0, activeSampleCount)
+
+        // Smooth fade-in over preserved lead-in margin
+        val actualLead = (firstActiveFrame - startFrame).coerceAtMost(activeFrameCount)
+        if (actualLead > 1) {
+            for (f in 0 until actualLead) {
+                val gain = (f + 1).toFloat() / actualLead.toFloat()
+                val base = f * channels
+                for (ch in 0 until channels) {
+                    out[base + ch] = (out[base + ch] * gain).roundToInt().toShort()
+                }
+            }
+        }
+
+        // Smooth fade-out over preserved tail margin
+        val actualTail = (endFrame - lastActiveFrame).coerceAtMost(activeFrameCount)
+        if (actualTail > 1) {
+            for (i in 0 until actualTail) {
+                val frameIdx = activeFrameCount - actualTail + i
+                val gain = (actualTail - 1 - i).toFloat() / actualTail.toFloat()
+                val base = frameIdx * channels
+                for (ch in 0 until channels) {
+                    out[base + ch] = (out[base + ch] * gain).roundToInt().toShort()
+                }
+            }
+        }
+
+        return out
     }
 
     fun buildSsml(
@@ -636,9 +761,15 @@ object EdgeTtsProtocol {
             return buildSsml(text, voice, rate, pitch, volume, locale)
         }
         val safeText = escapeXml(stripIncompatibleEdgeChars(text))
-        val safeVoice = escapeXml(voice.trim())
+        val safeVoice = escapeXml(
+            when (mode) {
+                SsmlMode.CANONICAL_MINIMAL_PROSODY,
+                SsmlMode.CANONICAL_NO_PROSODY -> toCanonicalVoiceName(voice)
+                else -> voice.trim()
+            }
+        )
         val safeLocale = escapeXml(locale.ifBlank { inferLocaleFromVoice(voice) })
-        if (mode == SsmlMode.SHORT_NO_PROSODY) {
+        if (mode == SsmlMode.SHORT_NO_PROSODY || mode == SsmlMode.CANONICAL_NO_PROSODY) {
             return "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='$safeLocale'>" +
                 "<voice name='$safeVoice'>$safeText</voice>" +
                 "</speak>"
@@ -662,7 +793,7 @@ object EdgeTtsProtocol {
             "Content-Type:application/json; charset=utf-8\r\n" +
             "Path:speech.config\r\n\r\n" +
             "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{" +
-            "\"sentenceBoundaryEnabled\":\"true\",\"wordBoundaryEnabled\":\"false\"}," +
+            "\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"}," +
             "\"outputFormat\":\"${EdgeTtsConstants.OUTPUT_FORMAT}\"}}}}\r\n"
     }
 
@@ -865,6 +996,12 @@ object EdgeTtsVoiceCatalog {
     }
 }
 
+data class EdgeSynthAudio(
+    val mp3Bytes: ByteArray,
+    val appliedServerSpeed: Float,
+    val appliedServerPitch: Float,
+)
+
 /**
  * OkHttp WebSocket client that synthesizes Edge TTS neural audio into MP3 bytes,
  * with clock-skew retry on HTTP 403, in-memory LRU caching, and background prefetch.
@@ -885,9 +1022,9 @@ class EdgeTtsSynthesizer {
         .build()
 
     private val maxCacheEntries = 32
-    private val audioCache: MutableMap<CacheKey, ByteArray> = Collections.synchronizedMap(
-        object : LinkedHashMap<CacheKey, ByteArray>(maxCacheEntries + 2, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, ByteArray>?): Boolean {
+    private val audioCache: MutableMap<CacheKey, EdgeSynthAudio> = Collections.synchronizedMap(
+        object : LinkedHashMap<CacheKey, EdgeSynthAudio>(maxCacheEntries + 2, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, EdgeSynthAudio>?): Boolean {
                 return size > maxCacheEntries
             }
         }
@@ -903,6 +1040,10 @@ class EdgeTtsSynthesizer {
     }
 
     fun getCachedAudio(text: String, voice: String, speed: Float, pitch: Float): ByteArray? {
+        return getCachedSynthAudio(text, voice, speed, pitch)?.mp3Bytes
+    }
+
+    fun getCachedSynthAudio(text: String, voice: String, speed: Float, pitch: Float): EdgeSynthAudio? {
         val cleaned = EdgeTtsProtocol.normalizeEdgeSpeechText(text)
         if (cleaned.isEmpty()) return null
         val key = CacheKey(
@@ -924,7 +1065,7 @@ class EdgeTtsSynthesizer {
         prefetchScope.launch {
             prefetchSemaphore.withPermit {
                 try {
-                    synthesize(cleaned, voice, speed, pitch) { !isActive }
+                    synthesizeWithMeta(cleaned, voice, speed, pitch) { !isActive }
                 } catch (_: Throwable) {
                     // Best-effort prefetch; errors are surfaced when playback actually requests this line
                 }
@@ -952,41 +1093,71 @@ class EdgeTtsSynthesizer {
     }
 
     private fun buildModeOrder(voice: String): List<EdgeTtsProtocol.SsmlMode> {
-        val preferred = preferredModeByVoice[voice]
-            ?: if (voice.contains("Multilingual", ignoreCase = true) ||
-                voice.contains("Expressive", ignoreCase = true) ||
-                voice.contains("Dragon", ignoreCase = true)
-            ) {
-                EdgeTtsProtocol.SsmlMode.SHORT_MINIMAL_PROSODY
-            } else {
-                EdgeTtsProtocol.SsmlMode.CANONICAL_PROSODY
-            }
+        val cached = preferredModeByVoice[voice]
+        val defaultOrder = if (
+            voice.contains("Multilingual", ignoreCase = true) ||
+            voice.contains("Expressive", ignoreCase = true) ||
+            voice.contains("Dragon", ignoreCase = true)
+        ) {
+            listOf(
+                EdgeTtsProtocol.SsmlMode.CANONICAL_MINIMAL_PROSODY,
+                EdgeTtsProtocol.SsmlMode.SHORT_MINIMAL_PROSODY,
+                EdgeTtsProtocol.SsmlMode.CANONICAL_NO_PROSODY,
+                EdgeTtsProtocol.SsmlMode.SHORT_NO_PROSODY,
+                EdgeTtsProtocol.SsmlMode.CANONICAL_PROSODY,
+            )
+        } else {
+            listOf(
+                EdgeTtsProtocol.SsmlMode.CANONICAL_PROSODY,
+                EdgeTtsProtocol.SsmlMode.CANONICAL_MINIMAL_PROSODY,
+                EdgeTtsProtocol.SsmlMode.SHORT_MINIMAL_PROSODY,
+                EdgeTtsProtocol.SsmlMode.CANONICAL_NO_PROSODY,
+                EdgeTtsProtocol.SsmlMode.SHORT_NO_PROSODY,
+            )
+        }
+        if (cached == null) return defaultOrder
         return buildList {
-            add(preferred)
-            for (mode in EdgeTtsProtocol.SsmlMode.entries) {
-                if (mode != preferred) add(mode)
+            add(cached)
+            for (mode in defaultOrder) {
+                if (mode != cached) add(mode)
             }
         }
     }
 
-    /**
-     * Synthesizes [text] into MP3 bytes using Microsoft Edge TTS.
-     * Automatically adapts SSML compatibility modes (e.g. for MultilingualNeural voices)
-     * and recovers from clock-skew 403s. Cancels promptly if [shouldAbort] returns true.
-     */
+    private fun isOfflineNetworkFailure(t: Throwable): Boolean {
+        return t is UnknownHostException ||
+            t is ConnectException ||
+            t is NoRouteToHostException
+    }
+
     suspend fun synthesize(
         text: String,
         voice: String,
         speed: Float,
         pitch: Float,
         shouldAbort: () -> Boolean = { false },
-    ): ByteArray = withContext(Dispatchers.IO) {
-        val cleaned = EdgeTtsProtocol.normalizeEdgeSpeechText(text)
-        if (cleaned.isEmpty() || cleaned.none { it.isLetterOrDigit() }) return@withContext ByteArray(0)
+    ): ByteArray = synthesizeWithMeta(text, voice, speed, pitch, shouldAbort).mp3Bytes
 
-        val rate = EdgeTtsProtocol.formatEdgeRate(speed)
-        val pitchStr = EdgeTtsProtocol.formatEdgePitch(pitch)
-        val requestedKey = CacheKey(voice, rate, pitchStr, cleaned)
+    /**
+     * Synthesizes [text] into MP3 bytes plus server-applied rate/pitch metadata.
+     * Automatically adapts SSML compatibility modes (e.g. for MultilingualNeural voices)
+     * and recovers from clock-skew 403s. Cancels promptly if [shouldAbort] returns true.
+     */
+    suspend fun synthesizeWithMeta(
+        text: String,
+        voice: String,
+        speed: Float,
+        pitch: Float,
+        shouldAbort: () -> Boolean = { false },
+    ): EdgeSynthAudio = withContext(Dispatchers.IO) {
+        val cleaned = EdgeTtsProtocol.normalizeEdgeSpeechText(text)
+        if (cleaned.isEmpty() || cleaned.none { it.isLetterOrDigit() }) {
+            return@withContext EdgeSynthAudio(ByteArray(0), 1.0f, 1.0f)
+        }
+
+        val reqRateKey = EdgeTtsProtocol.formatEdgeRate(speed)
+        val reqPitchKey = EdgeTtsProtocol.formatEdgePitch(pitch)
+        val requestedKey = CacheKey(voice, reqRateKey, reqPitchKey, cleaned)
 
         audioCache[requestedKey]?.let { return@withContext it }
 
@@ -997,25 +1168,34 @@ class EdgeTtsSynthesizer {
             val modes = buildModeOrder(candidateVoice)
             for (mode in modes) {
                 if (shouldAbort()) throw CancellationException("Edge TTS aborted")
-                val attemptKey = CacheKey(candidateVoice, rate, pitchStr, cleaned)
+                val serverSpeed = EdgeTtsProtocol.computeServerSynthSpeed(speed, mode)
+                val serverRateStr = EdgeTtsProtocol.formatEdgeRate(serverSpeed)
+                val noProsody = mode == EdgeTtsProtocol.SsmlMode.CANONICAL_NO_PROSODY ||
+                    mode == EdgeTtsProtocol.SsmlMode.SHORT_NO_PROSODY
+                val serverPitchValue = if (noProsody) 1.0f else pitch
+                val serverPitchStr = EdgeTtsProtocol.formatEdgePitch(serverPitchValue)
+                val attemptKey = CacheKey("${candidateVoice}#${mode.name}", serverRateStr, serverPitchStr, cleaned)
+
                 for (retry in 0..1) {
                     if (shouldAbort()) throw CancellationException("Edge TTS aborted")
                     try {
                         val bytes = synthesizeOnce(
-                            cacheKey = requestedKey,
+                            cacheKey = attemptKey,
                             voiceForSsml = candidateVoice,
-                            rate = rate,
-                            pitch = pitchStr,
+                            rate = serverRateStr,
+                            pitch = serverPitchStr,
                             text = cleaned,
                             mode = mode,
                             shouldAbort = shouldAbort,
                         )
+                        val synthAudio = EdgeSynthAudio(
+                            mp3Bytes = bytes,
+                            appliedServerSpeed = serverSpeed,
+                            appliedServerPitch = serverPitchValue,
+                        )
                         preferredModeByVoice[candidateVoice] = mode
-                        audioCache[requestedKey] = bytes
-                        if (attemptKey != requestedKey) {
-                            audioCache[attemptKey] = bytes
-                        }
-                        return@withContext bytes
+                        audioCache[requestedKey] = synthAudio
+                        return@withContext synthAudio
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Http403Exception) {
@@ -1035,12 +1215,19 @@ class EdgeTtsSynthesizer {
                         break
                     } catch (e: Throwable) {
                         lastError = e
+                        if (isOfflineNetworkFailure(e)) {
+                            if (retry == 0 && !shouldAbort()) {
+                                delay(150)
+                                continue
+                            }
+                            throw e
+                        }
                         if (retry == 0 && !shouldAbort()) {
-                            delay(150)
+                            delay(80)
                             continue
                         }
-                        // Network/transport failure: don't needlessly loop through all fallback voices
-                        throw e
+                        // Socket/protocol close during this SSML variant: try next mode / fallback voice
+                        break
                     }
                 }
             }

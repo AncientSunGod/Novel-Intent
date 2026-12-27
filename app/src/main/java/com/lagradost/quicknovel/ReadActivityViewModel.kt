@@ -2205,8 +2205,8 @@ class ReadActivityViewModel : ViewModel() {
         // the lock is so short it does not matter I *hope*
         return runBlocking {
             chapterMutex.withLock { chapterData[index] }?.letInner { live ->
-                // todo binary search, but strip all but TextSpan first
-                live.spans.firstOrNull { it.start >= char }?.innerIndex
+                live.spans.firstOrNull { it.end > char }?.innerIndex
+                    ?: live.spans.lastOrNull()?.innerIndex
             }
         }
     }
