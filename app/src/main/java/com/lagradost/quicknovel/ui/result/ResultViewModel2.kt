@@ -518,7 +518,6 @@ class ResultViewModel2(
                     posterUrl = value.posterUrl?.takeIf { it.isNotBlank() } ?: currentResponse.posterUrl,
                     synopsis = value.synopsis?.takeIf { it.isNotBlank() } ?: currentResponse.synopsis,
                     author = value.author?.takeIf { it.isNotBlank() } ?: currentResponse.author,
-                    chapters = value.chapters?.takeIf { it > 0 } ?: currentResponse.chapters,
                 )
             } else {
                 value
