@@ -140,20 +140,12 @@ fun Modifier.interactiveFrostTouch(
     var touchOffset by remember { mutableStateOf(Offset.Unspecified) }
 
     val glowAlpha by animateFloatAsState(
-        targetValue = if (touchActive) (if (isLightSurface) 0.28f else 0.20f) else 0f,
+        targetValue = if (touchActive) (if (isLightSurface) 0.24f else 0.18f) else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = if (touchActive) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
         ),
         label = "FrostTouchGlowAlpha",
-    )
-    val liftVeilAlpha by animateFloatAsState(
-        targetValue = if (touchActive) (if (isLightSurface) 0.14f else 0.065f) else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "FrostTouchVeilAlpha",
     )
 
     return this
@@ -173,73 +165,19 @@ fun Modifier.interactiveFrostTouch(
         }
         .drawWithContent {
             drawContent()
-            if (liftVeilAlpha > 0.003f) {
-                // Soft optical frost lift across the whole glass plane while pressed/dragged
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = liftVeilAlpha * 1.15f),
-                            resolvedTint.copy(alpha = liftVeilAlpha * 0.35f),
-                            Color.White.copy(alpha = liftVeilAlpha * 0.22f),
-                        ),
-                    )
-                )
-            }
             if (glowAlpha > 0.004f && touchOffset != Offset.Unspecified) {
-                val wideRadius = (maxOf(size.width, size.height) * 0.62f).coerceAtLeast(64f)
-                val coreRadius = (minOf(size.width, size.height) * 0.52f).coerceAtLeast(28f)
-                // Wide diffused frost bloom
+                val wideRadius = (maxOf(size.width, size.height) * 0.58f).coerceAtLeast(56f)
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            resolvedTint.copy(alpha = glowAlpha * 0.56f),
-                            Color.White.copy(alpha = glowAlpha * 0.22f),
+                            Color.White.copy(alpha = glowAlpha * 0.55f),
+                            resolvedTint.copy(alpha = glowAlpha * 0.34f),
                             Color.Transparent,
                         ),
                         center = touchOffset,
                         radius = wideRadius,
                     )
                 )
-                // Tight crisp specular caustic core under the finger
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = glowAlpha * 0.92f),
-                            Color.White.copy(alpha = glowAlpha * 0.28f),
-                            Color.Transparent,
-                        ),
-                        center = touchOffset,
-                        radius = coreRadius,
-                    )
-                )
-                // Reactive curved glass-rim flare nearest the finger when shape is supplied
-                if (shape != null) {
-                    val strokePx = 1.25.dp.toPx()
-                    val half = strokePx / 2f
-                    if (size.width > strokePx * 2f && size.height > strokePx * 2f) {
-                        val rimOutline = shape.createOutline(
-                            Size(size.width - strokePx, size.height - strokePx),
-                            layoutDirection,
-                            this,
-                        )
-                        drawContext.canvas.save()
-                        drawContext.canvas.translate(half, half)
-                        drawOutline(
-                            outline = rimOutline,
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = (glowAlpha * 2.1f).coerceAtMost(0.62f)),
-                                    resolvedTint.copy(alpha = (glowAlpha * 1.1f).coerceAtMost(0.36f)),
-                                    Color.Transparent,
-                                ),
-                                center = touchOffset,
-                                radius = (wideRadius * 0.72f).coerceAtLeast(48f),
-                            ),
-                            style = Stroke(width = strokePx),
-                        )
-                        drawContext.canvas.restore()
-                    }
-                }
             }
         }
 }
@@ -365,19 +303,9 @@ fun Modifier.liquidGlass(
                 else -> 0.85.dp.toPx()
             }
             val halfStroke = strokeWidthPx / 2f
-            val outerStrokeOutline = if (size.width > strokeWidthPx * 2f && size.height > strokeWidthPx * 2f) {
+            val outerStrokeOutline = if (drawBorder && effectiveBorderStyle != "none" && size.width > strokeWidthPx * 2f && size.height > strokeWidthPx * 2f) {
                 shape.createOutline(
                     Size(size.width - strokeWidthPx, size.height - strokeWidthPx),
-                    layoutDirection,
-                    this,
-                )
-            } else {
-                null
-            }
-            val innerInset = strokeWidthPx + 0.6.dp.toPx()
-            val innerMeniscusOutline = if (size.width > innerInset * 4f && size.height > innerInset * 4f) {
-                shape.createOutline(
-                    Size(size.width - innerInset * 2f, size.height - innerInset * 2f),
                     layoutDirection,
                     this,
                 )
@@ -441,26 +369,6 @@ fun Modifier.liquidGlass(
                 else -> null
             }
 
-            // Recessed top-only meniscus highlight sitting cleanly inside the outer rim (never colliding)
-            val innerSpecularBrush = if (drawBorder && effectiveBorderStyle != "none" && blurFactor > 0.12f && innerMeniscusOutline != null) {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(
-                            alpha = if (isLightSurface) {
-                                (0.28f + blurFactor * 0.20f).coerceAtMost(0.48f)
-                            } else {
-                                (0.075f + blurFactor * 0.105f).coerceAtMost(0.19f)
-                            }
-                        ),
-                        Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = (size.height * 0.24f).coerceAtLeast(12.dp.toPx()),
-                )
-            } else {
-                null
-            }
-
             onDrawBehind {
                 drawOutline(outline = outline, color = containerBase)
                 if (refractionBrush != null) {
@@ -468,16 +376,6 @@ fun Modifier.liquidGlass(
                 }
                 if (sheenBrush != null) {
                     drawOutline(outline = outline, brush = sheenBrush)
-                }
-                if (innerSpecularBrush != null && innerMeniscusOutline != null) {
-                    drawContext.canvas.save()
-                    drawContext.canvas.translate(innerInset, innerInset)
-                    drawOutline(
-                        outline = innerMeniscusOutline,
-                        brush = innerSpecularBrush,
-                        style = Stroke(width = 0.75.dp.toPx()),
-                    )
-                    drawContext.canvas.restore()
                 }
                 if (borderBrush != null) {
                     if (outerStrokeOutline != null) {
@@ -634,14 +532,12 @@ fun Modifier.crystalSiblingDepth(
         label = "CrystalSiblingDepth",
     )
     if (animated <= 0.01f) return this
-    return this
-        .graphicsLayer {
-            val scale = 1f - 0.014f * animated
-            scaleX = scale
-            scaleY = scale
-            alpha = 1f - 0.18f * animated
-        }
-        .applyBlurCompat(radiusDp = (3.4f * animated).dp)
+    return this.graphicsLayer {
+        val scale = 1f - 0.014f * animated
+        scaleX = scale
+        scaleY = scale
+        alpha = 1f - 0.18f * animated
+    }
 }
 
 /**

@@ -17,6 +17,18 @@ class FreeWebNovelProviderTest {
         )
     }
 
+    @Test
+    fun buildsPaginatedAjaxChapterUrlWithCustomPageSize() {
+        assertEquals(
+            "https://libread.com/novel/sample.html?ajax=chapters&page=1&pageSize=100",
+            buildFreeWebNovelAjaxChapterPageUrl(
+                "https://libread.com/novel/sample.html?tracking=ignored",
+                page = 1,
+                pageSize = 100,
+            ),
+        )
+    }
+
 
     @Test
     fun acceptsCurrentAjaxResponseWithoutLegacyCodeField() {

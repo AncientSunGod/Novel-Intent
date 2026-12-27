@@ -273,7 +273,11 @@ fun DownloadScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                         },
-                        placeholder = stringResource(R.string.search_downloads),
+                        placeholder = if (isOnNeoNexusTab) {
+                            "Search ${state.collectionsTabName}..."
+                        } else {
+                            stringResource(R.string.search_downloads)
+                        },
                         windowInsets = WindowInsets(0),
                     )
 
@@ -494,9 +498,15 @@ fun DownloadScreen(
     }
 
     if (activeNeoNexusPack != null) {
+        val customCategories = remember(state.categories) {
+            state.categories.filter { !it.isSystem }
+        }
         NeoNexusPackDetailOverlay(
             pack = activeNeoNexusPack,
             columns = state.neoNexusColumns,
+            customCategories = customCategories,
+            allPacks = state.neoNexusPacks,
+            collectionsTabName = state.collectionsTabName,
             onSetColumns = { cols -> onAction(DownloadPageAction.SetNeoNexusColumns(cols)) },
             onBack = { onAction(DownloadPageAction.CloseNeoNexusPack) },
             onOpenNovel = { entry -> onAction(DownloadPageAction.OpenNeoNexusNovel(entry, openPreview = false)) },
@@ -506,6 +516,9 @@ fun DownloadScreen(
             onRename = { newName -> onAction(DownloadPageAction.RenameNeoNexusPack(activeNeoNexusPack.id, newName)) },
             onDelete = { onAction(DownloadPageAction.DeleteNeoNexusPack(activeNeoNexusPack.id)) },
             onRemoveNovel = { novelId -> onAction(DownloadPageAction.RemoveNovelFromNeoNexusPack(activeNeoNexusPack.id, novelId)) },
+            onMoveNovel = { entry, target ->
+                onAction(DownloadPageAction.MoveCollectionNovel(activeNeoNexusPack.id, entry, target))
+            },
             onBulkMigrate = { onAction(DownloadPageAction.OpenBulkMigrateForPack(activeNeoNexusPack.id)) },
             onConvertToCategory = { removeAfter ->
                 onAction(DownloadPageAction.ConvertNeoNexusToCategory(activeNeoNexusPack.id, removeAfter))
@@ -970,8 +983,8 @@ private fun LibrarySelectionActionBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             val selectionActions = listOf(
-                Triple(R.drawable.folder_24px, "Assign categories") {
-                    onAction(DownloadPageAction.ShowAssignCategories(selectedIds))
+                Triple(R.drawable.folder_24px, "Move or organize novels") {
+                    onAction(DownloadPageAction.ShowBatchMove(selectedIds))
                 },
                 Triple(R.drawable.ic_baseline_bookmark_24, "Set reading status") {
                     onAction(DownloadPageAction.ShowBatchSetStatus(selectedIds))
@@ -1199,6 +1212,25 @@ fun LibraryDialogs(
                 dismissText = stringResource(R.string.cancel),
                 dismiss = { onAction(DownloadPageAction.DismissDialog) },
                 confirm = { onAction(DownloadPageAction.ConfirmBatchDelete(dialog.novelIds)) },
+            )
+        }
+
+        is DownloadDialog.BatchMove -> {
+            BatchMoveDialog(
+                dialog = dialog,
+                categories = state.categories,
+                packs = state.neoNexusPacks,
+                collectionsTabName = state.collectionsTabName,
+                onConfirmMove = { target, removeFromSource ->
+                    onAction(
+                        DownloadPageAction.BatchMoveNovels(
+                            novelIds = dialog.novelIds,
+                            target = target,
+                            removeFromSource = removeFromSource,
+                        )
+                    )
+                },
+                onDismiss = { onAction(DownloadPageAction.DismissDialog) },
             )
         }
 
@@ -1862,6 +1894,256 @@ private fun BatchSetStatusDialog(
             BlackButton(text = stringResource(R.string.cancel), onClick = onDismiss)
         },
     )
+}
+
+@Composable
+private fun BatchMoveDialog(
+    dialog: DownloadDialog.BatchMove,
+    categories: List<LibraryCategory>,
+    packs: List<NeoNexusPack>,
+    collectionsTabName: String,
+    onConfirmMove: (target: MoveTarget, removeFromSource: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val canRemoveFromSource = dialog.sourceCategoryId != null &&
+        dialog.sourceCategoryId != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID
+    var removeFromSource by remember(dialog.sourceCategoryId) { mutableStateOf(canRemoveFromSource) }
+    var newCategoryName by remember { mutableStateOf("") }
+    var newPackName by remember { mutableStateOf("") }
+
+    val customCategories = remember(categories, dialog.sourceCategoryId) {
+        categories.filter { !it.isSystem && it.id != dialog.sourceCategoryId }
+    }
+    val statusCategories = remember(dialog.sourceCategoryId) {
+        DownloadViewModel2.readList.filter { it.prefValue != dialog.sourceCategoryId }
+    }
+    val glassStyle = LocalGlassStyle.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = GlassCardShape(),
+        containerColor = crystalDialogContainerColor(0.93f),
+        title = {
+            EnableDialogWindowBlur()
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Move or Organize (${dialog.novelIds.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = if (canRemoveFromSource) {
+                        "From '${dialog.sourceLabel}' · tap a destination"
+                    } else {
+                        "Tap a category, reading status, or collection folder"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (canRemoveFromSource) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp), borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f))
+                            .clickable { removeFromSource = !removeFromSource }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Remove from '${dialog.sourceLabel}'",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (removeFromSource) "Move cleanly to destination" else "Copy while keeping here too",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = removeFromSource,
+                            onCheckedChange = { removeFromSource = it },
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    item(key = "sec_collections") {
+                        Text(
+                            text = collectionsTabName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                        )
+                    }
+                    item(key = "new_pack_row") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newPackName,
+                                onValueChange = { newPackName = it.take(NeoNexusPackEngine.MAX_PACK_NAME_LENGTH) },
+                                label = { Text("New collection folder") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                enabled = newPackName.isNotBlank(),
+                                shape = RoundedCornerShape(14.dp),
+                                onClick = {
+                                    onConfirmMove(MoveTarget.NewCollectionPack(newPackName), removeFromSource)
+                                },
+                            ) { Text("Move") }
+                        }
+                    }
+                    items(packs, key = { "pack_${it.id}" }) { pack ->
+                        val enabled = !pack.isLocked
+                        BatchMoveTargetRow(
+                            iconRes = if (pack.isLocked) R.drawable.ic_outline_lock_24 else R.drawable.ic_baseline_collections_bookmark_24,
+                            title = pack.name,
+                            subtitle = if (pack.isLocked) "Locked collection" else "${pack.novels.size} book${if (pack.novels.size == 1) "" else "s"}",
+                            enabled = enabled,
+                            onClick = {
+                                onConfirmMove(MoveTarget.CollectionPack(pack.id, pack.name), removeFromSource)
+                            },
+                        )
+                    }
+
+                    item(key = "sec_custom") {
+                        Text(
+                            text = "Bookmark Categories",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    item(key = "new_cat_row") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newCategoryName,
+                                onValueChange = { newCategoryName = it.take(36) },
+                                label = { Text("New bookmark category") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                enabled = newCategoryName.isNotBlank() &&
+                                    categories.count { !it.isSystem } < LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES,
+                                shape = RoundedCornerShape(14.dp),
+                                onClick = {
+                                    onConfirmMove(MoveTarget.NewCustomCategory(newCategoryName), removeFromSource)
+                                },
+                            ) { Text("Move") }
+                        }
+                    }
+                    items(customCategories, key = { "cat_${it.id}" }) { cat ->
+                        BatchMoveTargetRow(
+                            iconRes = R.drawable.folder_24px,
+                            title = cat.name,
+                            subtitle = "Bookmark category",
+                            onClick = {
+                                onConfirmMove(MoveTarget.CustomCategory(cat.id, cat.name), removeFromSource)
+                            },
+                        )
+                    }
+
+                    item(key = "sec_status") {
+                        Text(
+                            text = "Reading Status",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    items(statusCategories, key = { "rt_${it.prefValue}" }) { readType ->
+                        BatchMoveTargetRow(
+                            iconRes = R.drawable.ic_baseline_bookmark_24,
+                            title = stringResource(readType.stringRes),
+                            subtitle = "Built-in bookmark tab",
+                            onClick = {
+                                onConfirmMove(MoveTarget.BookmarkStatus(readType), removeFromSource)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            BlackButton(text = stringResource(R.string.cancel), onClick = onDismiss)
+        },
+    )
+}
+
+@Composable
+private fun BatchMoveTargetRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val rowShape = OvalRowShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape)
+            .liquidGlass(shape = rowShape, borderAlpha = if (enabled) 0.18f else 0.08f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            modifier = Modifier.size(18.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.85f else 0.45f),
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable
@@ -2666,23 +2948,21 @@ private fun ContinueReadingSpotlight(
                 accentGlow = true,
                 tint = glowTint.copy(alpha = 0.14f),
             )
-            .interactiveFrostTouch(spotlightColor = glowTint, shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onRead,
             ),
     ) {
-        // Subtle ambient blurred cover bleed inside the spotlight card
+        // Subtle ambient blurred cover bleed decoded once via blurImageRequest()
         AsyncImage(
-            model = response.imageRequest(),
+            model = response.blurImageRequest(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = if (glassStyle.performanceMode) 0.08f else 0.20f,
+            alpha = if (glassStyle.performanceMode) 0.08f else 0.22f,
             modifier = Modifier
                 .matchParentSize()
-                .clip(cardShape)
-                .applyBlurCompat(radiusDp = 24.dp),
+                .clip(cardShape),
         )
         Box(
             modifier = Modifier

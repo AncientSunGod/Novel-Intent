@@ -260,18 +260,9 @@ fun AmbientCrystalBackdrop(
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
-    val blurModifier = remember(blurPercent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur(((22 + factor * 42f).roundToInt()).dp)
-        } else {
-            Modifier
-        }
-    }
 
     Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .then(blurModifier),
+        modifier = modifier.fillMaxSize(),
     ) {
         val w = size.width
         val h = size.height

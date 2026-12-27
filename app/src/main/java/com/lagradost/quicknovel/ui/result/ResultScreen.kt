@@ -335,7 +335,6 @@ object ResultScreen {
                                 containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
                                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                             )
-                            .interactiveFrostTouch(shape = CircleShape)
                             .clickable(
                                 interactionSource = closeInteraction,
                                 indication = ripple(),
@@ -1320,7 +1319,7 @@ object ResultScreen {
             if (!response.loadData?.related.isNullOrEmpty()) {
                 list.add(R.string.related)
             }
-            if (state.chapters != null) {
+            if (state.chapters != null || (!response.isImported && !state.loadingResponse)) {
                 list.add(R.string.chapters)
             }
         }
@@ -1759,7 +1758,6 @@ object ResultScreen {
                                             containerAlpha = 0.56f,
                                             borderAlpha = 0.24f,
                                         )
-                                        .interactiveFrostTouch(shape = CircleShape)
                                         .clickable(
                                             interactionSource = copyInteraction,
                                             indication = ripple(),
@@ -1908,10 +1906,6 @@ object ResultScreen {
                                             borderAlpha = maxOf(glassStyle.borderAlpha, 0.24f),
                                             accentGlow = true,
                                         )
-                                        .interactiveFrostTouch(
-                                            spotlightColor = MaterialTheme.colorScheme.primary,
-                                            shape = PillShape(),
-                                        )
                                         .clickable(
                                             enabled = canStream || canReadOffline,
                                             interactionSource = readInteraction,
@@ -1988,7 +1982,6 @@ object ResultScreen {
                                                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
                                                 accentGlow = isActivelyDownloading,
                                             )
-                                            .interactiveFrostTouch(shape = PillShape())
                                             .clickable(
                                                 interactionSource = dlQuickInteraction,
                                                 indication = ripple(),
@@ -2146,7 +2139,7 @@ object ResultScreen {
 
                             R.string.chapters -> {
                                 val chapters = state.chapters
-                                if (chapters != null) {
+                                if (chapters != null && chapters.data.isNotEmpty()) {
                                     ChapterPage(
                                         response = response,
                                         chapters = chapters,
@@ -2154,6 +2147,45 @@ object ResultScreen {
                                         nestedScrollConnection = parentFirstScrollConnection,
                                         innerListState = chapterScroll
                                     )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 24.dp, vertical = 32.dp),
+                                        contentAlignment = Alignment.TopCenter,
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Text(
+                                                text = if (state.loadingResponse) {
+                                                    "Loading chapters from ${response.apiName}..."
+                                                } else {
+                                                    "Chapters could not be loaded from ${response.apiName}"
+                                                },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                            if (!state.loadingResponse) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    OutlinedButton(
+                                                        onClick = { onAction(Reload) },
+                                                        shape = CircleShape,
+                                                    ) {
+                                                        Text("Retry")
+                                                    }
+                                                    Button(
+                                                        onClick = { onAction(ResultPageAction.OpenMigrate) },
+                                                        shape = CircleShape,
+                                                    ) {
+                                                        Text("Migrate")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -2331,7 +2363,6 @@ object ResultScreen {
                                 containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
                                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
                             )
-                            .interactiveFrostTouch(shape = CircleShape)
                             .clickable(
                                 interactionSource = sortInteraction,
                                 indication = ripple(),
@@ -2566,10 +2597,6 @@ object ResultScreen {
                         accentGlow = isSelected,
                         borderAlpha = maxOf(glassStyle.borderAlpha * if (isRead) 0.55f else 1.0f, 0.08f),
                     )
-                    .interactiveFrostTouch(
-                        spotlightColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                        shape = rowShape,
-                    )
                     .combinedClickable(
                         interactionSource = rowInteractionSource,
                         indication = ripple(),
@@ -2684,7 +2711,6 @@ object ResultScreen {
                                 accentGlow = isDownloaded == true,
                                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
                             )
-                            .interactiveFrostTouch(shape = CircleShape)
                             .clickable(
                                 enabled = action != null,
                                 interactionSource = dlInteraction,
@@ -3054,25 +3080,82 @@ object ResultScreen {
                             borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f),
                         )
                 ) {
+                    val isLoadingChapters = state.loadingResponse && response.loadData == null
                     TextInfo(
                         response.loadData?.views?.let(::humanReadableByteCountSI)
-                            ?: stringResource(R.string.no_data), stringResource(R.string.views)
+                            ?: if (isLoadingChapters) "..." else stringResource(R.string.no_data),
+                        stringResource(R.string.views),
                     )
-                    TextInfo(response.rating?.let {
-                        LocalContext.current.getRating(it)
-                    } ?: stringResource(R.string.no_data),
+                    TextInfo(
+                        response.rating?.let { LocalContext.current.getRating(it) }
+                            ?: if (isLoadingChapters) "..." else stringResource(R.string.no_data),
                         response.loadData?.peopleVoted?.let {
-                            stringResource(
-                                R.string.votes_format,
-                                it
-                            )
-                        }
-                            ?: stringResource(R.string.no_data))
+                            stringResource(R.string.votes_format, it)
+                        } ?: if (isLoadingChapters) "..." else stringResource(R.string.no_data),
+                    )
                     TextInfo(
                         response.loadData?.chapters?.size?.toString()
-                            ?: stringResource(R.string.no_data),
-                        stringResource(R.string.chapters)
+                            ?: response.chapters?.takeIf { it > 0 }?.toString()
+                            ?: if (isLoadingChapters) "..." else stringResource(R.string.no_data),
+                        stringResource(R.string.chapters),
                     )
+                }
+            }
+
+            if (state.loadingResponse && response.loadData == null) {
+                item(key = "chapters_loading_banner") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = MaterialTheme.padding.medium, vertical = 4.dp)
+                            .clip(OvalRowShape(18.dp))
+                            .liquidGlass(shape = OvalRowShape(18.dp), borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Loading chapters from ${response.apiName}...",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            } else if (!state.loadingResponse && state.responseError == null && response.loadData?.chapters.isNullOrEmpty() && !response.isImported) {
+                item(key = "chapters_empty_banner") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = MaterialTheme.padding.medium, vertical = 4.dp)
+                            .clip(OvalRowShape(18.dp))
+                            .liquidGlass(shape = OvalRowShape(18.dp), borderAlpha = maxOf(LocalGlassStyle.current.borderAlpha, 0.14f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Chapters unavailable on ${response.apiName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = { onAction(Reload) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            ) { Text("Retry") }
+                            TextButton(
+                                onClick = { onAction(ResultPageAction.OpenMigrate) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            ) { Text("Migrate") }
+                        }
+                    }
                 }
             }
 

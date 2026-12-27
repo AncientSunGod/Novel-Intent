@@ -221,6 +221,51 @@ object LibraryCategoryStoreHelper {
         return mutable
     }
 
+    fun removeNovelsFromAllCategories(
+        assignments: Map<Int, Set<Int>>,
+        novelIds: Collection<Int>,
+    ): Map<Int, Set<Int>> {
+        if (novelIds.isEmpty() || assignments.isEmpty()) return assignments
+        val targetSet = novelIds.toSet()
+        val mutable = LinkedHashMap<Int, Set<Int>>(assignments.size)
+        for ((catId, members) in assignments) {
+            val remaining = members - targetSet
+            if (remaining.isNotEmpty()) {
+                mutable[catId] = remaining
+            }
+        }
+        return mutable
+    }
+
+    fun moveNovelsBetweenCategories(
+        assignments: Map<Int, Set<Int>>,
+        novelIds: Collection<Int>,
+        fromCategoryId: Int?,
+        toCategoryId: Int,
+    ): Map<Int, Set<Int>> {
+        if (novelIds.isEmpty()) return assignments
+        var next = assignments
+        if (fromCategoryId != null && fromCategoryId != toCategoryId) {
+            next = setNovelCategoryMembership(
+                assignments = next,
+                novelIds = novelIds,
+                categoryId = fromCategoryId,
+                assigned = false,
+            )
+        }
+        return setNovelCategoryMembership(
+            assignments = next,
+            novelIds = novelIds,
+            categoryId = toCategoryId,
+            assigned = true,
+        )
+    }
+
+    fun isNovelReferencedInCategories(
+        assignments: Map<Int, Set<Int>>,
+        novelId: Int,
+    ): Boolean = assignments.values.any { novelId in it }
+
     fun applyQuickAndSourceFilters(
         items: List<ImmutableSearchResponse>,
         quickFilter: LibraryQuickFilter,

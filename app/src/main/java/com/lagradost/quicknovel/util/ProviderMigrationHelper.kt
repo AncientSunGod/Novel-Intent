@@ -103,7 +103,7 @@ object ProviderMigrationHelper {
     private val CHAPTER_NUM_REGEX = Regex("""(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
     private val TRAILING_NUM_REGEX = Regex("""\b(\d+(?:\.\d+)?)\b""")
     private const val SEARCH_TIMEOUT_MS = 10_000L
-    private const val LOAD_TIMEOUT_MS = 35_000L
+    private const val LOAD_TIMEOUT_MS = 45_000L
     private const val MAX_CONCURRENT_SEARCHES = 6
 
     /**
@@ -490,10 +490,11 @@ object ProviderMigrationHelper {
             removedOldEntry = removedOld,
         )
 
-        runCatching {
+        val didChangePack = runCatching {
+            val previousPacks = NeoNexusPackStore.loadPacks(context)
             val migratedPoster = getKey<ResultCached>(RESULT_BOOKMARK, newId.toString())?.poster
                 ?: fallbackPosterUrl
-            NeoNexusPackStore.replaceNovelAcrossPacks(
+            val updatedPacks = NeoNexusPackStore.replaceNovelAcrossPacks(
                 context = context,
                 sourceId = resolvedSourceId ?: sourceId,
                 sourceUrl = sourceUrl,
@@ -502,7 +503,8 @@ object ProviderMigrationHelper {
                 newPoster = migratedPoster,
                 targetPackId = targetPackId,
             )
-        }
+            updatedPacks != previousPacks
+        }.getOrDefault(false)
 
         // Refresh Library, Bookmarks & Categories live without app restart
         if (notifyListeners) {
@@ -510,7 +512,7 @@ object ProviderMigrationHelper {
             if (removedOld && resolvedSourceId != null) {
                 BookDownloader2.bookmarkChanged(resolvedSourceId)
             }
-            if (oldCategories.isNotEmpty()) {
+            if (oldCategories.isNotEmpty() || didChangePack) {
                 BookDownloader2.categoriesChanged(Unit)
             }
         }

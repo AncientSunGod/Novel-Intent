@@ -18,6 +18,11 @@ import com.lagradost.quicknovel.newStreamResponse
 import com.lagradost.quicknovel.providers.LibReadAPI.ChaptersResponse
 import com.lagradost.quicknovel.providers.LibReadAPI.LibReadCommentsResponse
 import com.lagradost.quicknovel.setStatus
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -281,33 +286,55 @@ open class FreewebnovelAPI : MainAPI() {
         pageRoot: String,
     ): List<ChapterData> {
         val chapters = linkedMapOf<String, ChapterData>()
-        var page = 1
-        var totalPages = 1
+        val pageOneUrl = buildFreeWebNovelAjaxChapterPageUrl(pageUrl, page = 1, pageSize = 100)
+        val pageOneRes = app.get(
+            pageOneUrl,
+            headers = mapOf("X-Requested-With" to "XMLHttpRequest"),
+        )
+        checkFreeWebNovelChallenge(pageOneRes.code, pageOneRes.text, pageOneRes.url, pageOneRes.headers)
+        val pageOnePayload = parseFreeWebNovelTocAjaxResponse(pageOneRes.text)
+        val totalPages = pageOnePayload.totalPages.coerceIn(1, MAX_TOC_PAGES)
+        val pageOneChapters = parseFreeWebNovelTocLinks(
+            Jsoup.parse(pageOnePayload.html, pageRoot),
+            siteRoot = pageRoot,
+            includeOptions = true,
+        )
+        if (pageOneChapters.isEmpty()) return emptyList()
+        pageOneChapters.forEach { chapter ->
+            chapters.putIfAbsent(chapter.url, chapter)
+        }
 
-        while (page <= totalPages && page <= MAX_TOC_PAGES) {
-            val requestUrl = buildFreeWebNovelAjaxChapterPageUrl(pageUrl, page)
-            val ajaxRes = app.get(
-                requestUrl,
-                headers = mapOf("X-Requested-With" to "XMLHttpRequest"),
-            )
-            checkFreeWebNovelChallenge(ajaxRes.code, ajaxRes.text, ajaxRes.url, ajaxRes.headers)
-            val responseText = ajaxRes.text
-            val response = parseFreeWebNovelTocAjaxResponse(responseText)
-            if (page == 1) totalPages = response.totalPages.coerceAtMost(MAX_TOC_PAGES)
-
-            val pageChapters = parseFreeWebNovelTocLinks(
-                Jsoup.parse(response.html, pageRoot),
-                siteRoot = pageRoot,
-                includeOptions = true,
-            )
-            if (pageChapters.isEmpty()) break
-
-            pageChapters.forEach { chapter ->
-                if (!chapters.containsKey(chapter.url)) {
-                    chapters[chapter.url] = chapter
+        if (totalPages > 1) {
+            val semaphore = Semaphore(5)
+            val remainingPages = coroutineScope {
+                (2..totalPages).map { page ->
+                    async {
+                        semaphore.withPermit {
+                            val requestUrl = buildFreeWebNovelAjaxChapterPageUrl(
+                                pageUrl = pageUrl,
+                                page = page,
+                                pageSize = 100,
+                            )
+                            val ajaxRes = app.get(
+                                requestUrl,
+                                headers = mapOf("X-Requested-With" to "XMLHttpRequest"),
+                            )
+                            checkFreeWebNovelChallenge(ajaxRes.code, ajaxRes.text, ajaxRes.url, ajaxRes.headers)
+                            val response = parseFreeWebNovelTocAjaxResponse(ajaxRes.text)
+                            parseFreeWebNovelTocLinks(
+                                Jsoup.parse(response.html, pageRoot),
+                                siteRoot = pageRoot,
+                                includeOptions = true,
+                            )
+                        }
+                    }
+                }.awaitAll()
+            }
+            for (pageChapters in remainingPages) {
+                for (chapter in pageChapters) {
+                    chapters.putIfAbsent(chapter.url, chapter)
                 }
             }
-            page++
         }
 
         return chapters.values.toList()
@@ -348,44 +375,47 @@ open class FreewebnovelAPI : MainAPI() {
             }
 
         if (!novelId.isNullOrBlank()) {
-            val apiChapters = runCatching {
-                val endpoint = "$secondUrl/api/chapterlist.php"
-                val apiResponse = if (totalChapters != null && totalChapters > 0) {
-                    val chapterCursor = kotlin.random.Random.nextInt(totalChapters)
-                    app.post(
-                        endpoint,
-                        headers = mapOf(
-                            "Content-Type" to "application/x-www-form-urlencoded",
-                            "X-Requested-With" to "XMLHttpRequest",
-                        ),
-                        data = mapOf(
-                            "aid" to novelId,
-                            "acode" to acode,
-                            "cid" to chapterCursor.toString(),
-                        ),
+            val apiOrigins = listOf(secondUrl.trimEnd('/'), pageRoot.trimEnd('/')).distinct()
+            for (origin in apiOrigins) {
+                val endpoint = "$origin/api/chapterlist.php"
+                val apiChapters = runCatching {
+                    val apiResponse = if (totalChapters != null && totalChapters > 0) {
+                        val chapterCursor = kotlin.random.Random.nextInt(totalChapters)
+                        app.post(
+                            endpoint,
+                            headers = mapOf(
+                                "Content-Type" to "application/x-www-form-urlencoded",
+                                "X-Requested-With" to "XMLHttpRequest",
+                            ),
+                            data = mapOf(
+                                "aid" to novelId,
+                                "acode" to acode,
+                                "cid" to chapterCursor.toString(),
+                            ),
+                        )
+                    } else {
+                        val encodedId = java.net.URLEncoder.encode(novelId, "UTF-8")
+                        app.get("$endpoint?aid=$encodedId")
+                    }
+                    checkFreeWebNovelChallenge(apiResponse.code, apiResponse.text, apiResponse.url, apiResponse.headers)
+                    val fragment = parseFreeWebNovelTocAjaxResponse(apiResponse.text).html
+                    parseFreeWebNovelTocLinks(
+                        Jsoup.parse(fragment, endpoint),
+                        siteRoot = origin,
+                        includeOptions = true,
                     )
-                } else {
-                    val encodedId = java.net.URLEncoder.encode(novelId, "UTF-8")
-                    app.get("$endpoint?aid=$encodedId")
+                }.getOrElse { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    if (com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error) != null) {
+                        throw error
+                    }
+                    emptyList()
                 }
-                checkFreeWebNovelChallenge(apiResponse.code, apiResponse.text, apiResponse.url, apiResponse.headers)
-                val responseText = apiResponse.text
 
-                val fragment = parseFreeWebNovelTocAjaxResponse(responseText).html
-                parseFreeWebNovelTocLinks(
-                    Jsoup.parse(fragment, endpoint),
-                    siteRoot = secondUrl,
-                    includeOptions = true,
-                )
-            }.getOrElse { error ->
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                if (com.lagradost.quicknovel.network.CloudflareChallengeManager.findCloudflareChallenge(error) != null) {
-                    throw error
+                if (apiChapters.size >= chaptersByUrl.size && apiChapters.isNotEmpty()) {
+                    return apiChapters
                 }
-                emptyList()
             }
-
-            if (apiChapters.size >= chaptersByUrl.size && apiChapters.isNotEmpty()) return apiChapters
         }
 
         val paginatedChapters = runCatching {

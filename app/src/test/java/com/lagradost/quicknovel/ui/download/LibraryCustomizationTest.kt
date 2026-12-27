@@ -222,5 +222,37 @@ class LibraryCustomizationTest {
         assertEquals("https://cdn.example.com/101.jpg", decoded.novels.first().poster)
         assertEquals(55, decoded.novels.first().totalChapters)
     }
+
+    @Test
+    fun removeAndMoveNovelsAcrossCustomCategoriesWorkReliably() {
+        var categories = LibraryCategoryDefaults.allSystemCategories
+        categories = LibraryCategoryStoreHelper.addCategory(categories, "ToRead")
+        categories = LibraryCategoryStoreHelper.addCategory(categories, "Favorites")
+        val custom = categories.filter { !it.isSystem }
+        val toReadId = custom[0].id
+        val favId = custom[1].id
+
+        var assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+            assignments = emptyMap(),
+            novelIds = listOf(11, 22, 33),
+            categoryId = toReadId,
+            assigned = true,
+        )
+
+        assignments = LibraryCategoryStoreHelper.moveNovelsBetweenCategories(
+            assignments = assignments,
+            novelIds = listOf(11, 22),
+            fromCategoryId = toReadId,
+            toCategoryId = favId,
+        )
+        assertEquals(setOf(33), assignments[toReadId])
+        assertEquals(setOf(11, 22), assignments[favId])
+        assertTrue(LibraryCategoryStoreHelper.isNovelReferencedInCategories(assignments, 11))
+        assertFalse(LibraryCategoryStoreHelper.isNovelReferencedInCategories(assignments, 999))
+
+        assignments = LibraryCategoryStoreHelper.removeNovelsFromAllCategories(assignments, listOf(11, 33))
+        assertFalse(assignments.containsKey(toReadId))
+        assertEquals(setOf(22), assignments[favId])
+    }
 }
 

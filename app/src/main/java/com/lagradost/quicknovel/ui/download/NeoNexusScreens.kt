@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as lazyListItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,12 +67,12 @@ import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
 import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
-import com.lagradost.cloudstream4.compose.applyBlurCompat
+import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.R
+import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
 import kotlinx.collections.immutable.toPersistentMap
 
@@ -235,23 +238,12 @@ fun NeoNexusTabGrid(
                             modifier = Modifier.size(14.dp),
                         )
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NeoNexusActionPill(
-                            label = "Convert",
-                            iconRes = R.drawable.ic_baseline_collections_bookmark_24,
-                            accent = false,
-                            onClick = onConvertCategory,
-                        )
-                        NeoNexusActionPill(
-                            label = "Import",
-                            iconRes = R.drawable.restore_page_24px,
-                            accent = true,
-                            onClick = onImportPack,
-                        )
-                    }
+                    NeoNexusActionPill(
+                        label = "Import",
+                        iconRes = R.drawable.restore_page_24px,
+                        accent = true,
+                        onClick = onImportPack,
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -452,7 +444,6 @@ private fun ConvertCollectionToCategoryDialog(
     onDismiss: () -> Unit,
     onConfirm: (removeCollection: Boolean) -> Unit,
 ) {
-    var removeAfter by remember(pack.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = crystalDialogContainerColor(0.94f),
@@ -462,45 +453,20 @@ private fun ConvertCollectionToCategoryDialog(
             Text("Convert to Bookmark Category", fontWeight = FontWeight.Bold)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Adds all ${pack.novels.size} book(s) from '${pack.name}' (with covers & reading progress) into a normal Library bookmark category named '${pack.name}'.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!pack.isLocked) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { removeAfter = !removeAfter }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Remove collection folder after",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = "Keep off to have it in both places",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        androidx.compose.material3.Switch(
-                            checked = removeAfter,
-                            onCheckedChange = { removeAfter = it },
-                        )
+            Text(
+                text = buildString {
+                    append("Moves all ${pack.novels.size} book(s) from '${pack.name}' (with covers & reading progress) into a Bookmark Category named '${pack.name}' and removes this Collection folder.")
+                    if (pack.isLocked) {
+                        append("\n\nThis locked folder will be unlocked so only one copy exists.")
                     }
-                }
-            }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(removeAfter) },
+                onClick = { onConfirm(true) },
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Text("Convert")
@@ -578,7 +544,6 @@ private fun NeoNexusActionPill(
                 accentGlow = accent,
                 tint = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Unspecified,
             )
-            .interactiveFrostTouch(shape = CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(bounded = true),
@@ -929,6 +894,9 @@ private fun NeoNexusCollageTile(
 fun NeoNexusPackDetailOverlay(
     pack: NeoNexusPack,
     columns: Int,
+    customCategories: List<LibraryCategory>,
+    allPacks: List<NeoNexusPack>,
+    collectionsTabName: String,
     onSetColumns: (Int) -> Unit,
     onBack: () -> Unit,
     onOpenNovel: (CategoryPackNovel) -> Unit,
@@ -938,6 +906,7 @@ fun NeoNexusPackDetailOverlay(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onRemoveNovel: (Int) -> Unit,
+    onMoveNovel: (CategoryPackNovel, MoveTarget) -> Unit,
     onBulkMigrate: () -> Unit,
     onConvertToCategory: (removeCollection: Boolean) -> Unit,
 ) {
@@ -955,6 +924,7 @@ fun NeoNexusPackDetailOverlay(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showConvertDialog by remember { mutableStateOf(false) }
     var pendingRemoveNovel by remember { mutableStateOf<CategoryPackNovel?>(null) }
+    var pendingMoveNovel by remember { mutableStateOf<CategoryPackNovel?>(null) }
 
     val glassStyle = LocalGlassStyle.current
     val firstNovel = pack.novels.firstOrNull()
@@ -1018,6 +988,21 @@ fun NeoNexusPackDetailOverlay(
         )
     }
 
+    pendingMoveNovel?.let { novel ->
+        MoveCollectionNovelDialog(
+            novel = novel,
+            currentPack = pack,
+            otherPacks = remember(allPacks, pack.id) { allPacks.filter { it.id != pack.id } },
+            customCategories = customCategories,
+            collectionsTabName = collectionsTabName,
+            onDismiss = { pendingMoveNovel = null },
+            onSelectTarget = { target ->
+                pendingMoveNovel = null
+                onMoveNovel(novel, target)
+            },
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1041,15 +1026,13 @@ fun NeoNexusPackDetailOverlay(
                         .fillMaxWidth()
                         .height(276.dp),
                 ) {
-                    // Full-bleed blurred hero backdrop using the pack's first novel cover
+                    // Full-bleed blurred hero backdrop decoded once via blurImageRequest()
                     if (heroResponse != null) {
                         AsyncImage(
                             model = heroResponse.blurImageRequest(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .applyBlurCompat(radiusDp = 22.dp),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     } else {
                         Box(
@@ -1212,6 +1195,7 @@ fun NeoNexusPackDetailOverlay(
                                     canRemove = !pack.isLocked,
                                     onClick = { onOpenNovel(entry) },
                                     onMoreInfo = { onOpenNovelInfo(entry) },
+                                    onMoveTo = { pendingMoveNovel = entry },
                                     onRemove = { pendingRemoveNovel = entry },
                                 )
                             }
@@ -1400,6 +1384,7 @@ private fun NeoNexusNovelCard(
     canRemove: Boolean,
     onClick: () -> Unit,
     onMoreInfo: () -> Unit,
+    onMoveTo: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val isCompact = columns >= 3
@@ -1597,6 +1582,21 @@ private fun NeoNexusNovelCard(
                 },
             )
             if (canRemove) {
+                DropdownMenuItem(
+                    text = { Text("Move to...") },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.folder_24px),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = {
+                        novelMenuExpanded = false
+                        onMoveTo()
+                    },
+                )
                 HorizontalDivider()
                 DropdownMenuItem(
                     text = {
@@ -1619,6 +1619,191 @@ private fun NeoNexusNovelCard(
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MoveCollectionNovelDialog(
+    novel: CategoryPackNovel,
+    currentPack: NeoNexusPack,
+    otherPacks: List<NeoNexusPack>,
+    customCategories: List<LibraryCategory>,
+    collectionsTabName: String,
+    onDismiss: () -> Unit,
+    onSelectTarget: (MoveTarget) -> Unit,
+) {
+    var newCategoryName by remember { mutableStateOf("") }
+    var newPackName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = crystalDialogContainerColor(0.94f),
+        shape = GlassCardShape(),
+        title = {
+            EnableDialogWindowBlur()
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Move '${novel.name}'", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = "Moves out of '${currentPack.name}' to your chosen destination",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 400.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                item(key = "hdr_packs") {
+                    Text(
+                        text = collectionsTabName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                item(key = "new_pack") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = newPackName,
+                            onValueChange = { newPackName = it.take(NeoNexusPackEngine.MAX_PACK_NAME_LENGTH) },
+                            label = { Text("New collection folder") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            enabled = newPackName.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            onClick = { onSelectTarget(MoveTarget.NewCollectionPack(newPackName)) },
+                        ) { Text("Move") }
+                    }
+                }
+                lazyListItems(otherPacks, key = { "other_pack_${it.id}" }) { pack ->
+                    val enabled = !pack.isLocked
+                    MoveCollectionDestinationRow(
+                        iconRes = if (pack.isLocked) R.drawable.ic_outline_lock_24 else R.drawable.ic_baseline_collections_bookmark_24,
+                        title = pack.name,
+                        subtitle = if (pack.isLocked) "Locked collection" else "${pack.novels.size} book${if (pack.novels.size == 1) "" else "s"}",
+                        enabled = enabled,
+                        onClick = { onSelectTarget(MoveTarget.CollectionPack(pack.id, pack.name)) },
+                    )
+                }
+
+                item(key = "hdr_cats") {
+                    Text(
+                        text = "Bookmark Categories",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                item(key = "new_cat") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = newCategoryName,
+                            onValueChange = { newCategoryName = it.take(36) },
+                            label = { Text("New bookmark category") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            enabled = newCategoryName.isNotBlank() &&
+                                customCategories.size < LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES,
+                            shape = RoundedCornerShape(14.dp),
+                            onClick = { onSelectTarget(MoveTarget.NewCustomCategory(newCategoryName)) },
+                        ) { Text("Move") }
+                    }
+                }
+                lazyListItems(customCategories, key = { "cat_${it.id}" }) { cat ->
+                    MoveCollectionDestinationRow(
+                        iconRes = R.drawable.folder_24px,
+                        title = cat.name,
+                        subtitle = "Bookmark category",
+                        onClick = { onSelectTarget(MoveTarget.CustomCategory(cat.id, cat.name)) },
+                    )
+                }
+
+                item(key = "hdr_status") {
+                    Text(
+                        text = "Reading Status",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                lazyListItems(DownloadViewModel2.readList, key = { "status_${it.prefValue}" }) { readType ->
+                    MoveCollectionDestinationRow(
+                        iconRes = R.drawable.ic_baseline_bookmark_24,
+                        title = stringResource(readType.stringRes),
+                        subtitle = "Built-in bookmark tab",
+                        onClick = { onSelectTarget(MoveTarget.BookmarkStatus(readType)) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun MoveCollectionDestinationRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val rowShape = OvalRowShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape)
+            .liquidGlass(shape = rowShape, borderAlpha = if (enabled) 0.18f else 0.08f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            modifier = Modifier.size(18.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.85f else 0.45f),
+                maxLines = 1,
+            )
         }
     }
 }

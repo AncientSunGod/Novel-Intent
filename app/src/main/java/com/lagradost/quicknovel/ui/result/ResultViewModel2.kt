@@ -21,6 +21,8 @@ import com.lagradost.quicknovel.BaseApplication.Companion.setKey
 import com.lagradost.quicknovel.BookDownloader2
 import com.lagradost.quicknovel.CommonActivity.activity
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
+import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
+import com.lagradost.quicknovel.EPUB_BITSET_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_CHAPTER
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_SCROLL_CHAR
@@ -287,6 +289,19 @@ class ResultViewModel2(
             if (cachedMatch != null) {
                 return ImmutableSearchResponse.from(cachedMatch)
             }
+            val downloadMatch = BookState.currentStatusMap.values
+                .asSequence()
+                .map { it.response }
+                .firstOrNull { resp ->
+                    val normResp = resp.url.trim().substringBefore("?").substringBefore("#").trimEnd('/')
+                    normResp == normalizedTarget && (
+                        apiName.isNullOrBlank() ||
+                            resp.apiName.equals(apiName, ignoreCase = true)
+                        )
+                }
+            if (downloadMatch != null) {
+                return downloadMatch
+            }
             val appCtx = BaseApplication.context?.applicationContext ?: return null
             val packNovel = NeoNexusPackStore.findPackNovel(appCtx, url = url, apiName = apiName)
                 ?: return null
@@ -304,7 +319,7 @@ class ResultViewModel2(
                     api = resolvedRepo,
                     url = url,
                     initializer = cachedInit,
-                    loadingResponse = cachedInit == null,
+                    loadingResponse = true,
                     fallbackApiName = apiName,
                     appSettings = settings
                 )
@@ -355,6 +370,9 @@ class ResultViewModel2(
         }
     }
 
+    private var activeApi: APIRepository? = api
+    private var activeUrl: String = url
+    private var activeFallbackApiName: String = fallbackApiName
     private var loadJob: Job? = null
     private var migrateSearchJob: Job? = null
     private var migratePerformJob: Job? = null
@@ -362,9 +380,9 @@ class ResultViewModel2(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = BaseApplication.context?.applicationContext
-            val targetApi = api?.name
-            if (ctx != null && !targetApi.isNullOrBlank() && url.isNotBlank()) {
-                val tracked = UpdateCenterStore.getFollowedNovel(ctx, targetApi, url)
+            val targetApi = activeApi?.name
+            if (ctx != null && !targetApi.isNullOrBlank() && activeUrl.isNotBlank()) {
+                val tracked = UpdateCenterStore.getFollowedNovel(ctx, targetApi, activeUrl)
                 updateState { copy(isFollowed = tracked != null, followedNovel = tracked) }
             }
         }
@@ -382,11 +400,13 @@ class ResultViewModel2(
         BookDownloader2.chapterReadChanged += this::onChapterChanged
     }
 
-    suspend fun initLoad() = withContext(Dispatchers.IO) {
-        val currentResponse = state.value.response ?: resolveCachedInitializer(url = url, apiName = fallbackApiName)
-        val activeApi = api
-        if (activeApi == null) {
-            val missingName = fallbackApiName.ifBlank { currentResponse?.apiName.orEmpty() }.ifBlank { "This source" }
+    suspend fun initLoad(allowCache: Boolean = true) = withContext(Dispatchers.IO) {
+        val targetUrl = activeUrl
+        val targetFallbackApi = activeFallbackApiName
+        val currentResponse = state.value.response ?: resolveCachedInitializer(url = targetUrl, apiName = targetFallbackApi)
+        val repo = activeApi
+        if (repo == null) {
+            val missingName = targetFallbackApi.ifBlank { currentResponse?.apiName.orEmpty() }.ifBlank { "This source" }
             val missingError = ErrorLoadingException(
                 "Source '$missingName' is not installed or unavailable. You can still view saved info or migrate to another source."
             )
@@ -406,10 +426,10 @@ class ResultViewModel2(
 
         val result = try {
             withTimeout(45_000L) {
-                activeApi.loadResult(url)
+                repo.loadResult(targetUrl, allowCache = allowCache)
             }
         } catch (_: TimeoutCancellationException) {
-            Result.failure(TimeoutException("Loading timed out. Tap Retry to try again."))
+            Result.failure(TimeoutException("Loading timed out. Tap Retry or Migrate to try another source."))
         }
         result.onFailure { error ->
             if (error is CancellationException) return@onFailure
@@ -427,6 +447,53 @@ class ResultViewModel2(
         }.onSuccess { value ->
             val id =
                 value.id ?: throw IllegalStateException("loadResult must give an id")
+
+            // If cached initializer id differed slightly for the exact same novel URL/provider, reconcile metadata.
+            val oldId = currentResponse?.id
+            if (oldId != null && oldId != id &&
+                currentResponse.apiName.equals(value.apiName, ignoreCase = true)
+            ) {
+                val oldBookmarkState = getBookmarkState(oldId)
+                val curBookmarkState = getBookmarkState(id)
+                if (oldBookmarkState != ReadType.NONE && curBookmarkState == ReadType.NONE) {
+                    setKey(RESULT_BOOKMARK_STATE, id.toString(), oldBookmarkState.prefValue)
+                }
+                val oldAssigned = getAssignedCategoryIds(oldId)
+                if (oldAssigned.isNotEmpty()) {
+                    var assignments = LibraryCategoryStoreHelper.deserializeAssignments(
+                        getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
+                    )
+                    for (catId in oldAssigned) {
+                        assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                            assignments = assignments,
+                            novelIds = listOf(id),
+                            categoryId = catId,
+                            assigned = true,
+                        )
+                    }
+                    setKey(
+                        DOWNLOAD_SETTINGS,
+                        LIBRARY_CATEGORY_ASSIGNMENTS,
+                        LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                    )
+                }
+                getKey<Int>(EPUB_CURRENT_VISUAL_POSITION, oldId.toString())?.let {
+                    if (getKey<Int>(EPUB_CURRENT_VISUAL_POSITION, id.toString()) == null) {
+                        setKey(EPUB_CURRENT_VISUAL_POSITION, id.toString(), it)
+                    }
+                }
+                getKey<Long>(DOWNLOAD_EPUB_LAST_ACCESS, oldId.toString())?.let {
+                    if (getKey<Long>(DOWNLOAD_EPUB_LAST_ACCESS, id.toString()) == null) {
+                        setKey(DOWNLOAD_EPUB_LAST_ACCESS, id.toString(), it)
+                    }
+                }
+                getKey<ByteArray>(EPUB_BITSET_POSITION, oldId.toString())?.let {
+                    if (getKey<ByteArray>(EPUB_BITSET_POSITION, id.toString()) == null) {
+                        setKey(EPUB_BITSET_POSITION, id.toString(), it)
+                    }
+                }
+            }
+
             val bookmarkState = getBookmarkState(id)
             val customCats = getCustomCategories().toPersistentList()
             val assignedIds = getAssignedCategoryIds(id).toPersistentSet()
@@ -445,17 +512,36 @@ class ResultViewModel2(
             } else {
                 null
             }
+            val chaptersEmpty = value.loadData?.chapters.isNullOrEmpty()
+            val mergedResponse = if (chaptersEmpty && currentResponse != null && !value.isImported) {
+                value.copy(
+                    posterUrl = value.posterUrl?.takeIf { it.isNotBlank() } ?: currentResponse.posterUrl,
+                    synopsis = value.synopsis?.takeIf { it.isNotBlank() } ?: currentResponse.synopsis,
+                    author = value.author?.takeIf { it.isNotBlank() } ?: currentResponse.author,
+                    chapters = value.chapters?.takeIf { it > 0 } ?: currentResponse.chapters,
+                )
+            } else {
+                value
+            }
+            val emptyChaptersError = if (chaptersEmpty && !value.isImported) {
+                ErrorLoadingException(
+                    "No chapters returned by ${value.apiName}. Tap Retry or Migrate to switch to another source."
+                )
+            } else {
+                null
+            }
+
             updateState {
                 copy(
-                    response = value,
+                    response = mergedResponse,
                     loadingResponse = false,
-                    responseError = null,
+                    responseError = emptyChaptersError,
                     bookmark = bookmarkState,
                     customCategories = customCats,
                     assignedCategoryIds = assignedIds,
                     isFollowed = tracked != null,
                     followedNovel = tracked,
-                    chapters = newChaptersList(value, settings = appSettings)
+                    chapters = newChaptersList(mergedResponse, settings = appSettings)
                 )
             }
 
@@ -465,26 +551,35 @@ class ResultViewModel2(
 
             // Refresh cached metadata without losing covers or custom category membership.
             if (bookmarkState != ReadType.NONE || assignedIds.isNotEmpty()) {
-                setBookmark(id, response = value, type = bookmarkState)
+                setBookmark(id, response = mergedResponse, type = bookmarkState)
             }
         }
     }
 
     suspend fun requireLoadData(): Boolean = withContext(Dispatchers.IO) {
-        if (state.value.response?.loadData != null) return@withContext true
-        val activeApi = api
-        if (activeApi == null) {
-            val missingName = fallbackApiName.ifBlank { state.value.response?.apiName.orEmpty() }.ifBlank { "This source" }
+        if (!state.value.response?.loadData?.chapters.isNullOrEmpty()) return@withContext true
+        val repo = activeApi
+        if (repo == null) {
+            val missingName = activeFallbackApiName.ifBlank { state.value.response?.apiName.orEmpty() }.ifBlank { "This source" }
             postEffect {
                 ResultPageEffect.ToastText(
-                    "Source '$missingName' is unavailable. Use Migrate to read or download."
+                    "Source '$missingName' is unavailable. Pick a working source to migrate."
                 )
             }
             return@withContext false
         }
         var loaded = false
-        activeApi.loadResult(url).onFailure { error ->
+        var failureError: Throwable? = null
+        val fetchResult = try {
+            withTimeout(45_000L) {
+                repo.loadResult(activeUrl, allowCache = false)
+            }
+        } catch (_: TimeoutCancellationException) {
+            Result.failure(TimeoutException("Loading timed out from ${repo.name}."))
+        }
+        fetchResult.onFailure { error ->
             logError(error)
+            failureError = error
         }.onSuccess { value ->
             val id =
                 value.id ?: throw IllegalStateException("loadResult must give an id")
@@ -504,19 +599,45 @@ class ResultViewModel2(
             } else {
                 state.value.followedNovel
             }
+            val chaptersEmpty = value.loadData?.chapters.isNullOrEmpty() && !value.isImported
+            val noChaptersErr = if (chaptersEmpty) {
+                ErrorLoadingException("No chapters returned by ${value.apiName}. Try migrating to another source.")
+            } else {
+                null
+            }
             updateState {
                 copy(
                     response = value,
                     loadingResponse = false,
-                    responseError = null,
+                    responseError = noChaptersErr,
                     bookmark = bookmarkState,
                     isFollowed = tracked != null,
                     followedNovel = tracked,
                     chapters = newChaptersList(value, settings = appSettings)
                 )
             }
-            setBookmark(id = id, response = value, type = bookmarkState)
-            loaded = true
+            if (bookmarkState != ReadType.NONE || getAssignedCategoryIds(id).isNotEmpty()) {
+                setBookmark(id = id, response = value, type = bookmarkState)
+            }
+            if (chaptersEmpty) {
+                failureError = noChaptersErr
+            } else {
+                loaded = true
+            }
+        }
+        if (!loaded && failureError != null) {
+            val err = failureError
+            updateState {
+                copy(
+                    loadingResponse = false,
+                    responseError = err ?: responseError,
+                )
+            }
+            postEffect {
+                ResultPageEffect.ToastText(
+                    "Could not load chapters from ${repo.name}. Pick a working source to migrate."
+                )
+            }
         }
         loaded
     }
@@ -742,7 +863,7 @@ class ResultViewModel2(
                 viewModelScope.launch(Dispatchers.IO) {
                     val ctx = BaseApplication.context?.applicationContext ?: return@launch
                     val current = state.value.response ?: return@launch
-                    val repo = api ?: resolveRepository(current.apiName, current.url) ?: return@launch
+                    val repo = activeApi ?: resolveRepository(current.apiName, current.url) ?: return@launch
                     val tracked = UpdateCenterStore.getFollowedNovel(ctx, current.apiName, current.url) ?: return@launch
                     updateState {
                         copy(
@@ -862,8 +983,8 @@ class ResultViewModel2(
                 val ctx = BaseApplication.context?.applicationContext ?: return
                 val current = state.value.response
                 val sourceApiName = current?.apiName?.takeIf { it.isNotBlank() }
-                    ?: fallbackApiName.ifBlank { api?.name.orEmpty() }
-                val sourceUrl = current?.url?.takeIf { it.isNotBlank() } ?: url
+                    ?: activeFallbackApiName.ifBlank { activeApi?.name.orEmpty() }
+                val sourceUrl = current?.url?.takeIf { it.isNotBlank() } ?: activeUrl
                 val sourceId = ProviderMigrationHelper.resolveSourceId(sourceUrl, sourceApiName, current?.id)
                 val sourceTitle = ProviderMigrationHelper.resolveSourceTitle(
                     url = sourceUrl,
@@ -1011,7 +1132,46 @@ class ResultViewModel2(
                         )
                     }
                     result.onSuccess { migrated ->
-                        updateState { copy(dialog = null) }
+                        val nextRepo = resolveRepository(migrated.newApiName, migrated.newUrl)
+                        activeUrl = migrated.newUrl
+                        activeApi = nextRepo
+                        activeFallbackApiName = migrated.newApiName
+
+                        val refreshedSnapshot = withContext(Dispatchers.IO) {
+                            val init = resolveCachedInitializer(url = migrated.newUrl, apiName = migrated.newApiName)
+                            val bm = getBookmarkState(migrated.newId)
+                            val cats = getCustomCategories().toPersistentList()
+                            val assigned = getAssignedCategoryIds(migrated.newId).toPersistentSet()
+                            val tracked = UpdateCenterStore.getFollowedNovel(ctx, migrated.newApiName, migrated.newUrl)
+                            Triple(init, bm, Triple(cats, assigned, tracked))
+                        }
+                        val (nextInit, nextBm, extraMeta) = refreshedSnapshot
+                        val (nextCats, nextAssigned, nextTracked) = extraMeta
+
+                        loadJob?.cancel()
+                        updateState {
+                            copy(
+                                dialog = null,
+                                loadUrl = migrated.newUrl,
+                                api = nextRepo,
+                                response = nextInit ?: response?.copy(
+                                    url = migrated.newUrl,
+                                    apiName = migrated.newApiName,
+                                    name = migrated.newName,
+                                    id = migrated.newId,
+                                    loadData = null,
+                                ),
+                                loadingResponse = true,
+                                responseError = null,
+                                chapters = newChaptersList(nextInit, appSettings),
+                                reviews = ResultReviewState(),
+                                bookmark = nextBm,
+                                customCategories = nextCats,
+                                assignedCategoryIds = nextAssigned,
+                                isFollowed = nextTracked != null,
+                                followedNovel = nextTracked,
+                            )
+                        }
                         postEffect {
                             val chNote = if (migrated.matchedChapterIndex != null) {
                                 " · matched Ch. ${migrated.matchedChapterIndex + 1}"
@@ -1022,11 +1182,8 @@ class ResultViewModel2(
                                 "Migrated to ${migrated.newApiName} (${migrated.totalChapters} chapters$chNote)"
                             )
                         }
-                        postEffect {
-                            ResultPageEffect.OpenNovel(
-                                url = migrated.newUrl,
-                                apiName = migrated.newApiName,
-                            )
+                        loadJob = viewModelScope.launch {
+                            initLoad()
                         }
                     }.onFailure { err ->
                         if (err is kotlinx.coroutines.CancellationException) throw err
@@ -1058,7 +1215,7 @@ class ResultViewModel2(
                         if (id != null) {
                             setBookmark(id = id, response = response, type = action.type)
                         } else {
-                            api?.loadResult(url)?.onFailure { error ->
+                            activeApi?.loadResult(activeUrl)?.onFailure { error ->
                                 logError(error)
                             }?.onSuccess { newResponse ->
                                 val newId =
@@ -1112,7 +1269,6 @@ class ResultViewModel2(
                         removeKey(RESULT_BOOKMARK, id.toString())
                     }
                     BookDownloader2.bookmarkChanged(id)
-                    BookDownloader2.categoriesChanged(Unit)
                     val customCats = getCustomCategories().toPersistentList()
                     val assignedIds = updatedAssignments.filterValues { id in it }.keys.toPersistentSet()
                     updateState {
@@ -1169,7 +1325,6 @@ class ResultViewModel2(
                     val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, response.toResultCached(id))
                     setKey(RESULT_BOOKMARK, id.toString(), merged)
                     BookDownloader2.bookmarkChanged(id)
-                    BookDownloader2.categoriesChanged(Unit)
                     val customCats = added.filter { !it.isSystem }.toPersistentList()
                     val assignedIds = updatedAssignments.filterValues { id in it }.keys.toPersistentSet()
                     updateState {
@@ -1191,7 +1346,7 @@ class ResultViewModel2(
                     updateState {
                         copy(loadingResponse = true, responseError = null)
                     }
-                    initLoad()
+                    initLoad(allowCache = false)
                 }
             }
 
@@ -1280,7 +1435,7 @@ class ResultViewModel2(
             }
 
             val nextPage = query.page + 1
-            api?.loadReviewsResult(
+            activeApi?.loadReviewsResult(
                 page = nextPage,
                 url = response.url,
                 data = response.reviewData
@@ -1379,6 +1534,8 @@ class ResultViewModel2(
                     val ok = requireLoadData()
                     if (ok) {
                         BookReader.streamRead(state.value.response ?: action.response)
+                    } else {
+                        onAction(ResultPageAction.OpenMigrate)
                     }
                     updateState { copy(response = response?.copy(generating = false)) }
                 }
@@ -1404,7 +1561,10 @@ class ResultViewModel2(
 
             SearchResponseOperation.Download -> {
                 viewModelScope.launch {
-                    if (!requireLoadData()) return@launch
+                    if (!requireLoadData()) {
+                        onAction(ResultPageAction.OpenMigrate)
+                        return@launch
+                    }
                     val targetResponse = state.value.response ?: action.response
                     BookDownloader.download(
                         response = targetResponse,

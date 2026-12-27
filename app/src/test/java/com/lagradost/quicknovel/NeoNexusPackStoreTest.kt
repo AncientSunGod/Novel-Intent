@@ -2,6 +2,8 @@ package com.lagradost.quicknovel
 
 import com.lagradost.quicknovel.ui.download.CategoryPack
 import com.lagradost.quicknovel.ui.download.CategoryPackNovel
+import com.lagradost.quicknovel.ui.download.LibraryCategoryDefaults
+import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
 import com.lagradost.quicknovel.ui.download.NeoNexusPackEngine
 import com.lagradost.quicknovel.util.MigrationResult
 import org.junit.Assert.assertEquals
@@ -245,5 +247,82 @@ class NeoNexusPackStoreTest {
         val stillLocked = migrated.first { it.id == "pack-locked" }.novels.single()
         assertEquals("https://old.example/villain-clan/", stillLocked.source)
         assertEquals("Novel Arrow", stillLocked.apiName)
+    }
+
+    @Test
+    fun addMoveAndUnlockDeletePackRespectLocksAndDeduplicate() {
+        val packA = NeoNexusPackEngine.fromCategoryPack(
+            pack = CategoryPack(categoryName = "Shelf A", novels = listOf(sampleNovels[0])),
+            id = "pack-a",
+        )
+        val packB = NeoNexusPackEngine.fromCategoryPack(
+            pack = CategoryPack(categoryName = "Shelf B", novels = listOf(sampleNovels[1])),
+            id = "pack-b",
+        )
+
+        val added = NeoNexusPackEngine.addNovelsToPack(
+            packs = listOf(packA, packB),
+            packId = "pack-a",
+            entries = listOf(sampleNovels[0], sampleNovels[2]),
+        )
+        assertEquals(2, added.first { it.id == "pack-a" }.novels.size)
+
+        val moved = NeoNexusPackEngine.moveNovelsBetweenPacks(
+            packs = added,
+            fromPackId = "pack-a",
+            toPackId = "pack-b",
+            novelIds = setOf(101),
+        )
+        assertEquals(listOf(103), moved.first { it.id == "pack-a" }.novels.map { it.id })
+        assertTrue(101 in moved.first { it.id == "pack-b" }.novels.map { it.id })
+
+        val locked = NeoNexusPackEngine.toggleLock(moved, "pack-a")
+        val blockedMove = NeoNexusPackEngine.moveNovelsBetweenPacks(
+            packs = locked,
+            fromPackId = "pack-a",
+            toPackId = "pack-b",
+            novelIds = setOf(103),
+        )
+        assertEquals(listOf(103), blockedMove.first { it.id == "pack-a" }.novels.map { it.id })
+
+        val forceDeleted = NeoNexusPackEngine.unlockAndDeletePack(blockedMove, "pack-a")
+        assertEquals(listOf("pack-b"), forceDeleted.map { it.id })
+    }
+
+    @Test
+    fun deduplicateExclusiveCustomCategoriesRemovesMatchingCollectionDuplicatesOnly() {
+        val pack = NeoNexusPackEngine.fromCategoryPack(
+            pack = CategoryPack(categoryName = "xianxia", novels = sampleNovels),
+            id = "pack-xianxia",
+        )
+        var categories = LibraryCategoryDefaults.allSystemCategories
+        categories = LibraryCategoryStoreHelper.addCategory(categories, "xianxia")
+        categories = LibraryCategoryStoreHelper.addCategory(categories, "LitRPG")
+        val custom = categories.filter { !it.isSystem }
+        val xianxiaId = custom[0].id
+        val litId = custom[1].id
+
+        var assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+            assignments = emptyMap(),
+            novelIds = listOf(101, 102),
+            categoryId = xianxiaId,
+            assigned = true,
+        )
+        assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+            assignments = assignments,
+            novelIds = listOf(999),
+            categoryId = litId,
+            assigned = true,
+        )
+
+        val (dedupedCats, dedupedAssign) = NeoNexusPackEngine.deduplicateExclusiveCustomCategories(
+            categories = categories,
+            assignments = assignments,
+            packs = listOf(pack),
+        )
+        assertFalse(dedupedCats.any { it.id == xianxiaId })
+        assertTrue(dedupedCats.any { it.id == litId })
+        assertFalse(dedupedAssign.containsKey(xianxiaId))
+        assertEquals(setOf(999), dedupedAssign[litId])
     }
 }

@@ -114,6 +114,7 @@ sealed class DownloadDialog {
     data class AssignCategories(val novelIds: List<Int>) : DownloadDialog()
     data class BatchSetStatus(val novelIds: List<Int>) : DownloadDialog()
     data class BatchDeleteConfirm(val novelIds: List<Int>) : DownloadDialog()
+    data class BatchMove(val novelIds: List<Int>, val sourceCategoryId: Int?, val sourceLabel: String) : DownloadDialog()
     data class BulkMigrate(
         val phase: BulkMigratePhase = BulkMigratePhase.Configure,
         val fromSelection: Boolean = false,
@@ -134,6 +135,15 @@ sealed class DownloadDialog {
         val skippedCount: Int = 0,
         val error: String? = null,
     ) : DownloadDialog()
+}
+
+@Immutable
+sealed class MoveTarget {
+    data class BookmarkStatus(val readType: ReadType) : MoveTarget()
+    data class CustomCategory(val categoryId: Int, val name: String) : MoveTarget()
+    data class NewCustomCategory(val name: String) : MoveTarget()
+    data class CollectionPack(val packId: String, val name: String) : MoveTarget()
+    data class NewCollectionPack(val name: String) : MoveTarget()
 }
 
 @Immutable
@@ -168,6 +178,18 @@ sealed class DownloadPageAction {
         val assigned: Boolean,
     ) : DownloadPageAction()
 
+    data class ShowBatchMove(val novelIds: List<Int>) : DownloadPageAction()
+    data class BatchMoveNovels(
+        val novelIds: List<Int>,
+        val target: MoveTarget,
+        val removeFromSource: Boolean = true,
+    ) : DownloadPageAction()
+    data class MoveCollectionNovel(
+        val fromPackId: String,
+        val entry: CategoryPackNovel,
+        val target: MoveTarget,
+    ) : DownloadPageAction()
+
     data class ShowBatchSetStatus(val novelIds: List<Int>) : DownloadPageAction()
     data class BatchSetStatus(val novelIds: List<Int>, val readType: ReadType) : DownloadPageAction()
     data class BatchRefreshDownloads(val novelIds: List<Int>) : DownloadPageAction()
@@ -176,7 +198,7 @@ sealed class DownloadPageAction {
     data class ExportCategory(val categoryId: Int) : DownloadPageAction()
     data class ImportCategoryPack(val uri: Uri) : DownloadPageAction()
     data class ConvertCategoryToNeoNexus(val categoryId: Int, val shareAfter: Boolean = false) : DownloadPageAction()
-    data class ConvertNeoNexusToCategory(val packId: String, val removeCollection: Boolean = false) : DownloadPageAction()
+    data class ConvertNeoNexusToCategory(val packId: String, val removeCollection: Boolean = true) : DownloadPageAction()
     data class ImportNeoNexusPack(val uri: Uri) : DownloadPageAction()
     data class OpenNeoNexusPack(val packId: String) : DownloadPageAction()
     object CloseNeoNexusPack : DownloadPageAction()
@@ -220,6 +242,7 @@ class DownloadViewModel2(
 
     private val searchPipe = DebounceQuery()
     private val stateMutex = kotlinx.coroutines.sync.Mutex()
+    private val librarySyncMutex = kotlinx.coroutines.sync.Mutex()
     private var downloadsMap: Map<Int, ImmutableSearchResponse> = emptyMap()
     private var bookmarkMaps: MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>> = hashMapOf()
     private var customFallbackBookmarks: MutableMap<Int, ImmutableSearchResponse> = hashMapOf()
@@ -386,47 +409,69 @@ class DownloadViewModel2(
 
             is DownloadPageAction.AddCategory -> {
                 viewModelScope.launch {
-                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
-                    val updated = LibraryCategoryStoreHelper.addCategory(base, action.name)
-                    if (updated != base) {
-                        saveCategoriesAndRebuild(updated, categoryAssignmentsMap)
+                    librarySyncMutex.withLock {
+                        val trimmed = action.name.trim()
+                        if (trimmed.isBlank()) return@withLock
+                        val ctx = BaseApplication.context
+                        if (ctx != null) {
+                            val existingPack = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                                .firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+                            if (existingPack != null) {
+                                showToast(
+                                    "'${existingPack.name}' already exists in ${state.value.collectionsTabName}. Convert it instead.",
+                                    Toast.LENGTH_LONG,
+                                )
+                                return@withLock
+                            }
+                        }
+                        val (base, currentAssign) = readCategoriesAndAssignmentsFromStore()
+                        val updated = LibraryCategoryStoreHelper.addCategory(base, trimmed)
+                        if (updated != base) {
+                            saveCategoriesAndRebuildLocked(updated, currentAssign)
+                        }
                     }
                 }
             }
 
             is DownloadPageAction.RenameCategory -> {
                 viewModelScope.launch {
-                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
-                    val updated = LibraryCategoryStoreHelper.renameCategory(
-                        base,
-                        action.id,
-                        action.name,
-                    )
-                    saveCategoriesAndRebuild(updated, categoryAssignmentsMap)
+                    librarySyncMutex.withLock {
+                        val (base, currentAssign) = readCategoriesAndAssignmentsFromStore()
+                        val updated = LibraryCategoryStoreHelper.renameCategory(
+                            base,
+                            action.id,
+                            action.name,
+                        )
+                        saveCategoriesAndRebuildLocked(updated, currentAssign)
+                    }
                 }
             }
 
             is DownloadPageAction.DeleteCategory -> {
                 viewModelScope.launch {
-                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
-                    val (updatedCats, updatedAssignments) = LibraryCategoryStoreHelper.deleteCategory(
-                        base,
-                        categoryAssignmentsMap,
-                        action.id,
-                    )
-                    saveCategoriesAndRebuild(updatedCats, updatedAssignments)
+                    librarySyncMutex.withLock {
+                        val (base, currentAssign) = readCategoriesAndAssignmentsFromStore()
+                        val (updatedCats, updatedAssignments) = LibraryCategoryStoreHelper.deleteCategory(
+                            base,
+                            currentAssign,
+                            action.id,
+                        )
+                        saveCategoriesAndRebuildLocked(updatedCats, updatedAssignments)
+                    }
                 }
             }
 
             is DownloadPageAction.MoveCategory -> {
                 viewModelScope.launch {
-                    val base = state.value.categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
-                    val updated = LibraryCategoryStoreHelper.moveCategory(
-                        base,
-                        action.id,
-                        action.delta,
-                    )
-                    saveCategoriesAndRebuild(updated, categoryAssignmentsMap)
+                    librarySyncMutex.withLock {
+                        val (base, currentAssign) = readCategoriesAndAssignmentsFromStore()
+                        val updated = LibraryCategoryStoreHelper.moveCategory(
+                            base,
+                            action.id,
+                            action.delta,
+                        )
+                        saveCategoriesAndRebuildLocked(updated, currentAssign)
+                    }
                 }
             }
 
@@ -438,15 +483,60 @@ class DownloadViewModel2(
 
             is DownloadPageAction.SetCategoryAssignment -> {
                 viewModelScope.launch {
-                    val updatedAssignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
-                        categoryAssignmentsMap,
-                        action.novelIds,
-                        action.categoryId,
-                        action.assigned,
-                    )
-                    saveCategoriesAndRebuild(state.value.categories, updatedAssignments)
+                    librarySyncMutex.withLock {
+                        val (baseCategories, freshAssignments) = readCategoriesAndAssignmentsFromStore()
+                        val updatedAssignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                            freshAssignments,
+                            action.novelIds,
+                            action.categoryId,
+                            action.assigned,
+                        )
+                        withContext(Dispatchers.IO) {
+                            val lookup = stateMutex.withLock { buildAllItemsLookup() }
+                            for (id in action.novelIds) {
+                                if (action.assigned) {
+                                    val resp = lookup[id]
+                                    if (resp != null) {
+                                        val existing = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+                                        val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, resp.toResultCached(id))
+                                        setKey(RESULT_BOOKMARK, id.toString(), merged)
+                                    }
+                                } else {
+                                    pruneOrphanBookmarkLocked(id, updatedAssignments)
+                                }
+                            }
+                        }
+                        saveCategoriesAndRebuildLocked(baseCategories, updatedAssignments)
+                    }
                 }
             }
+
+            is DownloadPageAction.ShowBatchMove -> {
+                if (action.novelIds.isNotEmpty()) {
+                    val activeCat = state.value.categories.getOrNull(state.value.activePage)
+                    updateState {
+                        copy(
+                            dialog = DownloadDialog.BatchMove(
+                                novelIds = action.novelIds,
+                                sourceCategoryId = activeCat?.id,
+                                sourceLabel = activeCat?.name ?: "Library",
+                            )
+                        )
+                    }
+                }
+            }
+
+            is DownloadPageAction.BatchMoveNovels -> batchMoveNovels(
+                novelIds = action.novelIds,
+                target = action.target,
+                removeFromSource = action.removeFromSource,
+            )
+
+            is DownloadPageAction.MoveCollectionNovel -> moveCollectionNovel(
+                fromPackId = action.fromPackId,
+                entry = action.entry,
+                target = action.target,
+            )
 
             is DownloadPageAction.ShowBatchSetStatus -> {
                 if (action.novelIds.isNotEmpty()) {
@@ -456,15 +546,18 @@ class DownloadViewModel2(
 
             is DownloadPageAction.BatchSetStatus -> {
                 viewModelScope.launch {
-                    withContext(Dispatchers.IO) {
-                        val lookup = buildAllItemsLookup()
-                        for (id in action.novelIds) {
-                            val response = lookup[id] ?: continue
-                            ResultViewModel2.setBookmark(id, response, action.readType)
+                    librarySyncMutex.withLock {
+                        withContext(Dispatchers.IO) {
+                            val lookup = stateMutex.withLock { buildAllItemsLookup() }
+                            for (id in action.novelIds) {
+                                val response = lookup[id] ?: continue
+                                ResultViewModel2.setBookmark(id, response, action.readType)
+                            }
                         }
-                    }
-                    updateState {
-                        copy(dialog = null, selectionMode = false, selectedIds = persistentSetOf())
+                        reloadBookmarksAndCategoriesLocked()
+                        updateState {
+                            copy(dialog = null, selectionMode = false, selectedIds = persistentSetOf())
+                        }
                     }
                 }
             }
@@ -498,42 +591,47 @@ class DownloadViewModel2(
 
             is DownloadPageAction.ConfirmBatchDelete -> {
                 viewModelScope.launch {
-                    val page = state.value.activePage
-                    val currentCategory = state.value.categories.getOrNull(page)
-                    withContext(Dispatchers.IO) {
-                        for (id in action.novelIds) {
+                    librarySyncMutex.withLock {
+                        val page = state.value.activePage
+                        val currentCategory = state.value.categories.getOrNull(page)
+                        var (baseCats, freshAssignments) = readCategoriesAndAssignmentsFromStore()
+                        withContext(Dispatchers.IO) {
                             when {
                                 currentCategory?.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID -> {
-                                    BookDownloader.delete(id)
+                                    for (id in action.novelIds) {
+                                        BookDownloader.delete(id)
+                                    }
                                 }
                                 currentCategory != null && !currentCategory.isSystem -> {
-                                    categoryAssignmentsMap = LibraryCategoryStoreHelper.setNovelCategoryMembership(
-                                        categoryAssignmentsMap,
-                                        listOf(id),
+                                    freshAssignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                                        freshAssignments,
+                                        action.novelIds,
                                         currentCategory.id,
                                         false,
                                     )
+                                    setKey(
+                                        DOWNLOAD_SETTINGS,
+                                        LIBRARY_CATEGORY_ASSIGNMENTS,
+                                        LibraryCategoryStoreHelper.serializeAssignments(freshAssignments),
+                                    )
+                                    for (id in action.novelIds) {
+                                        pruneOrphanBookmarkLocked(id, freshAssignments)
+                                    }
                                 }
                                 else -> {
-                                    removeKey(RESULT_BOOKMARK, id.toString())
-                                    removeKey(RESULT_BOOKMARK_STATE, id.toString())
-                                    BookDownloader2.bookmarkChanged(id)
+                                    for (id in action.novelIds) {
+                                        removeKey(RESULT_BOOKMARK_STATE, id.toString())
+                                        pruneOrphanBookmarkLocked(id, freshAssignments)
+                                    }
                                 }
                             }
                         }
-                        if (currentCategory != null && !currentCategory.isSystem) {
-                            setKey(
-                                DOWNLOAD_SETTINGS,
-                                LIBRARY_CATEGORY_ASSIGNMENTS,
-                                LibraryCategoryStoreHelper.serializeAssignments(categoryAssignmentsMap),
-                            )
+                        if (currentCategory?.id != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) {
+                            reloadBookmarksAndCategoriesLocked()
                         }
-                    }
-                    if (currentCategory != null && !currentCategory.isSystem) {
-                        rebuildPagesLocked()
-                    }
-                    updateState {
-                        copy(dialog = null, selectionMode = false, selectedIds = persistentSetOf())
+                        updateState {
+                            copy(dialog = null, selectionMode = false, selectedIds = persistentSetOf())
+                        }
                     }
                 }
             }
@@ -605,72 +703,123 @@ class DownloadViewModel2(
 
             is DownloadPageAction.ConvertCategoryToNeoNexus -> {
                 viewModelScope.launch {
-                    val ctx = BaseApplication.context ?: return@launch
-                    val category = state.value.categories.firstOrNull { it.id == action.categoryId } ?: return@launch
-                    if (category.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) return@launch
-                    val items = stateMutex.withLock {
-                        val lookup = buildAllItemsLookup()
-                        when {
-                            category.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID -> downloadsMap.values.toList()
-                            category.isSystem -> bookmarkMaps[category.id]?.values?.toList().orEmpty()
-                            else -> categoryAssignmentsMap[category.id].orEmpty().mapNotNull { lookup[it] }
+                    librarySyncMutex.withLock {
+                        val ctx = BaseApplication.context ?: return@withLock
+                        val category = state.value.categories.firstOrNull { it.id == action.categoryId } ?: return@withLock
+                        if (category.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) return@withLock
+                        if (category.id == LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) {
+                            showToast(
+                                "Downloads stays in Library — select books and tap Move instead.",
+                                Toast.LENGTH_LONG,
+                            )
+                            return@withLock
                         }
-                    }
-                    if (items.isEmpty()) {
-                        showToast("'${category.name}' is empty — add novels first.", Toast.LENGTH_SHORT)
-                        return@launch
-                    }
-                    val pack = withContext(Dispatchers.Default) {
-                        val catPack = CategoryPackHelper.buildPack(
-                            categoryName = category.name,
-                            items = items,
-                            readTypeLookup = { id ->
-                                getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
-                            },
-                            progressLookup = { id, name ->
-                                CategoryPackHelper.readProgressForNovel(ctx, id, name)
-                            },
-                        )
-                        NeoNexusPackEngine.fromCategoryPack(
-                            pack = catPack,
-                            author = "Me",
-                            isImported = false,
-                        )
-                    }
-                    val updatedPacks = withContext(Dispatchers.IO) {
-                        val existing = NeoNexusPackStore.loadPacks(ctx)
-                        val next = NeoNexusPackEngine.upsertPack(existing, pack)
-                        NeoNexusPackStore.savePacks(ctx, next)
-                        next
-                    }
-                    val neoIndex = state.value.categories
-                        .indexOfFirst { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
-                        .coerceAtLeast(0)
-                    updateState {
-                        copy(
-                            neoNexusPacks = updatedPacks.toPersistentList(),
-                            activePage = neoIndex,
-                            dialog = null,
-                        )
-                    }
-                    appSettings.downloads.currentPage.set(neoIndex)
-                    if (action.shareAfter) {
-                        NeoNexusPackStore.writeShareablePackFile(ctx, pack)
-                            .onSuccess { file ->
-                                runCatching {
-                                    NeoNexusPackStore.sharePackFile(ctx, file, pack.name)
-                                }.onFailure { err ->
-                                    showToast("Saved ${file.name}, couldn't open share sheet: ${err.message}", Toast.LENGTH_LONG)
+                        val items = stateMutex.withLock {
+                            val lookup = buildAllItemsLookup()
+                            when {
+                                category.isSystem -> bookmarkMaps[category.id]?.values?.toList().orEmpty()
+                                else -> categoryAssignmentsMap[category.id].orEmpty().mapNotNull { lookup[it] }
+                            }
+                        }
+                        if (items.isEmpty()) {
+                            showToast("'${category.name}' is empty — add novels first.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        val pack = withContext(Dispatchers.Default) {
+                            val catPack = CategoryPackHelper.buildPack(
+                                categoryName = category.name,
+                                items = items,
+                                readTypeLookup = { id ->
+                                    getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
+                                },
+                                progressLookup = { id, name ->
+                                    CategoryPackHelper.readProgressForNovel(ctx, id, name)
+                                },
+                            )
+                            NeoNexusPackEngine.fromCategoryPack(
+                                pack = catPack,
+                                author = "Me",
+                                isImported = false,
+                            )
+                        }
+                        val updatedPacks = withContext(Dispatchers.IO) {
+                            val existing = NeoNexusPackStore.loadPacks(ctx)
+                            val next = NeoNexusPackEngine.upsertPack(existing, pack)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            next
+                        }
+                        // Enforce 1-to-1 exclusivity: remove the source bookmark representation.
+                        var (baseCats, freshAssign) = readCategoriesAndAssignmentsFromStore()
+                        if (!category.isSystem) {
+                            val deletedPair = LibraryCategoryStoreHelper.deleteCategory(
+                                baseCats,
+                                freshAssign,
+                                category.id,
+                            )
+                            baseCats = deletedPair.first
+                            freshAssign = deletedPair.second
+                            withContext(Dispatchers.IO) {
+                                setKey(
+                                    DOWNLOAD_SETTINGS,
+                                    LIBRARY_CUSTOM_CATEGORIES,
+                                    LibraryCategoryStoreHelper.serializeCustomCategories(baseCats),
+                                )
+                                setKey(
+                                    DOWNLOAD_SETTINGS,
+                                    LIBRARY_CATEGORIES_ORDER,
+                                    LibraryCategoryStoreHelper.serializeOrder(baseCats),
+                                )
+                                setKey(
+                                    DOWNLOAD_SETTINGS,
+                                    LIBRARY_CATEGORY_ASSIGNMENTS,
+                                    LibraryCategoryStoreHelper.serializeAssignments(freshAssign),
+                                )
+                                for (item in items) {
+                                    item.id?.let { pruneOrphanBookmarkLocked(it, freshAssign) }
                                 }
                             }
-                            .onFailure { err ->
-                                showToast("Pack created, export failed: ${err.message}", Toast.LENGTH_LONG)
+                        } else if (category.readType != null) {
+                            withContext(Dispatchers.IO) {
+                                for (item in items) {
+                                    val id = item.id ?: continue
+                                    removeKey(RESULT_BOOKMARK_STATE, id.toString())
+                                    pruneOrphanBookmarkLocked(id, freshAssign)
+                                }
                             }
-                    } else {
-                        showToast(
-                            "Added '${pack.name}' to ${state.value.collectionsTabName} (${pack.novels.size} book${if (pack.novels.size == 1) "" else "s"})",
-                            Toast.LENGTH_SHORT,
-                        )
+                        }
+
+                        reloadBookmarksAndCategoriesLocked()
+                        val neoIndex = state.value.categories
+                            .indexOfFirst { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+                            .coerceAtLeast(0)
+                        appSettings.downloads.currentPage.set(neoIndex)
+                        updateState {
+                            copy(
+                                neoNexusPacks = updatedPacks.toPersistentList(),
+                                activePage = neoIndex,
+                                selectionMode = false,
+                                selectedIds = persistentSetOf(),
+                                dialog = null,
+                            )
+                        }
+                        if (action.shareAfter) {
+                            NeoNexusPackStore.writeShareablePackFile(ctx, pack)
+                                .onSuccess { file ->
+                                    runCatching {
+                                        NeoNexusPackStore.sharePackFile(ctx, file, pack.name)
+                                    }.onFailure { err ->
+                                        showToast("Saved ${file.name}, couldn't open share sheet: ${err.message}", Toast.LENGTH_LONG)
+                                    }
+                                }
+                                .onFailure { err ->
+                                    showToast("Pack created, export failed: ${err.message}", Toast.LENGTH_LONG)
+                                }
+                        } else {
+                            showToast(
+                                "Moved '${pack.name}' to ${state.value.collectionsTabName} (${pack.novels.size} book${if (pack.novels.size == 1) "" else "s"})",
+                                Toast.LENGTH_SHORT,
+                            )
+                        }
                     }
                 }
             }
@@ -679,29 +828,44 @@ class DownloadViewModel2(
 
             is DownloadPageAction.ImportNeoNexusPack -> {
                 viewModelScope.launch {
-                    val ctx = BaseApplication.context ?: return@launch
-                    NeoNexusPackStore.importPackFromUri(ctx, action.uri)
-                        .onSuccess { imported ->
-                            val refreshed = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
-                            val neoIndex = state.value.categories
-                                .indexOfFirst { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
-                                .coerceAtLeast(0)
-                            updateState {
-                                copy(
-                                    neoNexusPacks = refreshed.toPersistentList(),
-                                    activePage = neoIndex,
-                                    dialog = null,
+                    librarySyncMutex.withLock {
+                        val ctx = BaseApplication.context ?: return@withLock
+                        NeoNexusPackStore.importPackFromUri(ctx, action.uri)
+                            .onSuccess { imported ->
+                                val refreshed = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                                // Ensure no duplicate custom bookmark category of the same name lingers.
+                                val (baseCats, freshAssign) = readCategoriesAndAssignmentsFromStore()
+                                val matchingCustom = baseCats.firstOrNull {
+                                    !it.isSystem && it.name.equals(imported.name, ignoreCase = true)
+                                }
+                                if (matchingCustom != null) {
+                                    val (cleanedCats, cleanedAssign) = LibraryCategoryStoreHelper.deleteCategory(
+                                        baseCats,
+                                        freshAssign,
+                                        matchingCustom.id,
+                                    )
+                                    saveCategoriesAndRebuildLocked(cleanedCats, cleanedAssign)
+                                }
+                                val neoIndex = state.value.categories
+                                    .indexOfFirst { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
+                                    .coerceAtLeast(0)
+                                updateState {
+                                    copy(
+                                        neoNexusPacks = refreshed.toPersistentList(),
+                                        activePage = neoIndex,
+                                        dialog = null,
+                                    )
+                                }
+                                appSettings.downloads.currentPage.set(neoIndex)
+                                showToast(
+                                    "Imported '${imported.name}' to ${state.value.collectionsTabName} (${imported.novels.size} book${if (imported.novels.size == 1) "" else "s"})",
+                                    Toast.LENGTH_LONG,
                                 )
                             }
-                            appSettings.downloads.currentPage.set(neoIndex)
-                            showToast(
-                                "Imported '${imported.name}' to ${state.value.collectionsTabName} (${imported.novels.size} book${if (imported.novels.size == 1) "" else "s"})",
-                                Toast.LENGTH_LONG,
-                            )
-                        }
-                        .onFailure { err ->
-                            showToast("Pack import failed: ${err.message}", Toast.LENGTH_LONG)
-                        }
+                            .onFailure { err ->
+                                showToast("Pack import failed: ${err.message}", Toast.LENGTH_LONG)
+                            }
+                    }
                 }
             }
 
@@ -735,30 +899,36 @@ class DownloadViewModel2(
 
             is DownloadPageAction.ToggleLockNeoNexusPack -> {
                 viewModelScope.launch {
-                    val ctx = BaseApplication.context ?: return@launch
-                    val updated = withContext(Dispatchers.IO) {
-                        val next = NeoNexusPackEngine.toggleLock(state.value.neoNexusPacks, action.packId)
-                        NeoNexusPackStore.savePacks(ctx, next)
-                        next
+                    librarySyncMutex.withLock {
+                        val ctx = BaseApplication.context ?: return@withLock
+                        val updated = withContext(Dispatchers.IO) {
+                            val current = NeoNexusPackStore.loadPacks(ctx)
+                            val next = NeoNexusPackEngine.toggleLock(current, action.packId)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            next
+                        }
+                        updateState { copy(neoNexusPacks = updated.toPersistentList()) }
                     }
-                    updateState { copy(neoNexusPacks = updated.toPersistentList()) }
                 }
             }
 
             is DownloadPageAction.RenameNeoNexusPack -> {
                 viewModelScope.launch {
-                    val ctx = BaseApplication.context ?: return@launch
-                    val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
-                    if (target.isLocked) {
-                        showToast("Unlock this pack first to rename it.", Toast.LENGTH_SHORT)
-                        return@launch
+                    librarySyncMutex.withLock {
+                        val ctx = BaseApplication.context ?: return@withLock
+                        val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@withLock
+                        if (target.isLocked) {
+                            showToast("Unlock this pack first to rename it.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        val updated = withContext(Dispatchers.IO) {
+                            val current = NeoNexusPackStore.loadPacks(ctx)
+                            val next = NeoNexusPackEngine.renamePack(current, action.packId, action.name)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            next
+                        }
+                        updateState { copy(neoNexusPacks = updated.toPersistentList()) }
                     }
-                    val updated = withContext(Dispatchers.IO) {
-                        val next = NeoNexusPackEngine.renamePack(state.value.neoNexusPacks, action.packId, action.name)
-                        NeoNexusPackStore.savePacks(ctx, next)
-                        next
-                    }
-                    updateState { copy(neoNexusPacks = updated.toPersistentList()) }
                 }
             }
 
@@ -781,24 +951,27 @@ class DownloadViewModel2(
 
             is DownloadPageAction.DeleteNeoNexusPack -> {
                 viewModelScope.launch {
-                    val ctx = BaseApplication.context ?: return@launch
-                    val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
-                    if (target.isLocked) {
-                        showToast("Unlock this pack first to delete it.", Toast.LENGTH_SHORT)
-                        return@launch
+                    librarySyncMutex.withLock {
+                        val ctx = BaseApplication.context ?: return@withLock
+                        val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@withLock
+                        if (target.isLocked) {
+                            showToast("Unlock this pack first to delete it.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        val updated = withContext(Dispatchers.IO) {
+                            val current = NeoNexusPackStore.loadPacks(ctx)
+                            val next = NeoNexusPackEngine.deletePack(current, action.packId)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            next
+                        }
+                        updateState {
+                            copy(
+                                neoNexusPacks = updated.toPersistentList(),
+                                activeNeoNexusPackId = if (activeNeoNexusPackId == action.packId) null else activeNeoNexusPackId,
+                            )
+                        }
+                        showToast("Deleted '${target.name}' collection", Toast.LENGTH_SHORT)
                     }
-                    val updated = withContext(Dispatchers.IO) {
-                        val next = NeoNexusPackEngine.deletePack(state.value.neoNexusPacks, action.packId)
-                        NeoNexusPackStore.savePacks(ctx, next)
-                        next
-                    }
-                    updateState {
-                        copy(
-                            neoNexusPacks = updated.toPersistentList(),
-                            activeNeoNexusPackId = if (activeNeoNexusPackId == action.packId) null else activeNeoNexusPackId,
-                        )
-                    }
-                    showToast("Deleted '${target.name}' collection", Toast.LENGTH_SHORT)
                 }
             }
 
@@ -822,22 +995,25 @@ class DownloadViewModel2(
 
             is DownloadPageAction.RemoveNovelFromNeoNexusPack -> {
                 viewModelScope.launch {
-                    val ctx = BaseApplication.context ?: return@launch
-                    val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
-                    if (target.isLocked) {
-                        showToast("Unlock this pack first to edit it.", Toast.LENGTH_SHORT)
-                        return@launch
+                    librarySyncMutex.withLock {
+                        val ctx = BaseApplication.context ?: return@withLock
+                        val target = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@withLock
+                        if (target.isLocked) {
+                            showToast("Unlock this pack first to edit it.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        val updated = withContext(Dispatchers.IO) {
+                            val current = NeoNexusPackStore.loadPacks(ctx)
+                            val next = NeoNexusPackEngine.removeNovelFromPack(
+                                current,
+                                action.packId,
+                                action.novelId,
+                            )
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            next
+                        }
+                        updateState { copy(neoNexusPacks = updated.toPersistentList()) }
                     }
-                    val updated = withContext(Dispatchers.IO) {
-                        val next = NeoNexusPackEngine.removeNovelFromPack(
-                            state.value.neoNexusPacks,
-                            action.packId,
-                            action.novelId,
-                        )
-                        NeoNexusPackStore.savePacks(ctx, next)
-                        next
-                    }
-                    updateState { copy(neoNexusPacks = updated.toPersistentList()) }
                 }
             }
 
@@ -1054,98 +1230,505 @@ class DownloadViewModel2(
         }
     }
 
-    private fun convertNeoNexusToCategory(packId: String, removeCollection: Boolean) {
+    private fun batchMoveNovels(
+        novelIds: List<Int>,
+        target: MoveTarget,
+        removeFromSource: Boolean,
+    ) {
+        if (novelIds.isEmpty()) return
         viewModelScope.launch {
-            val ctx = BaseApplication.context ?: return@launch
-            val pack = state.value.neoNexusPacks.firstOrNull { it.id == packId } ?: return@launch
-            val conversionResult = runCatching {
-                withContext(Dispatchers.IO) {
-                    val currentCategories = LibraryCategoryStoreHelper.mergeAndOrderCategories(
-                        customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
-                        orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
-                    )
-                    var assignments = LibraryCategoryStoreHelper.deserializeAssignments(
-                        getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
-                    )
-
-                    val existingCategory = currentCategories.firstOrNull {
-                        !it.isSystem && it.name.equals(pack.name, ignoreCase = true)
-                    }
-                    val updatedCategories: List<LibraryCategory>
-                    val targetCategoryId: Int
-                    if (existingCategory != null) {
-                        updatedCategories = currentCategories
-                        targetCategoryId = existingCategory.id
-                    } else {
-                        val added = LibraryCategoryStoreHelper.addCategory(currentCategories, pack.name)
-                        val newCat = added.lastOrNull {
-                            !it.isSystem && it.name.equals(pack.name.trim().take(36), ignoreCase = true)
-                        } ?: throw IllegalStateException(
-                            "Maximum of ${LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES} bookmark categories reached."
-                        )
-                        updatedCategories = added
-                        targetCategoryId = newCat.id
-                    }
-
-                    val assignedIds = ArrayList<Int>(pack.novels.size)
-                    for (entry in pack.novels) {
-                        val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
-                        NeoNexusPackStore.ensureNovelCached(ctx, entry)
-                        CategoryPackHelper.restoreReadingProgress(ctx, canonicalId, entry)
-                        assignedIds.add(canonicalId)
-                    }
-
-                    assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
-                        assignments = assignments,
-                        novelIds = assignedIds,
-                        categoryId = targetCategoryId,
-                        assigned = true,
-                    )
-
-                    setKey(
-                        DOWNLOAD_SETTINGS,
-                        LIBRARY_CUSTOM_CATEGORIES,
-                        LibraryCategoryStoreHelper.serializeCustomCategories(updatedCategories),
-                    )
-                    setKey(
-                        DOWNLOAD_SETTINGS,
-                        LIBRARY_CATEGORIES_ORDER,
-                        LibraryCategoryStoreHelper.serializeOrder(updatedCategories),
-                    )
-                    setKey(
-                        DOWNLOAD_SETTINGS,
-                        LIBRARY_CATEGORY_ASSIGNMENTS,
-                        LibraryCategoryStoreHelper.serializeAssignments(assignments),
-                    )
-
-                    if (removeCollection && !pack.isLocked) {
-                        val remaining = NeoNexusPackEngine.deletePack(NeoNexusPackStore.loadPacks(ctx), pack.id)
-                        NeoNexusPackStore.savePacks(ctx, remaining)
-                    }
-
-                    Triple(targetCategoryId, assignedIds.size, removeCollection && !pack.isLocked)
+            librarySyncMutex.withLock {
+                val ctx = BaseApplication.context ?: return@withLock
+                val activeCategory = state.value.categories.getOrNull(state.value.activePage)
+                val lookup = stateMutex.withLock { buildAllItemsLookup() }
+                val items = novelIds.mapNotNull { lookup[it] }
+                if (items.isEmpty()) {
+                    showToast("No selected novels found.", Toast.LENGTH_SHORT)
+                    return@withLock
                 }
-            }
 
-            conversionResult.onSuccess { (targetCategoryId, count, didRemovePack) ->
-                loadAll()
-                val targetIndex = state.value.categories.indexOfFirst { it.id == targetCategoryId }
-                    .takeIf { it >= 0 } ?: 0
-                appSettings.downloads.currentPage.set(targetIndex)
+                var (baseCategories, assignments) = readCategoriesAndAssignmentsFromStore()
+                var updatedPacks: List<NeoNexusPack>? = null
+                val targetLabel: String
+
+                when (target) {
+                    is MoveTarget.BookmarkStatus -> {
+                        targetLabel = BaseApplication.context?.getString(target.readType.stringRes)
+                            ?: "Bookmark Status"
+                        withContext(Dispatchers.IO) {
+                            for (item in items) {
+                                val id = item.id ?: continue
+                                ResultViewModel2.setBookmark(id, item, target.readType)
+                            }
+                            if (removeFromSource && activeCategory != null && !activeCategory.isSystem) {
+                                assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                                    assignments,
+                                    novelIds,
+                                    activeCategory.id,
+                                    false,
+                                )
+                                setKey(
+                                    DOWNLOAD_SETTINGS,
+                                    LIBRARY_CATEGORY_ASSIGNMENTS,
+                                    LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                                )
+                                for (id in novelIds) {
+                                    pruneOrphanBookmarkLocked(id, assignments)
+                                }
+                            }
+                        }
+                    }
+
+                    is MoveTarget.CustomCategory -> {
+                        targetLabel = target.name
+                        assignments = LibraryCategoryStoreHelper.moveNovelsBetweenCategories(
+                            assignments = assignments,
+                            novelIds = novelIds,
+                            fromCategoryId = if (removeFromSource && activeCategory != null && !activeCategory.isSystem) {
+                                activeCategory.id
+                            } else {
+                                null
+                            },
+                            toCategoryId = target.categoryId,
+                        )
+                        withContext(Dispatchers.IO) {
+                            for (item in items) {
+                                val id = item.id ?: continue
+                                val existing = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+                                val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, item.toResultCached(id))
+                                setKey(RESULT_BOOKMARK, id.toString(), merged)
+                                if (removeFromSource && activeCategory != null && activeCategory.isSystem && activeCategory.readType != null) {
+                                    removeKey(RESULT_BOOKMARK_STATE, id.toString())
+                                }
+                            }
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CATEGORY_ASSIGNMENTS,
+                                LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                            )
+                        }
+                    }
+
+                    is MoveTarget.NewCustomCategory -> {
+                        val trimmed = target.name.trim().take(36)
+                        if (trimmed.isBlank()) return@withLock
+                        val packs = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                        if (packs.any { it.name.equals(trimmed, ignoreCase = true) }) {
+                            showToast("'$trimmed' already exists in ${state.value.collectionsTabName}.", Toast.LENGTH_LONG)
+                            return@withLock
+                        }
+                        val nextCats = LibraryCategoryStoreHelper.addCategory(baseCategories, trimmed)
+                        val created = nextCats.firstOrNull { !it.isSystem && it.name.equals(trimmed, ignoreCase = true) }
+                        if (created == null) {
+                            showToast("Could not create category '$trimmed'.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        baseCategories = nextCats
+                        targetLabel = created.name
+                        assignments = LibraryCategoryStoreHelper.moveNovelsBetweenCategories(
+                            assignments = assignments,
+                            novelIds = novelIds,
+                            fromCategoryId = if (removeFromSource && activeCategory != null && !activeCategory.isSystem) {
+                                activeCategory.id
+                            } else {
+                                null
+                            },
+                            toCategoryId = created.id,
+                        )
+                        withContext(Dispatchers.IO) {
+                            for (item in items) {
+                                val id = item.id ?: continue
+                                val existing = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+                                val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, item.toResultCached(id))
+                                setKey(RESULT_BOOKMARK, id.toString(), merged)
+                                if (removeFromSource && activeCategory != null && activeCategory.isSystem && activeCategory.readType != null) {
+                                    removeKey(RESULT_BOOKMARK_STATE, id.toString())
+                                }
+                            }
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CUSTOM_CATEGORIES,
+                                LibraryCategoryStoreHelper.serializeCustomCategories(baseCategories),
+                            )
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CATEGORIES_ORDER,
+                                LibraryCategoryStoreHelper.serializeOrder(baseCategories),
+                            )
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CATEGORY_ASSIGNMENTS,
+                                LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                            )
+                        }
+                    }
+
+                    is MoveTarget.CollectionPack -> {
+                        val currentPacks = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                        val destPack = currentPacks.firstOrNull { it.id == target.packId } ?: return@withLock
+                        if (destPack.isLocked) {
+                            showToast("Unlock '${destPack.name}' first to move novels into it.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        targetLabel = destPack.name
+                        val packEntries = withContext(Dispatchers.Default) {
+                            CategoryPackHelper.buildPack(
+                                categoryName = destPack.name,
+                                items = items,
+                                readTypeLookup = { id ->
+                                    getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
+                                },
+                                progressLookup = { id, name ->
+                                    CategoryPackHelper.readProgressForNovel(ctx, id, name)
+                                },
+                            ).novels
+                        }
+                        updatedPacks = withContext(Dispatchers.IO) {
+                            val nextPacks = NeoNexusPackEngine.addNovelsToPack(currentPacks, destPack.id, packEntries)
+                            NeoNexusPackStore.savePacks(ctx, nextPacks)
+                            if (removeFromSource && activeCategory != null) {
+                                if (!activeCategory.isSystem) {
+                                    assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                                        assignments,
+                                        novelIds,
+                                        activeCategory.id,
+                                        false,
+                                    )
+                                    setKey(
+                                        DOWNLOAD_SETTINGS,
+                                        LIBRARY_CATEGORY_ASSIGNMENTS,
+                                        LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                                    )
+                                    for (id in novelIds) {
+                                        pruneOrphanBookmarkLocked(id, assignments)
+                                    }
+                                } else if (activeCategory.readType != null) {
+                                    for (id in novelIds) {
+                                        removeKey(RESULT_BOOKMARK_STATE, id.toString())
+                                        pruneOrphanBookmarkLocked(id, assignments)
+                                    }
+                                }
+                            }
+                            nextPacks
+                        }
+                    }
+
+                    is MoveTarget.NewCollectionPack -> {
+                        val trimmed = target.name.trim().take(NeoNexusPackEngine.MAX_PACK_NAME_LENGTH)
+                        if (trimmed.isBlank()) return@withLock
+                        if (baseCategories.any { !it.isSystem && it.name.equals(trimmed, ignoreCase = true) }) {
+                            showToast("'$trimmed' is already a bookmark category. Pick it below or convert it first.", Toast.LENGTH_LONG)
+                            return@withLock
+                        }
+                        targetLabel = trimmed
+                        val newPack = withContext(Dispatchers.Default) {
+                            val catPack = CategoryPackHelper.buildPack(
+                                categoryName = trimmed,
+                                items = items,
+                                readTypeLookup = { id ->
+                                    getKey<Int>(RESULT_BOOKMARK_STATE, id.toString()) ?: ReadType.NONE.prefValue
+                                },
+                                progressLookup = { id, name ->
+                                    CategoryPackHelper.readProgressForNovel(ctx, id, name)
+                                },
+                            )
+                            NeoNexusPackEngine.fromCategoryPack(catPack, author = "Me", isImported = false)
+                        }
+                        updatedPacks = withContext(Dispatchers.IO) {
+                            val existingPacks = NeoNexusPackStore.loadPacks(ctx)
+                            val nextPacks = NeoNexusPackEngine.upsertPack(existingPacks, newPack)
+                            NeoNexusPackStore.savePacks(ctx, nextPacks)
+                            if (removeFromSource && activeCategory != null) {
+                                if (!activeCategory.isSystem) {
+                                    assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                                        assignments,
+                                        novelIds,
+                                        activeCategory.id,
+                                        false,
+                                    )
+                                    setKey(
+                                        DOWNLOAD_SETTINGS,
+                                        LIBRARY_CATEGORY_ASSIGNMENTS,
+                                        LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                                    )
+                                    for (id in novelIds) {
+                                        pruneOrphanBookmarkLocked(id, assignments)
+                                    }
+                                } else if (activeCategory.readType != null) {
+                                    for (id in novelIds) {
+                                        removeKey(RESULT_BOOKMARK_STATE, id.toString())
+                                        pruneOrphanBookmarkLocked(id, assignments)
+                                    }
+                                }
+                            }
+                            nextPacks
+                        }
+                    }
+                }
+
+                reloadBookmarksAndCategoriesLocked()
                 updateState {
                     copy(
-                        activeNeoNexusPackId = null,
-                        activePage = targetIndex,
+                        neoNexusPacks = (updatedPacks ?: neoNexusPacks.toList()).toPersistentList(),
                         dialog = null,
+                        selectionMode = false,
+                        selectedIds = persistentSetOf(),
                     )
                 }
-                val suffix = if (didRemovePack) " and moved from Collections" else ""
+                val verb = if (removeFromSource && activeCategory?.id != LibraryCategoryDefaults.DOWNLOADS_CATEGORY_ID) "Moved" else "Added"
                 showToast(
-                    "Converted '${pack.name}' to bookmark category ($count book${if (count == 1) "" else "s"}$suffix)",
-                    Toast.LENGTH_LONG,
+                    "$verb ${items.size} novel${if (items.size == 1) "" else "s"} to '$targetLabel'",
+                    Toast.LENGTH_SHORT,
                 )
-            }.onFailure { err ->
-                showToast("Convert failed: ${err.message}", Toast.LENGTH_LONG)
+            }
+        }
+    }
+
+    private fun moveCollectionNovel(
+        fromPackId: String,
+        entry: CategoryPackNovel,
+        target: MoveTarget,
+    ) {
+        viewModelScope.launch {
+            librarySyncMutex.withLock {
+                val ctx = BaseApplication.context ?: return@withLock
+                val currentPacks = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                val sourcePack = currentPacks.firstOrNull { it.id == fromPackId } ?: return@withLock
+                if (sourcePack.isLocked) {
+                    showToast("Unlock '${sourcePack.name}' first to move novels out.", Toast.LENGTH_SHORT)
+                    return@withLock
+                }
+                val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
+                var (baseCategories, assignments) = readCategoriesAndAssignmentsFromStore()
+                var updatedPacks: List<NeoNexusPack> = currentPacks
+                val destName: String
+
+                when (target) {
+                    is MoveTarget.CollectionPack -> {
+                        if (target.packId == fromPackId) return@withLock
+                        val destPack = currentPacks.firstOrNull { it.id == target.packId } ?: return@withLock
+                        if (destPack.isLocked) {
+                            showToast("Unlock '${destPack.name}' first to move novels into it.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        destName = destPack.name
+                        updatedPacks = withContext(Dispatchers.IO) {
+                            val next = NeoNexusPackEngine.moveNovelsBetweenPacks(
+                                packs = currentPacks,
+                                fromPackId = fromPackId,
+                                toPackId = target.packId,
+                                novelIds = setOf(canonicalId),
+                            )
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            next
+                        }
+                    }
+
+                    is MoveTarget.NewCollectionPack -> {
+                        val trimmed = target.name.trim().take(NeoNexusPackEngine.MAX_PACK_NAME_LENGTH)
+                        if (trimmed.isBlank()) return@withLock
+                        if (baseCategories.any { !it.isSystem && it.name.equals(trimmed, ignoreCase = true) }) {
+                            showToast("'$trimmed' already exists as a bookmark category.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        destName = trimmed
+                        val newPack = NeoNexusPackEngine.fromCategoryPack(
+                            CategoryPack(categoryName = trimmed, novels = listOf(entry)),
+                            author = "Me",
+                            isImported = false,
+                        )
+                        updatedPacks = withContext(Dispatchers.IO) {
+                            val withoutNovel = NeoNexusPackEngine.removeNovelFromPack(currentPacks, fromPackId, canonicalId)
+                            val next = NeoNexusPackEngine.upsertPack(withoutNovel, newPack)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            next
+                        }
+                    }
+
+                    is MoveTarget.CustomCategory -> {
+                        destName = target.name
+                        withContext(Dispatchers.IO) {
+                            NeoNexusPackStore.ensureNovelCached(ctx, entry)
+                            CategoryPackHelper.restoreReadingProgress(ctx, canonicalId, entry)
+                            assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                                assignments,
+                                listOf(canonicalId),
+                                target.categoryId,
+                                true,
+                            )
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CATEGORY_ASSIGNMENTS,
+                                LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                            )
+                            val next = NeoNexusPackEngine.removeNovelFromPack(currentPacks, fromPackId, canonicalId)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            updatedPacks = next
+                        }
+                    }
+
+                    is MoveTarget.NewCustomCategory -> {
+                        val trimmed = target.name.trim().take(36)
+                        if (trimmed.isBlank()) return@withLock
+                        if (currentPacks.any { it.name.equals(trimmed, ignoreCase = true) }) {
+                            showToast("'$trimmed' already exists in ${state.value.collectionsTabName}.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        val nextCats = LibraryCategoryStoreHelper.addCategory(baseCategories, trimmed)
+                        val created = nextCats.firstOrNull { !it.isSystem && it.name.equals(trimmed, ignoreCase = true) }
+                        if (created == null) {
+                            showToast("Could not create category '$trimmed'.", Toast.LENGTH_SHORT)
+                            return@withLock
+                        }
+                        baseCategories = nextCats
+                        destName = created.name
+                        withContext(Dispatchers.IO) {
+                            NeoNexusPackStore.ensureNovelCached(ctx, entry)
+                            CategoryPackHelper.restoreReadingProgress(ctx, canonicalId, entry)
+                            assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                                assignments,
+                                listOf(canonicalId),
+                                created.id,
+                                true,
+                            )
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CUSTOM_CATEGORIES,
+                                LibraryCategoryStoreHelper.serializeCustomCategories(baseCategories),
+                            )
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CATEGORIES_ORDER,
+                                LibraryCategoryStoreHelper.serializeOrder(baseCategories),
+                            )
+                            setKey(
+                                DOWNLOAD_SETTINGS,
+                                LIBRARY_CATEGORY_ASSIGNMENTS,
+                                LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                            )
+                            val next = NeoNexusPackEngine.removeNovelFromPack(currentPacks, fromPackId, canonicalId)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            updatedPacks = next
+                        }
+                    }
+
+                    is MoveTarget.BookmarkStatus -> {
+                        destName = ctx.getString(target.readType.stringRes)
+                        withContext(Dispatchers.IO) {
+                            val mergedCached = NeoNexusPackStore.ensureNovelCached(ctx, entry)
+                            CategoryPackHelper.restoreReadingProgress(ctx, canonicalId, entry)
+                            ResultViewModel2.setBookmark(
+                                id = canonicalId,
+                                response = ImmutableSearchResponse.from(mergedCached),
+                                type = target.readType,
+                            )
+                            val next = NeoNexusPackEngine.removeNovelFromPack(currentPacks, fromPackId, canonicalId)
+                            NeoNexusPackStore.savePacks(ctx, next)
+                            updatedPacks = next
+                        }
+                    }
+                }
+
+                reloadBookmarksAndCategoriesLocked()
+                updateState { copy(neoNexusPacks = updatedPacks.toPersistentList()) }
+                showToast("Moved '${entry.name}' to '$destName'", Toast.LENGTH_SHORT)
+            }
+        }
+    }
+
+    private fun convertNeoNexusToCategory(packId: String, removeCollection: Boolean) {
+        viewModelScope.launch {
+            librarySyncMutex.withLock {
+                val ctx = BaseApplication.context ?: return@withLock
+                val latestPacks = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                val pack = latestPacks.firstOrNull { it.id == packId } ?: return@withLock
+                val conversionResult = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val (currentCategories, currentAssignments) = readCategoriesAndAssignmentsFromStore()
+                        var assignments = currentAssignments
+
+                        val existingCategory = currentCategories.firstOrNull {
+                            !it.isSystem && it.name.equals(pack.name, ignoreCase = true)
+                        }
+                        val updatedCategories: List<LibraryCategory>
+                        val targetCategoryId: Int
+                        if (existingCategory != null) {
+                            updatedCategories = currentCategories
+                            targetCategoryId = existingCategory.id
+                        } else {
+                            val added = LibraryCategoryStoreHelper.addCategory(currentCategories, pack.name)
+                            val newCat = added.lastOrNull {
+                                !it.isSystem && it.name.equals(pack.name.trim().take(36), ignoreCase = true)
+                            } ?: throw IllegalStateException(
+                                "Maximum of ${LibraryCategoryDefaults.MAX_CUSTOM_CATEGORIES} bookmark categories reached."
+                            )
+                            updatedCategories = added
+                            targetCategoryId = newCat.id
+                        }
+
+                        val assignedIds = ArrayList<Int>(pack.novels.size)
+                        for (entry in pack.novels) {
+                            val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
+                            NeoNexusPackStore.ensureNovelCached(ctx, entry)
+                            CategoryPackHelper.restoreReadingProgress(ctx, canonicalId, entry)
+                            assignedIds.add(canonicalId)
+                        }
+
+                        assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                            assignments = assignments,
+                            novelIds = assignedIds,
+                            categoryId = targetCategoryId,
+                            assigned = true,
+                        )
+
+                        setKey(
+                            DOWNLOAD_SETTINGS,
+                            LIBRARY_CUSTOM_CATEGORIES,
+                            LibraryCategoryStoreHelper.serializeCustomCategories(updatedCategories),
+                        )
+                        setKey(
+                            DOWNLOAD_SETTINGS,
+                            LIBRARY_CATEGORIES_ORDER,
+                            LibraryCategoryStoreHelper.serializeOrder(updatedCategories),
+                        )
+                        setKey(
+                            DOWNLOAD_SETTINGS,
+                            LIBRARY_CATEGORY_ASSIGNMENTS,
+                            LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                        )
+
+                        // Enforce strict 1-to-1 exclusivity: remove pack from Collections after converting.
+                        val remaining = if (pack.isLocked) {
+                            NeoNexusPackEngine.unlockAndDeletePack(NeoNexusPackStore.loadPacks(ctx), pack.id)
+                        } else {
+                            NeoNexusPackEngine.deletePack(NeoNexusPackStore.loadPacks(ctx), pack.id)
+                        }
+                        NeoNexusPackStore.savePacks(ctx, remaining)
+
+                        Triple(targetCategoryId, assignedIds.size, remaining)
+                    }
+                }
+
+                conversionResult.onSuccess { (targetCategoryId, count, remainingPacks) ->
+                    reloadBookmarksAndCategoriesLocked()
+                    val targetIndex = state.value.categories.indexOfFirst { it.id == targetCategoryId }
+                        .takeIf { it >= 0 } ?: 0
+                    appSettings.downloads.currentPage.set(targetIndex)
+                    updateState {
+                        copy(
+                            neoNexusPacks = remainingPacks.toPersistentList(),
+                            activeNeoNexusPackId = null,
+                            activePage = targetIndex,
+                            dialog = null,
+                        )
+                    }
+                    showToast(
+                        "Moved '${pack.name}' to Bookmark Categories ($count book${if (count == 1) "" else "s"})",
+                        Toast.LENGTH_LONG,
+                    )
+                }.onFailure { err ->
+                    showToast("Convert failed: ${err.message}", Toast.LENGTH_LONG)
+                }
             }
         }
     }
@@ -1442,30 +2025,55 @@ class DownloadViewModel2(
         )
     }
 
-    private suspend fun saveCategoriesAndRebuild(
+    private fun readCategoriesAndAssignmentsFromStore(): Pair<List<LibraryCategory>, Map<Int, Set<Int>>> {
+        val cats = LibraryCategoryStoreHelper.mergeAndOrderCategories(
+            customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
+            orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
+        )
+        val assigns = LibraryCategoryStoreHelper.deserializeAssignments(
+            getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
+        )
+        return cats to assigns
+    }
+
+    private fun pruneOrphanBookmarkLocked(id: Int, assignments: Map<Int, Set<Int>>) {
+        val hasReadState = ReadType.fromSpinner(getKey<Int>(RESULT_BOOKMARK_STATE, id.toString())) != ReadType.NONE
+        if (!hasReadState && !LibraryCategoryStoreHelper.isNovelReferencedInCategories(assignments, id)) {
+            removeKey(RESULT_BOOKMARK, id.toString())
+        }
+    }
+
+    private suspend fun saveCategoriesAndRebuildLocked(
         categories: List<LibraryCategory>,
         assignments: Map<Int, Set<Int>>,
     ) {
         val baseCategories = categories.filterNot { it.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID }
         val displayedCategories = withNeoNexusTab(baseCategories)
-        withContext(Dispatchers.IO) {
-            setKey(
-                DOWNLOAD_SETTINGS,
-                LIBRARY_CUSTOM_CATEGORIES,
-                LibraryCategoryStoreHelper.serializeCustomCategories(baseCategories),
-            )
-            setKey(
-                DOWNLOAD_SETTINGS,
-                LIBRARY_CATEGORIES_ORDER,
-                LibraryCategoryStoreHelper.serializeOrder(baseCategories),
-            )
-            setKey(
-                DOWNLOAD_SETTINGS,
-                LIBRARY_CATEGORY_ASSIGNMENTS,
-                LibraryCategoryStoreHelper.serializeAssignments(assignments),
-            )
-        }
+        val assignedIds = assignments.values.flatten().toSet()
+
+        val refreshedBookmarks: Pair<MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>>, MutableMap<Int, ImmutableSearchResponse>> =
+            withContext(Dispatchers.IO) {
+                setKey(
+                    DOWNLOAD_SETTINGS,
+                    LIBRARY_CUSTOM_CATEGORIES,
+                    LibraryCategoryStoreHelper.serializeCustomCategories(baseCategories),
+                )
+                setKey(
+                    DOWNLOAD_SETTINGS,
+                    LIBRARY_CATEGORIES_ORDER,
+                    LibraryCategoryStoreHelper.serializeOrder(baseCategories),
+                )
+                setKey(
+                    DOWNLOAD_SETTINGS,
+                    LIBRARY_CATEGORY_ASSIGNMENTS,
+                    LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                )
+                loadBookmarkMapsFromStore(assignedIds)
+            }
+
         stateMutex.withLock {
+            bookmarkMaps = refreshedBookmarks.first
+            customFallbackBookmarks = refreshedBookmarks.second
             categoryAssignmentsMap = assignments
         }
         val persistentAssignments = assignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
@@ -1478,6 +2086,38 @@ class DownloadViewModel2(
             )
         }
         rebuildPagesLocked()
+    }
+
+    private fun loadBookmarkMapsFromStore(
+        assignedIds: Set<Int>,
+    ): Pair<MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>>, MutableMap<Int, ImmutableSearchResponse>> {
+        val loadedBookmarks: MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>> = hashMapOf(
+            ReadType.PLAN_TO_READ.prefValue to hashMapOf(),
+            ReadType.DROPPED.prefValue to hashMapOf(),
+            ReadType.COMPLETED.prefValue to hashMapOf(),
+            ReadType.ON_HOLD.prefValue to hashMapOf(),
+            ReadType.READING.prefValue to hashMapOf(),
+        )
+        val keys = getKeys(RESULT_BOOKMARK_STATE)
+        val loadedIds = hashSetOf<Int>()
+        for (key in keys ?: emptyList()) {
+            runCatching {
+                val type = getKey<Int>(key) ?: return@runCatching
+                val id = key.replaceFirst(RESULT_BOOKMARK_STATE, RESULT_BOOKMARK)
+                val cached = getKey<ResultCached>(id) ?: return@runCatching
+                loadedBookmarks[type]?.put(cached.id, ImmutableSearchResponse.from(cached))
+                loadedIds.add(cached.id)
+            }
+        }
+        val loadedFallbacks = hashMapOf<Int, ImmutableSearchResponse>()
+        for (assignedId in assignedIds) {
+            if (assignedId in loadedIds) continue
+            runCatching {
+                val cached = getKey<ResultCached>(RESULT_BOOKMARK, assignedId.toString()) ?: return@runCatching
+                loadedFallbacks[assignedId] = ImmutableSearchResponse.from(cached)
+            }
+        }
+        return loadedBookmarks to loadedFallbacks
     }
 
     private fun buildAllItemsLookup(): Map<Int, ImmutableSearchResponse> {
@@ -1560,46 +2200,17 @@ class DownloadViewModel2(
     }
 
     private fun onCategoriesChanged(ignored: Unit) = viewModelScope.launch {
-        reloadCategoriesAndAssignments()
+        librarySyncMutex.withLock {
+            reloadBookmarksAndCategoriesLocked()
+        }
     }
 
-    private suspend fun reloadCategoriesAndAssignments() = withContext(Dispatchers.Default) {
-        val savedCategories = LibraryCategoryStoreHelper.mergeAndOrderCategories(
-            customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
-            orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
-        )
-        val savedAssignments = LibraryCategoryStoreHelper.deserializeAssignments(
-            getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
-        )
+    private suspend fun reloadBookmarksAndCategoriesLocked() = withContext(Dispatchers.IO) {
+        val (savedCategories, savedAssignments) = readCategoriesAndAssignmentsFromStore()
         val assignedIds = savedAssignments.values.flatten().toSet()
-        val loadedFallbacks = hashMapOf<Int, ImmutableSearchResponse>()
-        for (assignedId in assignedIds) {
-            runCatching {
-                val cached = getKey<ResultCached>(RESULT_BOOKMARK, assignedId.toString()) ?: return@runCatching
-                loadedFallbacks[assignedId] = ImmutableSearchResponse.from(cached)
-            }
-        }
-        val loadedBookmarks: MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>> = hashMapOf(
-            ReadType.PLAN_TO_READ.prefValue to hashMapOf(),
-            ReadType.DROPPED.prefValue to hashMapOf(),
-            ReadType.COMPLETED.prefValue to hashMapOf(),
-            ReadType.ON_HOLD.prefValue to hashMapOf(),
-            ReadType.READING.prefValue to hashMapOf(),
-        )
-        val keys = getKeys(RESULT_BOOKMARK_STATE)
-        val loadedIds = hashSetOf<Int>()
-        for (key in keys ?: emptyList()) {
-            runCatching {
-                val type = getKey<Int>(key) ?: return@runCatching
-                val id = key.replaceFirst(RESULT_BOOKMARK_STATE, RESULT_BOOKMARK)
-                val cached = getKey<ResultCached>(id) ?: return@runCatching
-                loadedBookmarks[type]?.put(cached.id, ImmutableSearchResponse.from(cached))
-                loadedIds.add(cached.id)
-            }
-        }
-        for (id in loadedIds) {
-            loadedFallbacks.remove(id)
-        }
+        val (loadedBookmarks, loadedFallbacks) = loadBookmarkMapsFromStore(assignedIds)
+        val loadedPacks = BaseApplication.context?.let { NeoNexusPackStore.loadPacks(it) }
+
         stateMutex.withLock {
             bookmarkMaps = loadedBookmarks
             customFallbackBookmarks = loadedFallbacks
@@ -1612,6 +2223,7 @@ class DownloadViewModel2(
             copy(
                 categories = displayedCategories.toPersistentList(),
                 categoryAssignments = persistentAssignments,
+                neoNexusPacks = loadedPacks?.toPersistentList() ?: neoNexusPacks,
                 activePage = clampedPage,
             )
         }
@@ -1619,55 +2231,51 @@ class DownloadViewModel2(
     }
 
     private fun onBookmarkChanged(id: Int) = viewModelScope.launch {
-        val loaded = withContext(Dispatchers.IO) {
-            val r = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
-            val s = getKey<Int>(RESULT_BOOKMARK_STATE, id.toString())
-            val cats = LibraryCategoryStoreHelper.mergeAndOrderCategories(
-                customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
-                orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
-            )
-            val assigns = LibraryCategoryStoreHelper.deserializeAssignments(
-                getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
-            )
-            Pair(Pair(r, s), Pair(cats, assigns))
-        }
-        val typedResult = loaded.first.first
-        val typedState = loaded.first.second
-        val typedCategories = loaded.second.first
-        val typedAssignments = loaded.second.second
-
-        stateMutex.withLock {
-            categoryAssignmentsMap = typedAssignments
-            for (map in bookmarkMaps.values) {
-                map.remove(id)
+        librarySyncMutex.withLock {
+            val loaded = withContext(Dispatchers.IO) {
+                val r = getKey<ResultCached>(RESULT_BOOKMARK, id.toString())
+                val s = getKey<Int>(RESULT_BOOKMARK_STATE, id.toString())
+                val (cats, assigns) = readCategoriesAndAssignmentsFromStore()
+                Pair(Pair(r, s), Pair(cats, assigns))
             }
-            val inCustomFolder = typedAssignments.values.any { id in it }
-            if (typedResult != null) {
-                val readType = ReadType.fromSpinner(typedState)
-                val response = ImmutableSearchResponse.from(typedResult)
-                if (readType != ReadType.NONE) {
-                    bookmarkMaps.getOrPut(readType.prefValue) { hashMapOf() }[id] = response
-                    customFallbackBookmarks.remove(id)
-                } else if (inCustomFolder) {
-                    customFallbackBookmarks[id] = response
+            val typedResult = loaded.first.first
+            val typedState = loaded.first.second
+            val typedCategories = loaded.second.first
+            val typedAssignments = loaded.second.second
+
+            stateMutex.withLock {
+                categoryAssignmentsMap = typedAssignments
+                for (map in bookmarkMaps.values) {
+                    map.remove(id)
+                }
+                val inCustomFolder = typedAssignments.values.any { id in it }
+                if (typedResult != null) {
+                    val readType = ReadType.fromSpinner(typedState)
+                    val response = ImmutableSearchResponse.from(typedResult)
+                    if (readType != ReadType.NONE) {
+                        bookmarkMaps.getOrPut(readType.prefValue) { hashMapOf() }[id] = response
+                        customFallbackBookmarks.remove(id)
+                    } else if (inCustomFolder) {
+                        customFallbackBookmarks[id] = response
+                    } else {
+                        customFallbackBookmarks.remove(id)
+                    }
                 } else {
                     customFallbackBookmarks.remove(id)
                 }
-            } else {
-                customFallbackBookmarks.remove(id)
             }
+            val persistentAssignments = typedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
+            val displayedCategories = withNeoNexusTab(typedCategories)
+            updateState {
+                val clampedPage = activePage.coerceIn(0, (displayedCategories.size - 1).coerceAtLeast(0))
+                copy(
+                    categories = displayedCategories.toPersistentList(),
+                    categoryAssignments = persistentAssignments,
+                    activePage = clampedPage,
+                )
+            }
+            rebuildPagesLocked()
         }
-        val persistentAssignments = typedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
-        val displayedCategories = withNeoNexusTab(typedCategories)
-        updateState {
-            val clampedPage = activePage.coerceIn(0, (displayedCategories.size - 1).coerceAtLeast(0))
-            copy(
-                categories = displayedCategories.toPersistentList(),
-                categoryAssignments = persistentAssignments,
-                activePage = clampedPage,
-            )
-        }
-        rebuildPagesLocked()
     }
 
     private fun readEpub(response: ImmutableSearchResponse) = viewModelScope.launch {
@@ -1723,9 +2331,32 @@ class DownloadViewModel2(
                 if (action.response.downloadState != null) {
                     viewModelScope.launch { BookDownloader.delete(id) }
                 } else {
-                    removeKey(RESULT_BOOKMARK, id.toString())
-                    removeKey(RESULT_BOOKMARK_STATE, id.toString())
-                    onBookmarkChanged(id)
+                    viewModelScope.launch {
+                        librarySyncMutex.withLock {
+                            val activeCategory = state.value.categories.getOrNull(state.value.activePage)
+                            var (_, assignments) = readCategoriesAndAssignmentsFromStore()
+                            withContext(Dispatchers.IO) {
+                                if (activeCategory != null && !activeCategory.isSystem) {
+                                    assignments = LibraryCategoryStoreHelper.setNovelCategoryMembership(
+                                        assignments,
+                                        listOf(id),
+                                        activeCategory.id,
+                                        false,
+                                    )
+                                    setKey(
+                                        DOWNLOAD_SETTINGS,
+                                        LIBRARY_CATEGORY_ASSIGNMENTS,
+                                        LibraryCategoryStoreHelper.serializeAssignments(assignments),
+                                    )
+                                    pruneOrphanBookmarkLocked(id, assignments)
+                                } else {
+                                    removeKey(RESULT_BOOKMARK_STATE, id.toString())
+                                    pruneOrphanBookmarkLocked(id, assignments)
+                                }
+                            }
+                            reloadBookmarksAndCategoriesLocked()
+                        }
+                    }
                 }
             }
 
@@ -1911,84 +2542,74 @@ class DownloadViewModel2(
         rebuildPagesLocked()
     }
 
-    suspend fun loadAll() = withContext(Dispatchers.Default) {
-        val downloadSortingMethod = appSettings.downloads.downloadSortingMethod.get()
-        val regularSortingMethod = appSettings.downloads.bookmarkSortingMethod.get()
-        val quickFilter = LibraryQuickFilter.from(appSettings.downloads.quickFilter.get())
-        val collectionsTabName = BaseApplication.context?.let { NeoNexusPackStore.loadTabName(it) }
-            ?: NeoNexusPackEngine.DEFAULT_TAB_NAME
-        val savedCategories = withNeoNexusTab(
-            LibraryCategoryStoreHelper.mergeAndOrderCategories(
-                customJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CUSTOM_CATEGORIES, "[]"),
-                orderJson = getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORIES_ORDER, "[]"),
-            ),
-            tabName = collectionsTabName,
-        )
-        val savedAssignments = LibraryCategoryStoreHelper.deserializeAssignments(
-            getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_CATEGORY_ASSIGNMENTS, "{}")
-        )
-        val savedNeoNexusPacks = BaseApplication.context?.let { NeoNexusPackStore.loadPacks(it) }.orEmpty()
-        val savedNeoNexusColumns = BaseApplication.context?.let { NeoNexusPackStore.loadColumns(it) }
-            ?: NeoNexusPackEngine.DEFAULT_COLUMNS
-        val page = appSettings.downloads.currentPage.get()
-            .coerceIn(0, (savedCategories.size - 1).coerceAtLeast(0))
-
-        val loadedBookmarks: MutableMap<Int, MutableMap<Int, ImmutableSearchResponse>> = hashMapOf(
-            ReadType.PLAN_TO_READ.prefValue to hashMapOf(),
-            ReadType.DROPPED.prefValue to hashMapOf(),
-            ReadType.COMPLETED.prefValue to hashMapOf(),
-            ReadType.ON_HOLD.prefValue to hashMapOf(),
-            ReadType.READING.prefValue to hashMapOf(),
-        )
-        val keys = getKeys(RESULT_BOOKMARK_STATE)
-        val loadedIds = hashSetOf<Int>()
-        for (key in keys ?: emptyList()) {
-            runCatching {
-                val type = getKey<Int>(key) ?: return@runCatching
-                val id = key.replaceFirst(RESULT_BOOKMARK_STATE, RESULT_BOOKMARK)
-                val cached = getKey<ResultCached>(id) ?: return@runCatching
-                loadedBookmarks[type]?.put(cached.id, ImmutableSearchResponse.from(cached))
-                loadedIds.add(cached.id)
-            }
-        }
-
-        // Also load RESULT_BOOKMARK entries belonging to custom folders even without a default ReadType.
-        val loadedCustomFallbacks = hashMapOf<Int, ImmutableSearchResponse>()
-        val assignedIds = savedAssignments.values.flatten().toSet()
-        for (assignedId in assignedIds) {
-            if (assignedId in loadedIds) continue
-            runCatching {
-                val cached = getKey<ResultCached>(RESULT_BOOKMARK, assignedId.toString()) ?: return@runCatching
-                loadedCustomFallbacks[assignedId] = ImmutableSearchResponse.from(cached)
-            }
-        }
-
-        val loadedDownloads = setupMutex.withLock {
-            BookState.currentStatusMap.entries.associate { it.key to it.value.response }
-        }
-
-        stateMutex.withLock {
-            downloadsMap = loadedDownloads
-            bookmarkMaps = loadedBookmarks
-            customFallbackBookmarks = loadedCustomFallbacks
-            categoryAssignmentsMap = savedAssignments
-        }
-
-        val persistentAssignments = savedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
-        updateState {
-            copy(
-                query = "",
-                categories = savedCategories.toPersistentList(),
-                categoryAssignments = persistentAssignments,
-                neoNexusPacks = savedNeoNexusPacks.toPersistentList(),
-                neoNexusColumns = savedNeoNexusColumns,
-                collectionsTabName = collectionsTabName,
-                bookmarkSortingMethod = regularSortingMethod,
-                downloadSortingMethod = downloadSortingMethod,
-                quickFilter = quickFilter,
-                activePage = page,
+    suspend fun loadAll() = librarySyncMutex.withLock {
+        withContext(Dispatchers.Default) {
+            val downloadSortingMethod = appSettings.downloads.downloadSortingMethod.get()
+            val regularSortingMethod = appSettings.downloads.bookmarkSortingMethod.get()
+            val quickFilter = LibraryQuickFilter.from(appSettings.downloads.quickFilter.get())
+            val collectionsTabName = BaseApplication.context?.let { NeoNexusPackStore.loadTabName(it) }
+                ?: NeoNexusPackEngine.DEFAULT_TAB_NAME
+            val savedNeoNexusPacks = BaseApplication.context?.let { NeoNexusPackStore.loadPacks(it) }.orEmpty()
+            val savedNeoNexusColumns = BaseApplication.context?.let { NeoNexusPackStore.loadColumns(it) }
+                ?: NeoNexusPackEngine.DEFAULT_COLUMNS
+            val (rawCategories, rawAssignments) = readCategoriesAndAssignmentsFromStore()
+            val (dedupedCats, dedupedAssign) = NeoNexusPackEngine.deduplicateExclusiveCustomCategories(
+                categories = rawCategories,
+                assignments = rawAssignments,
+                packs = savedNeoNexusPacks,
             )
+            if (dedupedCats != rawCategories || dedupedAssign != rawAssignments) {
+                setKey(
+                    DOWNLOAD_SETTINGS,
+                    LIBRARY_CUSTOM_CATEGORIES,
+                    LibraryCategoryStoreHelper.serializeCustomCategories(dedupedCats),
+                )
+                setKey(
+                    DOWNLOAD_SETTINGS,
+                    LIBRARY_CATEGORIES_ORDER,
+                    LibraryCategoryStoreHelper.serializeOrder(dedupedCats),
+                )
+                setKey(
+                    DOWNLOAD_SETTINGS,
+                    LIBRARY_CATEGORY_ASSIGNMENTS,
+                    LibraryCategoryStoreHelper.serializeAssignments(dedupedAssign),
+                )
+            }
+            val savedCategories = withNeoNexusTab(dedupedCats, tabName = collectionsTabName)
+            val savedAssignments = dedupedAssign
+            val page = appSettings.downloads.currentPage.get()
+                .coerceIn(0, (savedCategories.size - 1).coerceAtLeast(0))
+
+            val assignedIds = savedAssignments.values.flatten().toSet()
+            val (loadedBookmarks, loadedCustomFallbacks) = loadBookmarkMapsFromStore(assignedIds)
+
+            val loadedDownloads = setupMutex.withLock {
+                BookState.currentStatusMap.entries.associate { it.key to it.value.response }
+            }
+
+            stateMutex.withLock {
+                downloadsMap = loadedDownloads
+                bookmarkMaps = loadedBookmarks
+                customFallbackBookmarks = loadedCustomFallbacks
+                categoryAssignmentsMap = savedAssignments
+            }
+
+            val persistentAssignments = savedAssignments.mapValues { it.value.toPersistentSet() }.toPersistentMap()
+            updateState {
+                copy(
+                    query = "",
+                    categories = savedCategories.toPersistentList(),
+                    categoryAssignments = persistentAssignments,
+                    neoNexusPacks = savedNeoNexusPacks.toPersistentList(),
+                    neoNexusColumns = savedNeoNexusColumns,
+                    collectionsTabName = collectionsTabName,
+                    bookmarkSortingMethod = regularSortingMethod,
+                    downloadSortingMethod = downloadSortingMethod,
+                    quickFilter = quickFilter,
+                    activePage = page,
+                )
+            }
+            rebuildPagesLocked()
         }
-        rebuildPagesLocked()
     }
 }

@@ -12,6 +12,7 @@ import com.lagradost.quicknovel.BaseApplication.Companion.getKey
 import com.lagradost.quicknovel.BaseApplication.Companion.getKeys
 import com.lagradost.quicknovel.BaseApplication.Companion.removeKey
 import com.lagradost.quicknovel.BaseApplication.Companion.removeKeys
+import com.lagradost.quicknovel.BookDownloader2
 import com.lagradost.quicknovel.HISTORY_FOLDER
 import com.lagradost.quicknovel.downloader.BookReader
 import com.lagradost.quicknovel.ui.common.ImmutableSearchList
@@ -171,6 +172,18 @@ class HistoryViewModel2(
                     copy(history = history.search(query = query))
                 }
             }
+        }
+        BookDownloader2.categoriesChanged += this::onLibraryUpdated
+    }
+
+    override fun onCleared() {
+        BookDownloader2.categoriesChanged -= this::onLibraryUpdated
+        super.onCleared()
+    }
+
+    private fun onLibraryUpdated(ignored: Unit) {
+        if (!state.value.loading) {
+            updateHistory()
         }
     }
 

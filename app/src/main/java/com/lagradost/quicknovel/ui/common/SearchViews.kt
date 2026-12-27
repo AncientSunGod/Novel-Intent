@@ -86,7 +86,6 @@ import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDragHighlight
 import com.lagradost.cloudstream4.compose.crystalSiblingDepth
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -471,7 +470,6 @@ fun SearchResponseRow(
                 shape = rowShape,
                 dragDirection = if (swipeOffsetX.value >= 0f) 1f else -1f,
             )
-            .interactiveFrostTouch(shape = rowShape)
             .combinedClickable(
                 interactionSource = rowInteractionSource,
                 indication = ripple(),
@@ -549,31 +547,29 @@ fun SearchResponseRow(
                 contentDescription = response.name,
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawWithContent {
-                        drawContent()
-                        // Subtle tactile book-spine shadow on the left edge
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.24f),
-                                    Color.White.copy(alpha = 0.12f),
-                                    Color.Transparent,
-                                ),
-                                startX = 0f,
-                                endX = (size.width * 0.18f).coerceAtLeast(8f),
-                            )
+                    .drawWithCache {
+                        val spineBrush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.24f),
+                                Color.White.copy(alpha = 0.12f),
+                                Color.Transparent,
+                            ),
+                            startX = 0f,
+                            endX = (size.width * 0.18f).coerceAtLeast(8f),
                         )
-                        // Fine optical top-edge glass highlight
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.22f),
-                                    Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = (size.height * 0.18f).coerceAtLeast(10f),
-                            )
+                        val topHighlightBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = (size.height * 0.18f).coerceAtLeast(10f),
                         )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(brush = spineBrush)
+                            drawRect(brush = topHighlightBrush)
+                        }
                     }
             )
             when (response.slopStatus) {
@@ -798,7 +794,6 @@ fun SearchResponseRow(
                             containerAlpha = 0.52f,
                             borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                         )
-                        .interactiveFrostTouch(shape = CircleShape)
                         .clickable(
                             interactionSource = copyInteraction,
                             indication = ripple(bounded = true),
@@ -833,7 +828,6 @@ fun SearchResponseRow(
                                     containerAlpha = 0.52f,
                                     borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
                                 )
-                                .interactiveFrostTouch(shape = CircleShape)
                                 .clickable(
                                     interactionSource = deleteInteraction,
                                     indication = ripple(bounded = true),
@@ -868,7 +862,6 @@ fun SearchResponseRow(
                                 accentGlow = true,
                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
                             )
-                            .interactiveFrostTouch(shape = CircleShape)
                             .clickable(
                                 interactionSource = streamInteraction,
                                 indication = ripple(bounded = true),
@@ -916,7 +909,6 @@ fun RefreshButton(
                 accentGlow = true,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
             )
-            .interactiveFrostTouch(shape = CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true),
@@ -1092,13 +1084,29 @@ fun SearchResponseItem(
                 }
             })
             .clip(PosterShape())
-            .interactiveFrostTouch(
-                spotlightColor = auraColor.takeIf { it != Color.Unspecified } ?: Color.Unspecified,
-                shape = PosterShape(),
-            )
     ) {
         val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
         val posterShape = PosterShape()
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val outlineColor = MaterialTheme.colorScheme.outlineVariant
+        val borderBrush = remember(isSelected, primaryColor, outlineColor) {
+            if (isSelected) {
+                Brush.verticalGradient(
+                    listOf(
+                        primaryColor,
+                        primaryColor.copy(alpha = 0.72f),
+                    )
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        outlineColor.copy(alpha = 0.45f),
+                        Color.White.copy(alpha = 0.08f),
+                    )
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1106,22 +1114,7 @@ fun SearchResponseItem(
                 .clip(posterShape)
                 .border(
                     width = if (isSelected) 2.5.dp else 1.dp,
-                    brush = if (isSelected) {
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.28f),
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                Color.White.copy(alpha = 0.08f),
-                            )
-                        )
-                    },
+                    brush = borderBrush,
                     shape = posterShape,
                 )
                 // We do the funny and assign generating = downloading

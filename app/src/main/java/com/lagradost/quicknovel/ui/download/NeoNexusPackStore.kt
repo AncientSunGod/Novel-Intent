@@ -308,6 +308,85 @@ object NeoNexusPackEngine {
         return packs.filterNot { it.id == packId }
     }
 
+    fun unlockAndDeletePack(packs: List<NeoNexusPack>, packId: String): List<NeoNexusPack> {
+        return packs.filterNot { it.id == packId }
+    }
+
+    fun addNovelsToPack(
+        packs: List<NeoNexusPack>,
+        packId: String,
+        entries: List<CategoryPackNovel>,
+    ): List<NeoNexusPack> {
+        if (entries.isEmpty()) return packs
+        return packs.map { pack ->
+            if (pack.id == packId && !pack.isLocked) {
+                pack.copy(novels = deduplicateNovels(entries + pack.novels))
+            } else {
+                pack
+            }
+        }
+    }
+
+    fun moveNovelsBetweenPacks(
+        packs: List<NeoNexusPack>,
+        fromPackId: String,
+        toPackId: String,
+        novelIds: Set<Int>,
+    ): List<NeoNexusPack> {
+        if (fromPackId == toPackId || novelIds.isEmpty()) return packs
+        val sourcePack = packs.firstOrNull { it.id == fromPackId } ?: return packs
+        val destPack = packs.firstOrNull { it.id == toPackId } ?: return packs
+        if (sourcePack.isLocked || destPack.isLocked) return packs
+        val moving = sourcePack.novels.filter { canonicalNovelId(it) in novelIds }
+        if (moving.isEmpty()) return packs
+        return packs.map { pack ->
+            when (pack.id) {
+                fromPackId -> pack.copy(
+                    novels = pack.novels.filterNot { canonicalNovelId(it) in novelIds }
+                )
+                toPackId -> pack.copy(
+                    novels = deduplicateNovels(moving + pack.novels)
+                )
+                else -> pack
+            }
+        }
+    }
+
+    /**
+     * Enforces 1-to-1 exclusivity when migrating from older versions where a custom category
+     * and a Collection pack of the exact same name existed side-by-side: any custom category
+     * whose name matches an unlocked Collection pack (or whose novels are all already inside it)
+     * is merged cleanly into the Collection pack and removed from custom categories.
+     */
+    fun deduplicateExclusiveCustomCategories(
+        categories: List<LibraryCategory>,
+        assignments: Map<Int, Set<Int>>,
+        packs: List<NeoNexusPack>,
+    ): Pair<List<LibraryCategory>, Map<Int, Set<Int>>> {
+        if (packs.isEmpty() || categories.none { !it.isSystem }) {
+            return categories to assignments
+        }
+        val packByLowerName = packs.associateBy { it.name.trim().lowercase(Locale.US) }
+        var nextCategories = categories
+        var nextAssignments = assignments
+        for (cat in categories) {
+            if (cat.isSystem) continue
+            val matchingPack = packByLowerName[cat.name.trim().lowercase(Locale.US)] ?: continue
+            val catIds = nextAssignments[cat.id].orEmpty()
+            val packIds = matchingPack.novels.map { canonicalNovelId(it) }.toSet()
+            if (catIds.all { it in packIds }) {
+                val (updatedCats, updatedAssign) = LibraryCategoryStoreHelper.deleteCategory(
+                    nextCategories,
+                    nextAssignments,
+                    cat.id,
+                )
+                nextCategories = updatedCats
+                nextAssignments = updatedAssign
+            }
+        }
+        return nextCategories to nextAssignments
+    }
+
     fun toResultCached(
         entry: CategoryPackNovel,
         nowMs: Long = System.currentTimeMillis(),
