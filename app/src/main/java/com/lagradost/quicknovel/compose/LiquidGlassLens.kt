@@ -7,6 +7,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -125,7 +126,6 @@ class LiquidGlassBackdropState(
     }
     private val scrollChangedListener = ViewTreeObserver.OnScrollChangedListener {
         dirty = true
-        version++
     }
 
     fun attachObserver() {
@@ -470,6 +470,10 @@ class LiquidDropletRenderer {
     private val dstRect = RectF()
 
     private val drawableCache = HashMap<Int, Drawable>()
+    private val glowMatrix = Matrix()
+    private var cachedGlowShader: RadialGradient? = null
+    private var cachedGlowColorRgb: Int = 0
+    private var cachedGlowRadius: Float = -1f
     private var sceneBitmap: Bitmap? = null
     private var sceneCanvas: Canvas? = null
     private var lensHolder: Any? = null
@@ -679,13 +683,17 @@ class LiquidDropletRenderer {
             val tint = blendArgb(inactiveArgb, activeArgb, proximity)
 
             if (proximity > 0.12f) {
-                fillPaint.shader = RadialGradient(
-                    cx,
-                    centerY,
-                    22f * density,
+                val glowRadius = 22f * density
+                val rgb = activeArgb and 0x00FFFFFF
+                val grad = cachedGlowShader?.takeIf {
+                    cachedGlowColorRgb == rgb && abs(cachedGlowRadius - glowRadius) < 0.5f
+                } ?: RadialGradient(
+                    0f,
+                    0f,
+                    glowRadius,
                     intArrayOf(
                         AndroidColor.argb(
-                            (proximity * 54f).roundToInt().coerceIn(0, 255),
+                            64,
                             AndroidColor.red(activeArgb),
                             AndroidColor.green(activeArgb),
                             AndroidColor.blue(activeArgb),
@@ -694,8 +702,17 @@ class LiquidDropletRenderer {
                     ),
                     floatArrayOf(0f, 1f),
                     Shader.TileMode.CLAMP,
-                )
-                sc.drawCircle(cx, centerY, 22f * density, fillPaint)
+                ).also {
+                    cachedGlowShader = it
+                    cachedGlowColorRgb = rgb
+                    cachedGlowRadius = glowRadius
+                }
+                glowMatrix.setTranslate(cx, centerY)
+                grad.setLocalMatrix(glowMatrix)
+                fillPaint.shader = grad
+                fillPaint.alpha = (proximity * 215f).roundToInt().coerceIn(0, 255)
+                sc.drawCircle(cx, centerY, glowRadius, fillPaint)
+                fillPaint.alpha = 255
                 fillPaint.shader = null
             }
 
@@ -816,6 +833,13 @@ class LiquidDropletRenderer {
 private class GpuGlassLensApi33 {
     private val node = RenderNode("LiquidGlassLens")
     private var shader: RuntimeShader? = null
+    private var lastEffect: RenderEffect? = null
+    private var lastW: Int = -1
+    private var lastH: Int = -1
+    private var lastProgressQ: Int = -1
+    private var lastVelQ: Int = -999
+    private var lastAccent: Int = 0
+    private var lastIsLight: Boolean = false
     private var failed: Boolean = false
 
     private val agslSource = """
@@ -931,26 +955,46 @@ private class GpuGlassLensApi33 {
         val h = height.roundToInt().coerceAtLeast(1)
         return try {
             val rs = shader ?: RuntimeShader(agslSource).also { shader = it }
-            rs.setFloatUniform("uResolution", w.toFloat(), h.toFloat())
-            rs.setFloatUniform("uCornerRadius", cornerRadius)
-            // Exact AndroidLiquidGlass-inspired bevel proportions for a 76dp tall capsule
-            val maxRefractH = (minOf(w, h) * 0.44f).coerceAtLeast(2f)
-            rs.setFloatUniform("uRefractionHeight", (15.5f * density).coerceIn(2f, maxRefractH))
-            rs.setFloatUniform("uRefractionAmount", (10.5f * density).coerceIn(12f, 36f))
-            rs.setFloatUniform("uProgress", progress)
-            rs.setFloatUniform("uVelocityX", velocityX)
-            rs.setFloatUniform("uIsLight", if (isLightSurface) 1f else 0f)
-            rs.setFloatUniform(
-                "uAccent",
-                AndroidColor.red(accentArgb) / 255f,
-                AndroidColor.green(accentArgb) / 255f,
-                AndroidColor.blue(accentArgb) / 255f,
-                AndroidColor.alpha(accentArgb) / 255f,
-            )
-            rs.setFloatUniform("uDensity", density)
+            val progressQ = (progress * 100f).roundToInt()
+            val velQ = (velocityX * 2f).roundToInt()
+            val needsEffect = lastEffect == null ||
+                lastW != w ||
+                lastH != h ||
+                lastProgressQ != progressQ ||
+                lastVelQ != velQ ||
+                lastAccent != accentArgb ||
+                lastIsLight != isLightSurface
+
+            if (needsEffect) {
+                rs.setFloatUniform("uResolution", w.toFloat(), h.toFloat())
+                rs.setFloatUniform("uCornerRadius", cornerRadius)
+                // Exact AndroidLiquidGlass-inspired bevel proportions for a 76dp tall capsule
+                val maxRefractH = (minOf(w, h) * 0.44f).coerceAtLeast(2f)
+                rs.setFloatUniform("uRefractionHeight", (15.5f * density).coerceIn(2f, maxRefractH))
+                rs.setFloatUniform("uRefractionAmount", (10.5f * density).coerceIn(12f, 36f))
+                rs.setFloatUniform("uProgress", progress)
+                rs.setFloatUniform("uVelocityX", velocityX)
+                rs.setFloatUniform("uIsLight", if (isLightSurface) 1f else 0f)
+                rs.setFloatUniform(
+                    "uAccent",
+                    AndroidColor.red(accentArgb) / 255f,
+                    AndroidColor.green(accentArgb) / 255f,
+                    AndroidColor.blue(accentArgb) / 255f,
+                    AndroidColor.alpha(accentArgb) / 255f,
+                )
+                rs.setFloatUniform("uDensity", density)
+                val effect = RenderEffect.createRuntimeShaderEffect(rs, "content")
+                node.setRenderEffect(effect)
+                lastEffect = effect
+                lastW = w
+                lastH = h
+                lastProgressQ = progressQ
+                lastVelQ = velQ
+                lastAccent = accentArgb
+                lastIsLight = isLightSurface
+            }
 
             node.setPosition(0, 0, w, h)
-            node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(rs, "content"))
             val rec = node.beginRecording(w, h)
             try {
                 drawScene(rec)
