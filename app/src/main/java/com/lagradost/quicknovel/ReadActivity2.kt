@@ -911,6 +911,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     private var userScrolledUpInReader: Boolean = false
     private var seekRetryGeneration: Int = 0
     private var returnAnchorDismissed: Boolean = false
+    private var lastSeenSavedAnchor: ScrollIndex? = null
 
     private fun postLines(lines: ArrayList<TextVisualLine>, forceFlush: Boolean = false) {
         // RecyclerView can dispatch its initial layout callbacks before the async book
@@ -1032,10 +1033,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 viewModel.currentIndex != anchor.index ||
                     (cur != null && (kotlin.math.abs(cur.char - anchor.char) > 300 || kotlin.math.abs(cur.innerIndex - anchor.innerIndex) > 1))
                 )
-        val wasVisible = binding.readerReturnParagraphButton.isVisible
-        binding.readerReturnParagraphButton.isVisible = canShow
+        val wasVisible = binding.readerReturnParagraphHolder.isVisible
+        binding.readerReturnParagraphHolder.isVisible = canShow
         if (canShow && !wasVisible) {
-            binding.readerReturnParagraphButton.post { refreshLiquidGlassBackdrops(force = true) }
+            binding.readerReturnParagraphHolder.post { refreshLiquidGlassBackdrops(force = true) }
         }
     }
 
@@ -1068,7 +1069,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         viewModel.markSeekSettled(desired.index)
                     }
                     onScroll(forceFlush = true)
-                    if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                    if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                         refreshLiquidGlassBackdrops(force = true)
                     }
                 }
@@ -1093,7 +1094,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     viewModel.markSeekSettled(desired.index)
                 }
                 onScroll(forceFlush = true)
-                if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                     refreshLiquidGlassBackdrops(force = true)
                 }
             }
@@ -1126,7 +1127,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     if (isFinishing || isDestroyed || gen != seekRetryGeneration) return@post
                     viewModel.markSeekSettled(desired.index)
                     onScroll(forceFlush = true)
-                    if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                    if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                         refreshLiquidGlassBackdrops(force = true)
                     }
                 }
@@ -1146,7 +1147,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 if (isFinishing || isDestroyed || gen != seekRetryGeneration) return@post
                 viewModel.markSeekSettled(desired.index)
                 onScroll(forceFlush = true)
-                if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                     refreshLiquidGlassBackdrops(force = true)
                 }
             }
@@ -1632,14 +1633,16 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         // Floating resume / return pills
         attachPassive(binding.ttsResumeFollowButton, binding.ttsResumeFollowButton) { ttsFollowFrostedDrawable }
-        attachPassive(binding.readerReturnParagraphButton, binding.readerReturnParagraphButton) { returnParagraphFrostedDrawable }
+        attachPassive(binding.readerReturnParagraphHolder, binding.readerReturnParagraphHolder) { returnParagraphFrostedDrawable }
+        attachPassive(binding.readerReturnParagraphButton, binding.readerReturnParagraphHolder) { returnParagraphFrostedDrawable }
+        attachPassive(binding.readerReturnParagraphDismiss, binding.readerReturnParagraphHolder) { returnParagraphFrostedDrawable }
     }
 
     private fun refreshLiquidGlassBackdrops(force: Boolean = false) {
         if (!::binding.isInitialized || !binding.readNormalLayout.isVisible) {
             return
         }
-        val anyReturnVisible = binding.readerReturnParagraphButton.isVisible
+        val anyReturnVisible = binding.readerReturnParagraphHolder.isVisible
         if (!isSystemUiVisible && !anyReturnVisible) {
             return
         }
@@ -1659,7 +1662,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             returnParagraphFrostedDrawable?.captureFrom(
                 binding.realText,
                 binding.readerLinContainer,
-                binding.readerReturnParagraphButton,
+                binding.readerReturnParagraphHolder,
             )
         }
     }
@@ -1876,13 +1879,23 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             iconTint = ColorStateList.valueOf(accentTint)
         }
 
-        binding.readerReturnParagraphButton.apply {
+        binding.readerReturnParagraphHolder.apply {
             background = returnParagraphDrawable
             elevation = 0f
             clipToOutline = true
-            setTextColor(if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE)
+        }
+        val returnTextColor = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
+        binding.readerReturnParagraphButton.apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setTextColor(returnTextColor)
             iconTint = ColorStateList.valueOf(accentTint)
         }
+        binding.readerReturnParagraphDivider.setBackgroundColor(
+            if (isSurfaceLight) 0x260F172A else 0x33FFFFFF
+        )
+        binding.readerReturnParagraphDismiss.imageTintList = ColorStateList.valueOf(
+            if (isSurfaceLight) 0xB30F172A.toInt() else 0xCCFFFFFF.toInt()
+        )
 
         val foregroundTint = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
         val subtitleTint = if (isSurfaceLight) 0xFF475569.toInt() else 0xCCFFFFFF.toInt()
@@ -1906,7 +1919,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         ).forEach { button ->
             button.imageTintList = tintList
         }
-        if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+        if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
             binding.readToolbarHolder.post { refreshLiquidGlassBackdrops(force = true) }
         }
     }
@@ -2946,12 +2959,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
 
         binding.ttsResumeFollowButton.isVisible = false
-        binding.readerReturnParagraphButton.isVisible = false
+        binding.readerReturnParagraphHolder.isVisible = false
         binding.readerReturnParagraphButton.setOnClickListener {
-            returnAnchorDismissed = false
-            if (!viewModel.returnToSavedParagraph()) {
-                binding.readerReturnParagraphButton.isVisible = false
-            }
+            returnAnchorDismissed = true
+            binding.readerReturnParagraphHolder.isVisible = false
+            viewModel.returnToSavedParagraph()
+        }
+        binding.readerReturnParagraphDismiss.setOnClickListener {
+            returnAnchorDismissed = true
+            binding.readerReturnParagraphHolder.isVisible = false
         }
 
         binding.ttsActionPausePlay.setOnClickListener {
@@ -3379,7 +3395,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 lockTop = null
                 lockBottom = null
             }
-            if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+            if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                 binding.readerBottomViewHolder.post { refreshLiquidGlassBackdrops(force = true) }
             }
             updateReturnParagraphButtonVisibility()
@@ -3665,7 +3681,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
                     // Update chapter progress indicator smoothly on every scroll frame
                     updateChapterReadingProgress()
-                    if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                    if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                         refreshLiquidGlassBackdrops(force = false)
                     }
 
@@ -3695,7 +3711,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         lastScrollUpdate = SystemClock.uptimeMillis()
                         onScroll(forceFlush = (newState == RecyclerView.SCROLL_STATE_IDLE))
                         if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                            if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                            if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                                 refreshLiquidGlassBackdrops(force = true)
                             }
                             if (shouldClampTtsDrag(viewModel.ttsScrollMode) &&
@@ -3735,7 +3751,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         scrollToDesired(markSettledWhenDone = true)
                     } else {
                         onScroll(forceFlush = true)
-                        if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                        if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                             binding.realText.post { refreshLiquidGlassBackdrops(force = true) }
                         }
                     }
@@ -3757,7 +3773,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         if (!viewModel.hasPendingSeek()) {
                             onScroll()
                         }
-                        if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                        if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                             refreshLiquidGlassBackdrops(force = true)
                         }
                     }
@@ -3765,8 +3781,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
         }
 
-        observeNullable(viewModel.savedParagraphAnchor) {
-            returnAnchorDismissed = false
+        observeNullable(viewModel.savedParagraphAnchor) { anchor ->
+            if (anchor != lastSeenSavedAnchor) {
+                lastSeenSavedAnchor = anchor
+                returnAnchorDismissed = false
+            }
             updateReturnParagraphButtonVisibility()
         }
 
