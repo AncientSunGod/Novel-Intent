@@ -1575,7 +1575,65 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     private var bottomFrostedDrawable: FrostedPanelDrawable? = null
     private var ttsFollowFrostedDrawable: FrostedPanelDrawable? = null
     private var returnParagraphFrostedDrawable: FrostedPanelDrawable? = null
+    private var readerGlassTouchLensesInstalled: Boolean = false
     private var lastBackdropCaptureMs: Long = 0L
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun installReaderGlassTouchLenses() {
+        if (readerGlassTouchLensesInstalled || !::binding.isInitialized) return
+        readerGlassTouchLensesInstalled = true
+
+        fun attachPassive(target: View, ownerPill: View, drawableProvider: () -> FrostedPanelDrawable?) {
+            target.setOnTouchListener { v, event ->
+                val drawable = drawableProvider() ?: return@setOnTouchListener false
+                var offsetX = 0f
+                var offsetY = 0f
+                var cur: View? = v
+                while (cur != null && cur !== ownerPill) {
+                    offsetX += cur.left + cur.translationX
+                    offsetY += cur.top + cur.translationY
+                    cur = cur.parent as? View
+                }
+                val localX = event.x + offsetX
+                val localY = event.y + offsetY
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        drawable.setTouchHighlight(localX, localY, true)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        drawable.setTouchHighlight(localX, localY, false)
+                    }
+                }
+                // Never consume events — clicks and drags pass through untouched.
+                false
+            }
+        }
+
+        // Top toolbar pill
+        attachPassive(binding.readToolbarHolder, binding.readToolbarHolder) { topFrostedDrawable }
+        attachPassive(binding.readToolbar, binding.readToolbarHolder) { topFrostedDrawable }
+        attachPassive(binding.readTranslateToggle, binding.readToolbarHolder) { topFrostedDrawable }
+
+        // Bottom action pill & its child action buttons
+        val bottomPill = binding.readerBottomViewHolder
+        attachPassive(bottomPill, bottomPill) { bottomFrostedDrawable }
+        listOf(
+            binding.readActionRotate,
+            binding.readActionTts,
+            binding.readActionChapters,
+            binding.readActionSettings,
+            binding.ttsActionBack,
+            binding.ttsActionStop,
+            binding.ttsActionPausePlay,
+            binding.ttsActionForward,
+        ).forEach { child ->
+            attachPassive(child, bottomPill) { bottomFrostedDrawable }
+        }
+
+        // Floating resume / return pills
+        attachPassive(binding.ttsResumeFollowButton, binding.ttsResumeFollowButton) { ttsFollowFrostedDrawable }
+        attachPassive(binding.readerReturnParagraphButton, binding.readerReturnParagraphButton) { returnParagraphFrostedDrawable }
+    }
 
     private fun refreshLiquidGlassBackdrops(force: Boolean = false) {
         if (!::binding.isInitialized || !binding.readNormalLayout.isVisible) {
@@ -1608,17 +1666,28 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
     private fun applyLiquidGlassChrome(bgColor: Int = viewModel.backgroundColor) {
         val uiPrefs = com.lagradost.cloudstream4.AppSettings(this).ui
+        val exp = com.lagradost.cloudstream4.compose.ExperimentalCrystalGlass.ENABLED
         val isLightPage = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) > 0.45
         val blurPercent = uiPrefs.glassBlurPercent.get().coerceIn(0, 100)
         val blurEnabled = !uiPrefs.performanceMode.get() && blurPercent > 0
         val opacityPercent = uiPrefs.glassOpacity.get().coerceIn(25, 95)
-        val alphaFraction = if (blurEnabled) {
+        val alphaFraction = if (exp && blurEnabled) {
+            // Zangetsu translucent frosted glass: clearly lets blurred novel text shine through
+            (0.34f + (opacityPercent / 100f) * 0.26f).coerceIn(0.38f, 0.60f)
+        } else if (blurEnabled) {
             (0.60f + (opacityPercent / 100f) * 0.28f).coerceIn(0.64f, 0.88f)
         } else {
             (0.78f + (opacityPercent / 100f) * 0.18f).coerceIn(0.84f, 0.96f)
         }
 
-        val pageAlignedSurface = if (isLightPage) {
+        val pageAlignedSurface = if (exp) {
+            if (isLightPage) {
+                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF8FBFF.toInt(), 0.78f)
+            } else {
+                // Cool lifted crystal tint instead of dull opaque brownish/dark gray
+                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF1E293B.toInt(), 0.56f)
+            }
+        } else if (isLightPage) {
             androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF6F8FC.toInt(), 0.72f)
         } else {
             androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF141824.toInt(), 0.62f)
@@ -1631,9 +1700,13 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         val isSurfaceLight = androidx.core.graphics.ColorUtils.calculateLuminance(baseSurface) > 0.42
         val glassFill = androidx.core.graphics.ColorUtils.setAlphaComponent(
             baseSurface,
-            (alphaFraction * 255f).roundToInt().coerceIn(158, 245),
+            (alphaFraction * 255f).roundToInt().coerceIn(if (exp && blurEnabled) 96 else 158, 245),
         )
-        val topHighlightColor = if (isSurfaceLight) 0x52FFFFFF else 0x26FFFFFF
+        val topHighlightColor = if (exp) {
+            if (isSurfaceLight) 0x8AFFFFFF.toInt() else 0x42FFFFFF
+        } else {
+            if (isSurfaceLight) 0x52FFFFFF else 0x26FFFFFF
+        }
         val bottomTintColor = if (isSurfaceLight) 0x14CBD5E1 else 0x24000000
 
         val borderStyle = uiPrefs.cardBorderStyle.get()
@@ -1661,8 +1734,16 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             )
         }
         val strokeWidthPx = if (borderStyle == "none") 0 else 1.toPx
-        val cornerRadiusPx = uiPrefs.glassCornerRadius.get().coerceIn(8, 28).toPx.toFloat()
-        val blurRadiusSteps = ((blurPercent / 100f) * 10f).roundToInt().coerceIn(2, 11)
+        val cornerRadiusPx = if (exp) {
+            maxOf(uiPrefs.glassCornerRadius.get(), 24).coerceIn(20, 32).toPx.toFloat()
+        } else {
+            uiPrefs.glassCornerRadius.get().coerceIn(8, 28).toPx.toFloat()
+        }
+        val blurRadiusSteps = if (exp) {
+            ((blurPercent / 100f) * 12f).roundToInt().coerceIn(4, 14)
+        } else {
+            ((blurPercent / 100f) * 10f).roundToInt().coerceIn(2, 11)
+        }
 
         val topDrawable = (topFrostedDrawable ?: FrostedPanelDrawable(
             glassFill = glassFill,
@@ -1674,6 +1755,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         ).also { topFrostedDrawable = it })
         topDrawable.updateStyle(
             glassFill = glassFill,
@@ -1685,6 +1768,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         )
 
         val bottomDrawable = (bottomFrostedDrawable ?: FrostedPanelDrawable(
@@ -1697,6 +1782,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         ).also { bottomFrostedDrawable = it })
         bottomDrawable.updateStyle(
             glassFill = glassFill,
@@ -1708,6 +1795,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         )
 
         val ttsFollowDrawable = (ttsFollowFrostedDrawable ?: FrostedPanelDrawable(
@@ -1716,10 +1805,12 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bottomTintColor = bottomTintColor,
             borderColor = baseStrokeColor,
             strokeWidthPx = strokeWidthPx,
-            cornerRadiusPx = 20.toPx.toFloat(),
+            cornerRadiusPx = 22.toPx.toFloat(),
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         ).also { ttsFollowFrostedDrawable = it })
         ttsFollowDrawable.updateStyle(
             glassFill = glassFill,
@@ -1727,10 +1818,12 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bottomTintColor = bottomTintColor,
             borderColor = baseStrokeColor,
             strokeWidthPx = strokeWidthPx,
-            cornerRadiusPx = 20.toPx.toFloat(),
+            cornerRadiusPx = 22.toPx.toFloat(),
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         )
 
         val returnParagraphDrawable = (returnParagraphFrostedDrawable ?: FrostedPanelDrawable(
@@ -1739,10 +1832,12 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bottomTintColor = bottomTintColor,
             borderColor = baseStrokeColor,
             strokeWidthPx = strokeWidthPx,
-            cornerRadiusPx = 20.toPx.toFloat(),
+            cornerRadiusPx = 22.toPx.toFloat(),
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         ).also { returnParagraphFrostedDrawable = it })
         returnParagraphDrawable.updateStyle(
             glassFill = glassFill,
@@ -1750,11 +1845,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bottomTintColor = bottomTintColor,
             borderColor = baseStrokeColor,
             strokeWidthPx = strokeWidthPx,
-            cornerRadiusPx = 20.toPx.toFloat(),
+            cornerRadiusPx = 22.toPx.toFloat(),
             bgColor = bgColor,
             blurRadius = blurRadiusSteps,
             blurEnabled = blurEnabled,
+            accentColor = accentTint,
+            isSurfaceLight = isSurfaceLight,
         )
+
+        installReaderGlassTouchLenses()
 
         binding.readToolbarHolder.apply {
             background = topDrawable
@@ -1915,26 +2014,76 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
     private fun styleCrystalGlassDialog(dialog: AlertDialog, palette: ReaderDialogPalette) {
         val window = dialog.window ?: return
+        val exp = com.lagradost.cloudstream4.compose.ExperimentalCrystalGlass.ENABLED
         val uiPrefs = com.lagradost.cloudstream4.AppSettings(this).ui
         val blurPercent = uiPrefs.glassBlurPercent.get().coerceIn(0, 100)
         val blurEnabled = !uiPrefs.performanceMode.get() && blurPercent > 0
         val insetH = 16.toPx
         val insetV = 28.toPx
-        val panelDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = palette.cornerRadiusPx
-            setColor(palette.surfaceColor)
-            setStroke(1.toPx, palette.borderColor)
+        val panelDrawable: android.graphics.drawable.Drawable = if (exp) {
+            val baseAlpha = if (blurEnabled) {
+                if (palette.isLight) 208 else 196
+            } else {
+                if (palette.isLight) 244 else 238
+            }
+            val glassFill = androidx.core.graphics.ColorUtils.setAlphaComponent(palette.surfaceColor, baseAlpha)
+            val baseLayer = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = palette.cornerRadiusPx
+                setColor(glassFill)
+            }
+            val sheenLayer = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, if (palette.isLight) 84 else 38),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(0xFFA8ECFF.toInt(), if (palette.isLight) 28 else 18),
+                    Color.TRANSPARENT,
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(palette.accentColor, 18),
+                ),
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = palette.cornerRadiusPx
+            }
+            val rimLayer = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = palette.cornerRadiusPx
+                setColor(Color.TRANSPARENT)
+                setStroke(
+                    1.toPx,
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        Color.WHITE,
+                        if (palette.isLight) 168 else 102,
+                    ),
+                )
+            }
+            android.graphics.drawable.LayerDrawable(arrayOf(baseLayer, sheenLayer, rimLayer))
+        } else {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = palette.cornerRadiusPx
+                setColor(palette.surfaceColor)
+                setStroke(1.toPx, palette.borderColor)
+            }
         }
         window.setBackgroundDrawable(
             android.graphics.drawable.InsetDrawable(panelDrawable, insetH, insetV, insetH, insetV)
         )
-        window.setDimAmount(if (blurEnabled) 0.46f else 0.62f)
+        window.setDimAmount(
+            when {
+                exp && blurEnabled -> 0.36f
+                blurEnabled -> 0.46f
+                else -> 0.62f
+            }
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurEnabled) {
             runCatching {
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 window.attributes = window.attributes.apply {
-                    blurBehindRadius = (18 + (blurPercent / 100f) * 14f).roundToInt().toPx
+                    blurBehindRadius = if (exp) {
+                        (24 + (blurPercent / 100f) * 16f).roundToInt().toPx
+                    } else {
+                        (18 + (blurPercent / 100f) * 14f).roundToInt().toPx
+                    }
                 }
             }
         }

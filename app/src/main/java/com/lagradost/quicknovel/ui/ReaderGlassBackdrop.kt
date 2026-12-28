@@ -9,12 +9,16 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import com.lagradost.cloudstream4.compose.ExperimentalCrystalGlass
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -22,6 +26,10 @@ import kotlin.math.roundToInt
  * Captures a downscaled slice of the underlying reader RecyclerView, runs a multi-pass
  * sliding-window box blur on integer ARGB pixels (O(w*h), zero per-frame allocations),
  * and composites a frosted scrim + specular highlight + border on top.
+ *
+ * When [ExperimentalCrystalGlass.ENABLED] is true, upgrades to creamy 3-pass Zangetsu
+ * Gaussian frost, prismatic crystal rim bevels, diagonal optical refraction wash, and
+ * an interactive Kototoro watery touch/drag lens highlight.
  */
 class FrostedPanelDrawable(
     private var glassFill: Int,
@@ -33,16 +41,24 @@ class FrostedPanelDrawable(
     private var bgColor: Int,
     private var blurRadius: Int,
     private var blurEnabled: Boolean,
+    private var accentColor: Int = borderColor,
+    private var isSurfaceLight: Boolean = false,
 ) : Drawable() {
 
     private companion object {
-        const val DOWNSCALE = 6
+        const val LEGACY_DOWNSCALE = 6
+        const val EXPERIMENTAL_DOWNSCALE = 4
+        const val TOUCH_ANIM_IN_MS = 110f
+        const val TOUCH_ANIM_OUT_MS = 280f
     }
 
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val refractionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val lensPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val lensRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val clipPath = Path()
     private val boundsF = RectF()
@@ -55,6 +71,17 @@ class FrostedPanelDrawable(
     private var scratchBuffer: IntArray = IntArray(0)
     private var isCapturing = false
 
+    // Precomputed shaders rebuilt on bounds/style change
+    private var outerRimShader: Shader? = null
+    private var innerBevelShader: Shader? = null
+
+    // Interactive Kototoro watery touch/drag lens state
+    private var touchX: Float = -1f
+    private var touchY: Float = -1f
+    private var touchActive: Boolean = false
+    private var touchStrength: Float = 0f
+    private var lastTouchAnimMs: Long = 0L
+
     fun updateStyle(
         glassFill: Int,
         topHighlightColor: Int,
@@ -65,6 +92,8 @@ class FrostedPanelDrawable(
         bgColor: Int,
         blurRadius: Int,
         blurEnabled: Boolean,
+        accentColor: Int = borderColor,
+        isSurfaceLight: Boolean = false,
     ) {
         this.glassFill = glassFill
         this.topHighlightColor = topHighlightColor
@@ -73,14 +102,32 @@ class FrostedPanelDrawable(
         this.strokeWidthPx = strokeWidthPx
         this.cornerRadiusPx = cornerRadiusPx
         this.bgColor = bgColor
-        this.blurRadius = blurRadius.coerceIn(1, 14)
+        this.blurRadius = blurRadius.coerceIn(1, 16)
         this.blurEnabled = blurEnabled
-        rebuildSheenShader(bounds.height())
+        this.accentColor = accentColor
+        this.isSurfaceLight = isSurfaceLight
+        rebuildShaders(bounds.width(), bounds.height())
         if (!blurEnabled) {
             blurredBitmap?.recycle()
             blurredBitmap = null
             captureCanvas = null
         }
+        invalidateSelf()
+    }
+
+    /**
+     * Updates the passive Kototoro-style watery drag lens coordinate in drawable-local pixels.
+     * Always called from a non-consuming listener so clicks and gestures pass through untouched.
+     */
+    fun setTouchHighlight(x: Float, y: Float, active: Boolean) {
+        if (!ExperimentalCrystalGlass.ENABLED) return
+        val moved = abs(x - touchX) > 0.5f || abs(y - touchY) > 0.5f
+        val stateChanged = active != touchActive
+        if (!moved && !stateChanged) return
+        touchX = x
+        touchY = y
+        touchActive = active
+        lastTouchAnimMs = SystemClock.uptimeMillis()
         invalidateSelf()
     }
 
@@ -91,8 +138,10 @@ class FrostedPanelDrawable(
         if (tw <= 0 || th <= 0 || !targetView.isShown) return
         if (sourceView.width <= 0 || sourceView.height <= 0) return
 
-        val bw = (tw / DOWNSCALE).coerceAtLeast(16)
-        val bh = (th / DOWNSCALE).coerceAtLeast(8)
+        val exp = ExperimentalCrystalGlass.ENABLED
+        val downscale = if (exp) EXPERIMENTAL_DOWNSCALE else LEGACY_DOWNSCALE
+        val bw = (tw / downscale).coerceAtLeast(16)
+        val bh = (th / downscale).coerceAtLeast(8)
 
         val bmp = ensureBitmap(bw, bh) ?: return
         val canvas = captureCanvas ?: Canvas(bmp).also { captureCanvas = it }
@@ -103,7 +152,7 @@ class FrostedPanelDrawable(
             val cropLeft = targetView.left - (sourceContainer.left + sourceView.left)
             val cropTop = targetView.top - (sourceContainer.top + sourceView.top)
             val saveCount = canvas.save()
-            val scale = 1f / DOWNSCALE.toFloat()
+            val scale = 1f / downscale.toFloat()
             canvas.scale(scale, scale)
             canvas.translate(-cropLeft.toFloat(), -cropTop.toFloat())
             sourceView.draw(canvas)
@@ -115,10 +164,18 @@ class FrostedPanelDrawable(
                 scratchBuffer = IntArray(needed)
             }
             bmp.getPixels(pixelBuffer, 0, bw, 0, 0, bw, bh)
-            // Two passes approximate a smooth Gaussian frosted blur with zero noticeable banding.
-            val r = blurRadius.coerceIn(2, 12)
-            boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, r)
-            boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.75f).roundToInt().coerceAtLeast(2))
+            if (exp) {
+                // 3-pass sliding-window box blur approximates a lush Zangetsu Gaussian frost.
+                val r = blurRadius.coerceIn(3, 14)
+                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, r)
+                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.8f).roundToInt().coerceAtLeast(2))
+                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.6f).roundToInt().coerceAtLeast(2))
+            } else {
+                // Legacy 2-pass blur
+                val r = blurRadius.coerceIn(2, 12)
+                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, r)
+                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.75f).roundToInt().coerceAtLeast(2))
+            }
             bmp.setPixels(pixelBuffer, 0, bw, 0, 0, bw, bh)
             invalidateSelf()
         } catch (_: Throwable) {
@@ -154,24 +211,104 @@ class FrostedPanelDrawable(
             boundsF.right - halfStroke,
             boundsF.bottom - halfStroke,
         )
-        rebuildSheenShader(bounds.height())
+        rebuildShaders(bounds.width(), bounds.height())
     }
 
-    private fun rebuildSheenShader(height: Int) {
+    private fun rebuildShaders(width: Int, height: Int) {
+        val w = width.coerceAtLeast(1).toFloat()
         val h = height.coerceAtLeast(1).toFloat()
-        sheenPaint.shader = LinearGradient(
-            0f,
-            0f,
-            0f,
-            h,
-            intArrayOf(topHighlightColor, bottomTintColor),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        if (ExperimentalCrystalGlass.ENABLED) {
+            sheenPaint.shader = LinearGradient(
+                0f,
+                0f,
+                0f,
+                h * 0.56f,
+                intArrayOf(topHighlightColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            // Subtle diagonal watery prismatic refraction wash
+            refractionPaint.shader = LinearGradient(
+                0f,
+                0f,
+                w,
+                h,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 78 else 36),
+                    ColorUtils.setAlphaComponent(0xFFA8ECFF.toInt(), if (isSurfaceLight) 34 else 20),
+                    Color.TRANSPARENT,
+                    ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 20 else 24),
+                ),
+                floatArrayOf(0f, 0.28f, 0.62f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            // Luminous crystal rim replacing flat dull amber/gray outline
+            outerRimShader = LinearGradient(
+                0f,
+                0f,
+                w,
+                h,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 220 else 150),
+                    ColorUtils.setAlphaComponent(0xFFCCF2FF.toInt(), if (isSurfaceLight) 128 else 78),
+                    ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 72 else 68),
+                    ColorUtils.setAlphaComponent(0xFFB8ECFF.toInt(), if (isSurfaceLight) 96 else 56),
+                ),
+                floatArrayOf(0f, 0.30f, 0.68f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            innerBevelShader = LinearGradient(
+                0f,
+                0f,
+                0f,
+                h * 0.44f,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 136 else 68),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        } else {
+            sheenPaint.shader = LinearGradient(
+                0f,
+                0f,
+                0f,
+                h,
+                intArrayOf(topHighlightColor, bottomTintColor),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            refractionPaint.shader = null
+            outerRimShader = null
+            innerBevelShader = null
+        }
     }
 
     override fun draw(canvas: Canvas) {
         if (bounds.isEmpty) return
+        val exp = ExperimentalCrystalGlass.ENABLED
+
+        // Advance interactive touch lens fade smoothly when active or settling
+        var needsNextFrame = false
+        if (exp) {
+            val now = SystemClock.uptimeMillis()
+            val dt = if (lastTouchAnimMs > 0L) (now - lastTouchAnimMs).coerceIn(0L, 64L).toFloat() else 16f
+            lastTouchAnimMs = now
+            val target = if (touchActive) 1f else 0f
+            if (abs(target - touchStrength) > 0.006f) {
+                val duration = if (touchActive) TOUCH_ANIM_IN_MS else TOUCH_ANIM_OUT_MS
+                val step = (dt / duration).coerceIn(0f, 1f)
+                touchStrength = if (touchActive) {
+                    (touchStrength + step).coerceAtMost(1f)
+                } else {
+                    (touchStrength - step).coerceAtLeast(0f)
+                }
+                needsNextFrame = true
+            } else {
+                touchStrength = target
+            }
+        }
 
         val save = canvas.save()
         canvas.clipPath(clipPath)
@@ -187,43 +324,102 @@ class FrostedPanelDrawable(
 
         fillPaint.color = glassFill
         canvas.drawRect(boundsF, fillPaint)
+        if (exp && refractionPaint.shader != null) {
+            canvas.drawRect(boundsF, refractionPaint)
+        }
         canvas.drawRect(boundsF, sheenPaint)
+
+        // Kototoro-style watery illusory lens glow tracking finger across the reader pill
+        if (exp && touchStrength > 0.01f && touchX >= 0f && touchY >= 0f) {
+            val minDim = minOf(boundsF.width(), boundsF.height()).coerceAtLeast(32f)
+            val glowRadius = (maxOf(boundsF.width(), boundsF.height()) * 0.42f).coerceIn(72f, 260f)
+            val aCenter = (touchStrength * (if (isSurfaceLight) 110f else 82f)).roundToInt().coerceIn(0, 255)
+            val aCyan = (touchStrength * (if (isSurfaceLight) 56f else 48f)).roundToInt().coerceIn(0, 255)
+            val aAccent = (touchStrength * 36f).roundToInt().coerceIn(0, 255)
+            lensPaint.shader = RadialGradient(
+                touchX,
+                touchY,
+                glowRadius,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color.WHITE, aCenter),
+                    ColorUtils.setAlphaComponent(0xFFA8ECFF.toInt(), aCyan),
+                    ColorUtils.setAlphaComponent(accentColor, aAccent),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.34f, 0.68f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(boundsF, lensPaint)
+
+            // Crisp prismatic liquid lens bubble ring under finger
+            val ringRadius = (minDim * 0.56f).coerceIn(28f, 58f)
+            lensRingPaint.strokeWidth = (strokeWidthPx * 1.4f).coerceAtLeast(2.2f)
+            lensRingPaint.shader = LinearGradient(
+                touchX - ringRadius,
+                touchY - ringRadius,
+                touchX + ringRadius,
+                touchY + ringRadius,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 195f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(0xFF9BE7FF.toInt(), (touchStrength * 135f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(accentColor, (touchStrength * 105f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 95f).roundToInt().coerceIn(0, 255)),
+                ),
+                floatArrayOf(0f, 0.32f, 0.68f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawCircle(touchX, touchY, ringRadius, lensRingPaint)
+            lensRingPaint.shader = null
+        }
+
         canvas.restoreToCount(save)
 
         if (strokeWidthPx > 0 && Color.alpha(borderColor) > 0) {
             val insetRadius = (cornerRadiusPx - strokeWidthPx / 2f).coerceAtLeast(0f)
-            // Subtle recessed top-edge highlight simulating optical glass bevel inside outer hairline
-            val innerInset = strokeWidthPx * 1.45f
+            val innerInset = strokeWidthPx * (if (exp) 1.65f else 1.45f)
             if (boundsF.width() > innerInset * 4f && boundsF.height() > innerInset * 4f) {
                 val innerLeft = boundsF.left + innerInset
                 val innerTop = boundsF.top + innerInset
                 val innerRight = boundsF.right - innerInset
                 val innerBottom = boundsF.bottom - innerInset
                 val innerRadius = (cornerRadiusPx - innerInset).coerceAtLeast(0f)
-                strokePaint.strokeWidth = (strokeWidthPx * 0.7f).coerceAtLeast(1f)
-                strokePaint.color = ColorUtils.setAlphaComponent(
-                    Color.WHITE,
-                    (Color.alpha(topHighlightColor) * 0.55f).roundToInt().coerceIn(0, 88),
-                )
-                strokePaint.shader = LinearGradient(
-                    0f,
-                    innerTop,
-                    0f,
-                    innerTop + (innerBottom - innerTop) * 0.42f,
-                    intArrayOf(
-                        strokePaint.color,
-                        Color.TRANSPARENT,
-                    ),
-                    floatArrayOf(0f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-                canvas.drawRoundRect(innerLeft, innerTop, innerRight, innerBottom, innerRadius, innerRadius, strokePaint)
-                strokePaint.shader = null
+                strokePaint.strokeWidth = (strokeWidthPx * (if (exp) 0.78f else 0.7f)).coerceAtLeast(1f)
+                if (exp && innerBevelShader != null) {
+                    strokePaint.shader = innerBevelShader
+                    canvas.drawRoundRect(innerLeft, innerTop, innerRight, innerBottom, innerRadius, innerRadius, strokePaint)
+                    strokePaint.shader = null
+                } else {
+                    strokePaint.color = ColorUtils.setAlphaComponent(
+                        Color.WHITE,
+                        (Color.alpha(topHighlightColor) * 0.55f).roundToInt().coerceIn(0, 88),
+                    )
+                    strokePaint.shader = LinearGradient(
+                        0f,
+                        innerTop,
+                        0f,
+                        innerTop + (innerBottom - innerTop) * 0.42f,
+                        intArrayOf(strokePaint.color, Color.TRANSPARENT),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                    canvas.drawRoundRect(innerLeft, innerTop, innerRight, innerBottom, innerRadius, innerRadius, strokePaint)
+                    strokePaint.shader = null
+                }
             }
 
-            strokePaint.strokeWidth = strokeWidthPx.toFloat()
-            strokePaint.color = borderColor
-            canvas.drawRoundRect(strokeRectF, insetRadius, insetRadius, strokePaint)
+            strokePaint.strokeWidth = (if (exp) strokeWidthPx * 1.15f else strokeWidthPx.toFloat())
+            if (exp && outerRimShader != null) {
+                strokePaint.shader = outerRimShader
+                canvas.drawRoundRect(strokeRectF, insetRadius, insetRadius, strokePaint)
+                strokePaint.shader = null
+            } else {
+                strokePaint.color = borderColor
+                canvas.drawRoundRect(strokeRectF, insetRadius, insetRadius, strokePaint)
+            }
+        }
+
+        if (needsNextFrame) {
+            invalidateSelf()
         }
     }
 
@@ -238,6 +434,7 @@ class FrostedPanelDrawable(
         bitmapPaint.alpha = alpha
         fillPaint.alpha = alpha
         sheenPaint.alpha = alpha
+        refractionPaint.alpha = alpha
         strokePaint.alpha = alpha
     }
 
@@ -245,6 +442,7 @@ class FrostedPanelDrawable(
         bitmapPaint.colorFilter = colorFilter
         fillPaint.colorFilter = colorFilter
         sheenPaint.colorFilter = colorFilter
+        refractionPaint.colorFilter = colorFilter
         strokePaint.colorFilter = colorFilter
     }
 

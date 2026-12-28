@@ -140,15 +140,25 @@ fun Modifier.interactiveFrostTouch(
     var touchOffset by remember { mutableStateOf(Offset.Unspecified) }
 
     val glowAlpha by animateFloatAsState(
-        targetValue = if (touchActive) (if (isLightSurface) 0.24f else 0.18f) else 0f,
+        targetValue = if (touchActive) {
+            when {
+                ExperimentalCrystalGlass.ENABLED && isLightSurface -> 0.30f
+                ExperimentalCrystalGlass.ENABLED -> 0.24f
+                isLightSurface -> 0.24f
+                else -> 0.18f
+            }
+        } else {
+            0f
+        },
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
+            dampingRatio = if (ExperimentalCrystalGlass.ENABLED) 0.72f else Spring.DampingRatioNoBouncy,
             stiffness = if (touchActive) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
         ),
         label = "FrostTouchGlowAlpha",
     )
 
-    return this
+    val clippedSelf = if (ExperimentalCrystalGlass.ENABLED && shape != null) this.clip(shape) else this
+    return clippedSelf
         .pointerInput(enabled) {
             awaitPointerEventScope {
                 while (true) {
@@ -167,17 +177,63 @@ fun Modifier.interactiveFrostTouch(
             drawContent()
             if (glowAlpha > 0.004f && touchOffset != Offset.Unspecified) {
                 val wideRadius = (maxOf(size.width, size.height) * 0.58f).coerceAtLeast(56f)
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = glowAlpha * 0.55f),
-                            resolvedTint.copy(alpha = glowAlpha * 0.34f),
-                            Color.Transparent,
-                        ),
-                        center = touchOffset,
-                        radius = wideRadius,
+                if (ExperimentalCrystalGlass.ENABLED) {
+                    // Kototoro watery illusory refraction lens glow beneath finger
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = glowAlpha * 0.72f),
+                                Color(0xFFB5ECFF).copy(alpha = glowAlpha * 0.34f),
+                                resolvedTint.copy(alpha = glowAlpha * 0.28f),
+                                Color.Transparent,
+                            ),
+                            center = touchOffset,
+                            radius = wideRadius * 0.85f,
+                        )
                     )
-                )
+                    // Subtle prismatic liquid lens ring around touch point
+                    val lensRadius = (minOf(size.width, size.height) * 0.52f).coerceIn(28f, 68f)
+                    drawCircle(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = glowAlpha * 1.10f),
+                                Color(0xFF9BE7FF).copy(alpha = glowAlpha * 0.65f),
+                                resolvedTint.copy(alpha = glowAlpha * 0.55f),
+                                Color.White.copy(alpha = glowAlpha * 0.45f),
+                            ),
+                            start = Offset(touchOffset.x - lensRadius, touchOffset.y - lensRadius),
+                            end = Offset(touchOffset.x + lensRadius, touchOffset.y + lensRadius),
+                        ),
+                        radius = lensRadius,
+                        center = touchOffset,
+                        style = Stroke(width = 1.15.dp.toPx()),
+                    )
+                    // Subtle crisp specular highlight arc along the upper lens edge
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = glowAlpha * 0.78f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(touchOffset.x - lensRadius * 0.28f, touchOffset.y - lensRadius * 0.32f),
+                            radius = lensRadius * 0.62f,
+                        ),
+                        radius = lensRadius * 0.62f,
+                        center = Offset(touchOffset.x - lensRadius * 0.28f, touchOffset.y - lensRadius * 0.32f),
+                    )
+                } else {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = glowAlpha * 0.55f),
+                                resolvedTint.copy(alpha = glowAlpha * 0.34f),
+                                Color.Transparent,
+                            ),
+                            center = touchOffset,
+                            radius = wideRadius,
+                        )
+                    )
+                }
             }
         }
 }
@@ -194,8 +250,13 @@ fun Modifier.liquidGlass(
     val style = LocalGlassStyle.current
     val blurFactor = (style.glassBlurPercent.coerceIn(0, 100)) / 100f
     val hasCustomTint = tint != Color.Unspecified && tint != Color.Transparent
+    val exp = ExperimentalCrystalGlass.ENABLED && !style.performanceMode
     val clampedAlpha = if (style.performanceMode) {
         containerAlpha.coerceIn(0.82f, 0.99f)
+    } else if (exp) {
+        // Zangetsu crystal frost: slightly clearer translucency so blurred covers/text shine through
+        val frostShift = if (style.hasWallpaper) blurFactor * 0.05f else blurFactor * 0.03f
+        ((containerAlpha * 0.80f) + frostShift).coerceIn(0.24f, 0.92f)
     } else {
         val frostShift = if (style.hasWallpaper) blurFactor * 0.08f else blurFactor * 0.04f
         (containerAlpha + frostShift).coerceIn(0.32f, 0.99f)
@@ -204,8 +265,12 @@ fun Modifier.liquidGlass(
     val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val rawContainer = MaterialTheme.colorScheme.surfaceContainer
     val liftedSubstrate = if (!isLightSurface && rawContainer.luminance() < 0.08f) {
-        val lift = (0.065f + blurFactor * 0.055f).coerceIn(0.05f, 0.12f)
-        lerp(rawContainer, Color(0xFFB8C9E8), lift)
+        val lift = if (exp) {
+            (0.085f + blurFactor * 0.065f).coerceIn(0.07f, 0.16f)
+        } else {
+            (0.065f + blurFactor * 0.055f).coerceIn(0.05f, 0.12f)
+        }
+        lerp(rawContainer, if (exp) Color(0xFFD2E4F8) else Color(0xFFB8C9E8), lift)
     } else {
         rawContainer
     }
@@ -253,6 +318,9 @@ fun Modifier.liquidGlass(
         (0.048f + blurFactor * 0.082f).coerceIn(0f, 0.14f)
     }
     val sheenColor = when {
+        exp && isLightSurface -> Color.White.copy(alpha = (0.46f + blurFactor * 0.24f).coerceAtMost(0.72f))
+        exp && accentGlow -> Color.White.copy(alpha = (0.16f + blurFactor * 0.12f).coerceAtMost(0.28f))
+        exp -> Color.White.copy(alpha = (0.14f + blurFactor * 0.11f).coerceAtMost(0.26f))
         accentGlow && isLightSurface -> primary.copy(alpha = (0.07f + blurFactor * 0.06f).coerceAtMost(0.14f))
         accentGlow -> primary.copy(alpha = (0.078f + blurFactor * 0.072f).coerceAtMost(0.15f))
         isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.22f).coerceAtMost(0.56f))
@@ -313,14 +381,28 @@ fun Modifier.liquidGlass(
                 null
             }
 
-            val topRimHighlight = if (isLightSurface) {
+            val topRimHighlight = if (exp) {
+                if (isLightSurface) {
+                    Color.White.copy(alpha = (0.72f + blurFactor * 0.20f).coerceAtMost(0.92f))
+                } else {
+                    Color.White.copy(
+                        alpha = (clampedBorder * 0.85f + 0.26f + blurFactor * 0.14f).coerceAtMost(0.58f)
+                    )
+                }
+            } else if (isLightSurface) {
                 Color.White.copy(alpha = (0.50f + blurFactor * 0.22f).coerceAtMost(0.74f))
             } else {
                 Color.White.copy(
                     alpha = (clampedBorder * 0.95f + 0.08f + blurFactor * 0.09f).coerceAtMost(0.38f)
                 )
             }
-            val bottomBounceRim = if (accentGlow) {
+            val bottomBounceRim = if (exp) {
+                if (isLightSurface) {
+                    Color.White.copy(alpha = (0.30f + blurFactor * 0.12f).coerceAtMost(0.45f))
+                } else {
+                    Color(0xFFB8ECFF).copy(alpha = (0.14f + blurFactor * 0.10f).coerceAtMost(0.26f))
+                }
+            } else if (accentGlow) {
                 primary.copy(alpha = (0.14f + blurFactor * 0.09f).coerceAtMost(0.26f))
             } else if (isLightSurface) {
                 onBackground.copy(alpha = (clampedBorder * 0.44f + 0.04f).coerceAtMost(0.16f))
@@ -328,9 +410,57 @@ fun Modifier.liquidGlass(
                 Color.White.copy(alpha = (0.028f + blurFactor * 0.042f).coerceAtMost(0.085f))
             }
 
+            // Soft recessed optical inner bevel outline for curved crystal depth
+            val innerBevelInset = if (exp) (strokeWidthPx * 1.65f) else 0f
+            val innerBevelOutline = if (
+                exp && drawBorder && effectiveBorderStyle != "none" &&
+                size.width > innerBevelInset * 4f && size.height > innerBevelInset * 4f
+            ) {
+                shape.createOutline(
+                    Size(size.width - innerBevelInset * 2f, size.height - innerBevelInset * 2f),
+                    layoutDirection,
+                    this,
+                )
+            } else {
+                null
+            }
+
             val borderBrush: Brush? = when {
                 !drawBorder -> null
                 effectiveBorderStyle == "none" -> null
+                exp && effectiveBorderStyle == "neon" -> SolidColor(
+                    primary.copy(alpha = maxOf(0.62f, clampedBorder + 0.18f).coerceAtMost(0.88f))
+                )
+                exp && effectiveBorderStyle == "gradient" -> Brush.linearGradient(
+                    colors = listOf(
+                        topRimHighlight,
+                        Color(0xFFB8ECFF).copy(alpha = 0.34f),
+                        primary.copy(alpha = maxOf(0.36f, clampedBorder * 0.9f)),
+                        secondaryAccent.copy(alpha = maxOf(0.28f, clampedBorder * 0.78f)),
+                        bottomBounceRim,
+                    )
+                )
+                exp && (effectiveBorderStyle == "glow" || accentGlow) -> Brush.linearGradient(
+                    colors = listOf(
+                        topRimHighlight,
+                        Color(0xFFCCF2FF).copy(alpha = if (isLightSurface) 0.42f else 0.24f),
+                        primary.copy(alpha = if (isLightSurface) 0.22f else 0.20f),
+                        Color.White.copy(alpha = if (isLightSurface) 0.28f else 0.10f),
+                        bottomBounceRim,
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height),
+                )
+                exp && clampedBorder > 0.005f -> Brush.linearGradient(
+                    colors = listOf(
+                        topRimHighlight,
+                        Color.White.copy(alpha = if (isLightSurface) 0.28f else 0.14f),
+                        Color(0xFFB5E8FF).copy(alpha = if (isLightSurface) 0.18f else 0.08f),
+                        bottomBounceRim,
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height),
+                )
                 effectiveBorderStyle == "gradient" -> Brush.linearGradient(
                     colors = listOf(
                         topRimHighlight,
@@ -369,13 +499,49 @@ fun Modifier.liquidGlass(
                 else -> null
             }
 
+            // Soft prismatic edge wash for watery illusion on experimental glass
+            val waterySpecularArc = if (exp) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.15f),
+                        Color(0xFFA8ECFF).copy(alpha = if (isLightSurface) 0.12f else 0.06f),
+                        Color.Transparent,
+                        Color(0xFFD2C4FF).copy(alpha = if (isLightSurface) 0.08f else 0.045f),
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height),
+                )
+            } else {
+                null
+            }
+
             onDrawBehind {
                 drawOutline(outline = outline, color = containerBase)
                 if (refractionBrush != null) {
                     drawOutline(outline = outline, brush = refractionBrush)
                 }
+                if (waterySpecularArc != null) {
+                    drawOutline(outline = outline, brush = waterySpecularArc)
+                }
                 if (sheenBrush != null) {
                     drawOutline(outline = outline, brush = sheenBrush)
+                }
+                if (innerBevelOutline != null) {
+                    drawContext.canvas.save()
+                    drawContext.canvas.translate(innerBevelInset, innerBevelInset)
+                    drawOutline(
+                        outline = innerBevelOutline,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isLightSurface) 0.42f else 0.18f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = (size.height * 0.45f).coerceAtLeast(12f),
+                        ),
+                        style = Stroke(width = 0.7.dp.toPx()),
+                    )
+                    drawContext.canvas.restore()
                 }
                 if (borderBrush != null) {
                     if (outerStrokeOutline != null) {
@@ -605,6 +771,8 @@ fun crystalDialogContainerColor(alpha: Float? = null): Color {
     }
     val resolvedAlpha = alpha ?: if (style.performanceMode) {
         0.96f
+    } else if (ExperimentalCrystalGlass.ENABLED) {
+        (style.containerAlpha * 0.90f).coerceIn(0.76f, 0.90f)
     } else {
         style.containerAlpha.coerceIn(0.84f, 0.96f)
     }
@@ -623,9 +791,23 @@ fun CrystalDropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val menuContainer = crystalDialogContainerColor(alpha = 0.95f)
+    val exp = ExperimentalCrystalGlass.ENABLED
+    val menuContainer = crystalDialogContainerColor(alpha = if (exp) 0.80f else 0.95f)
+    val shape = RoundedCornerShape(if (exp) 22.dp else 20.dp)
+    val rimBrush = if (exp) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.48f),
+                Color(0xFFB5ECFF).copy(alpha = 0.22f),
+                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.20f),
+            )
+        )
+    } else {
+        SolidColor(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
+    }
     MaterialTheme(
-        shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(20.dp)),
+        shapes = MaterialTheme.shapes.copy(extraSmall = shape),
         colorScheme = MaterialTheme.colorScheme.copy(
             surfaceContainer = menuContainer,
             surface = menuContainer,
@@ -635,9 +817,9 @@ fun CrystalDropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             modifier = modifier.border(
-                width = 0.85.dp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(20.dp),
+                width = if (exp) 1.dp else 0.85.dp,
+                brush = rimBrush,
+                shape = shape,
             ),
             offset = offset,
             properties = properties,
