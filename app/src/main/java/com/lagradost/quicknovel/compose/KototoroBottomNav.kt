@@ -39,12 +39,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import android.os.Build
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -229,18 +228,19 @@ private fun NeoQnCrystalBottomNav(
     }
 
     val blurPercent = glassStyle.glassBlurPercent.coerceIn(0, 100)
-    val captureBlurRadius = ((blurPercent / 100f) * 6f + 3f).roundToInt().coerceIn(2, 7)
-    // Ultra-clear Zangetsu obsidian / crystal tint (no milky gray smokescreen!)
-    val liveGlassTintAlpha = if (isLightSurface) 0.28f else 0.24f
+    // Light, silky Gaussian blur (~5–13dp) paired with 1.55x vibrancy so underlying colors stay vivid
+    val captureBlurRadiusDp = ((blurPercent / 100f) * 8f + 5f).coerceIn(4f, 13f)
+    // Crystal-clear Zangetsu / Kototoro obsidian tint (never a smoky gray screen!)
+    val liveGlassTintAlpha = if (isLightSurface) 0.18f else 0.14f
     val fallbackDockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.34f).coerceIn(0.18f, 0.38f)
+        (glassStyle.containerAlpha * 0.24f).coerceIn(0.14f, 0.28f)
     } else {
-        (glassStyle.containerAlpha * 0.46f).coerceIn(0.26f, 0.50f)
+        (glassStyle.containerAlpha * 0.34f).coerceIn(0.18f, 0.38f)
     }
     val glassBaseColor = if (isLightSurface) {
         Color(0xFFFFFFFF)
     } else {
-        Color(0xFF07090E)
+        Color(0xFF06080C)
     }
     val context = LocalContext.current
     val errorColorArgb = MaterialTheme.colorScheme.error.toArgb()
@@ -279,9 +279,6 @@ private fun NeoQnCrystalBottomNav(
     var dragFraction by remember { mutableFloatStateOf(settledMainSlot.coerceAtLeast(0).toFloat()) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
     var lastHapticSlot by remember { mutableIntStateOf(settledMainSlot.coerceAtLeast(0)) }
-    var rippleTriggerCount by remember { mutableIntStateOf(0) }
-    var rippleTimeSec by remember { mutableFloatStateOf(0f) }
-    var rippleStartNanos by remember { mutableLongStateOf(0L) }
 
     var dockRowWindowRect by remember { mutableStateOf(Rect.Zero) }
     var leftPillWindowRect by remember { mutableStateOf(Rect.Zero) }
@@ -293,49 +290,31 @@ private fun NeoQnCrystalBottomNav(
 
     val lensActive = isHeld || isDragging
 
-    // Pure GPU uniform clock driving smooth concentric water ripples (zero CPU capture overhead!)
-    LaunchedEffect(lensActive, rippleTriggerCount) {
-        if (!lensActive && rippleStartNanos == 0L) return@LaunchedEffect
-        val start = System.nanoTime()
-        rippleStartNanos = start
-        val durationSec = if (lensActive) 1.4f else 0.6f
-        while (true) {
-            val elapsed = withFrameNanos { now -> ((now - start) / 1_000_000_000f).coerceAtLeast(0f) }
-            rippleTimeSec = elapsed
-            if (!lensActive && elapsed > durationSec) {
-                rippleStartNanos = 0L
-                break
-            }
-            if (lensActive && elapsed > 3.5f) {
-                break
-            }
-        }
-    }
-
-    // Capture backdrop once after destination change and gently while idle/scrolling.
-    // Never software-render while dragging so the glass capsule stays locked at 60–120 FPS!
+    // Update GPU RenderNode backdrop once after destination change and lightly on scroll.
+    // Skipped completely during active drag for locked 60–120 FPS motion!
     LaunchedEffect(activeDestinationId, backdropState, blurPercent, bgColorArgb) {
         if (!hasBackdropProvider || glassStyle.performanceMode) return@LaunchedEffect
         backdropState.markDirty()
-        delay(160L)
-        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = false, force = true)
-        delay(360L)
+        delay(120L)
+        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadiusDp, isInteractive = false, force = true)
+        delay(320L)
         if (!lensActive) {
-            backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = false, force = true)
+            backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadiusDp, isInteractive = false, force = true)
         }
     }
 
-    LaunchedEffect(backdropState, lensActive, bgColorArgb, captureBlurRadius, glassStyle.performanceMode) {
+    LaunchedEffect(backdropState, lensActive, bgColorArgb, captureBlurRadiusDp, glassStyle.performanceMode) {
         if (!hasBackdropProvider || glassStyle.performanceMode || lensActive) return@LaunchedEffect
+        val pollDelayMs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 64L else 220L
         while (true) {
             backdropState.captureIfNeeded(
                 anchorView = hostView,
                 backgroundColorArgb = bgColorArgb,
-                blurRadius = captureBlurRadius,
+                blurRadiusDp = captureBlurRadiusDp,
                 isInteractive = false,
                 force = false,
             )
-            delay(260L)
+            delay(pollDelayMs)
         }
     }
 
@@ -556,7 +535,6 @@ private fun NeoQnCrystalBottomNav(
                                     isHeld = true
                                     isDragging = false
                                     lastHapticSlot = initialTappedSlot
-                                    rippleTriggerCount++
                                     if (glassStyle.tactileResponse) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
@@ -595,7 +573,6 @@ private fun NeoQnCrystalBottomNav(
                                             val slot = nextFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
                                             if (slot != lastHapticSlot) {
                                                 lastHapticSlot = slot
-                                                rippleTriggerCount++
                                                 if (glassStyle.tactileResponse) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 }
@@ -900,13 +877,13 @@ private fun NeoQnCrystalBottomNav(
                 }
             }
 
-            // Real Kototoro + Zangetsu water-ripple glass capsule refracting the ACTUAL dock icons
-            // and capsule border lines underneath — ZERO fake duplicate big icon, ZERO background zoom!
+            // Real Kototoro / Zangetsu GPU Liquid Glass capsule (`Kyant0/AndroidLiquidGlass`
+            // circleMap SDF refraction): calm crisp center, curved border bending, zero fake ripples!
             if (lensProgress > 0.01f && leftPillWindowRect.width > 16f && dockRowWindowRect.width > 16f) {
                 val leftWidthPx = leftPillWindowRect.width
                 val slotWidthPx = leftWidthPx / primaryItems.size.toFloat()
-                val dropletWidthPx = (slotWidthPx + with(density) { 20.dp.toPx() }).coerceAtLeast(with(density) { 80.dp.toPx() })
-                val dropletHeightPx = with(density) { 74.dp.toPx() }
+                val dropletWidthPx = (slotWidthPx + with(density) { 22.dp.toPx() }).coerceAtLeast(with(density) { 82.dp.toPx() })
+                val dropletHeightPx = with(density) { 76.dp.toPx() }
                 val dropletWidthDp = with(density) { dropletWidthPx.toDp() }
                 val dropletHeightDp = with(density) { dropletHeightPx.toDp() }
 
@@ -925,7 +902,6 @@ private fun NeoQnCrystalBottomNav(
                 )
                 val dropletScaleX = (0.90f + 0.10f * lensProgress) * (1f + stretchFactor)
                 val dropletScaleY = (0.88f + 0.12f * lensProgress) * (1f - stretchFactor * 0.42f).coerceAtLeast(0.90f)
-                val rippleDecayAmp = ((1f - (rippleTimeSec / 1.15f)).coerceIn(0.28f, 1f) + (abs(dragVelocity) / 28f).coerceIn(0f, 0.45f)).coerceIn(0f, 1f)
                 val glassTintArgb = (if (backdropState.hasValidBackdrop) {
                     glassBaseColor.copy(alpha = liveGlassTintAlpha)
                 } else {
@@ -945,12 +921,11 @@ private fun NeoQnCrystalBottomNav(
                         .graphicsLayer {
                             scaleX = dropletScaleX
                             scaleY = dropletScaleY
-                            translationY = -0.5.dp.toPx() * lensProgress
                         }
                         .drawBehind {
                             @Suppress("UNUSED_EXPRESSION")
                             backdropVersion
-                            dropletRenderer.drawWaterLens(
+                            dropletRenderer.drawGlassLens(
                                 drawScope = this,
                                 context = context,
                                 backdrop = backdropState,
@@ -959,8 +934,6 @@ private fun NeoQnCrystalBottomNav(
                                 iconResIds = primaryIconResIds,
                                 animatedFraction = animatedFraction,
                                 progress = lensProgress,
-                                rippleTimeSec = rippleTimeSec,
-                                rippleAmp = rippleDecayAmp,
                                 velocityX = dragVelocity,
                                 accentColor = activeColor,
                                 inactiveColor = inactiveColor,

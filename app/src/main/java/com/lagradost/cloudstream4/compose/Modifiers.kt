@@ -257,9 +257,9 @@ fun Modifier.liquidGlass(
     val clampedAlpha = if (style.performanceMode) {
         containerAlpha.coerceIn(0.82f, 0.99f)
     } else if (exp) {
-        // Zangetsu crystal frost: slightly clearer translucency so blurred covers/text shine through
-        val frostShift = if (style.hasWallpaper) blurFactor * 0.05f else blurFactor * 0.03f
-        ((containerAlpha * 0.80f) + frostShift).coerceIn(0.24f, 0.92f)
+        // Clear crystal translucency so underlying covers and colors remain clearly visible
+        val frostShift = if (style.hasWallpaper) blurFactor * 0.04f else blurFactor * 0.02f
+        ((containerAlpha * 0.46f) + frostShift).coerceIn(0.18f, 0.62f)
     } else {
         val frostShift = if (style.hasWallpaper) blurFactor * 0.08f else blurFactor * 0.04f
         (containerAlpha + frostShift).coerceIn(0.32f, 0.99f)
@@ -318,14 +318,14 @@ fun Modifier.liquidGlass(
     val frostAlpha = if (isLightSurface) {
         (0.18f + blurFactor * 0.16f).coerceIn(0f, 0.34f)
     } else if (exp) {
-        (0.015f + blurFactor * 0.022f).coerceIn(0f, 0.04f)
+        (0.008f + blurFactor * 0.016f).coerceIn(0f, 0.025f)
     } else {
         (0.048f + blurFactor * 0.082f).coerceIn(0f, 0.14f)
     }
     val sheenColor = when {
-        exp && isLightSurface -> Color.White.copy(alpha = (0.30f + blurFactor * 0.14f).coerceAtMost(0.46f))
-        exp && accentGlow -> Color.White.copy(alpha = (0.065f + blurFactor * 0.045f).coerceAtMost(0.11f))
-        exp -> Color.White.copy(alpha = (0.055f + blurFactor * 0.040f).coerceAtMost(0.095f))
+        exp && isLightSurface -> Color.White.copy(alpha = (0.28f + blurFactor * 0.14f).coerceAtMost(0.42f))
+        exp && accentGlow -> Color.White.copy(alpha = (0.040f + blurFactor * 0.028f).coerceAtMost(0.070f))
+        exp -> Color.White.copy(alpha = (0.035f + blurFactor * 0.025f).coerceAtMost(0.065f))
         accentGlow && isLightSurface -> primary.copy(alpha = (0.07f + blurFactor * 0.06f).coerceAtMost(0.14f))
         accentGlow -> primary.copy(alpha = (0.078f + blurFactor * 0.072f).coerceAtMost(0.15f))
         isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.22f).coerceAtMost(0.56f))
