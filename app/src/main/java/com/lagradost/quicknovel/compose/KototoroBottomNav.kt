@@ -40,9 +40,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -226,17 +229,23 @@ private fun NeoQnCrystalBottomNav(
     }
 
     val blurPercent = glassStyle.glassBlurPercent.coerceIn(0, 100)
-    val captureBlurRadius = ((blurPercent / 100f) * 8f + 3f).roundToInt().coerceIn(3, 11)
-    val liveGlassTintAlpha = if (isLightSurface) 0.44f else 0.36f
+    val captureBlurRadius = ((blurPercent / 100f) * 6f + 3f).roundToInt().coerceIn(2, 7)
+    // Ultra-clear Zangetsu obsidian / crystal tint (no milky gray smokescreen!)
+    val liveGlassTintAlpha = if (isLightSurface) 0.28f else 0.24f
     val fallbackDockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.40f).coerceIn(0.20f, 0.46f)
+        (glassStyle.containerAlpha * 0.34f).coerceIn(0.18f, 0.38f)
     } else {
-        (glassStyle.containerAlpha * 0.56f).coerceIn(0.32f, 0.64f)
+        (glassStyle.containerAlpha * 0.46f).coerceIn(0.26f, 0.50f)
     }
     val glassBaseColor = if (isLightSurface) {
-        Color(0xFFF6F9FF)
+        Color(0xFFFFFFFF)
     } else {
-        lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF1A2232), 0.35f)
+        Color(0xFF07090E)
+    }
+    val context = LocalContext.current
+    val errorColorArgb = MaterialTheme.colorScheme.error.toArgb()
+    val primaryIconResIds = remember(primaryItems) {
+        IntArray(primaryItems.size) { idx -> primaryItems[idx].iconRes }
     }
 
     // Live optical backdrop & droplet renderer (stable across provider lambda recompositions)
@@ -256,9 +265,12 @@ private fun NeoQnCrystalBottomNav(
     val settingsSrcRect = remember { AndroidRect() }
     val settingsDstRect = remember { AndroidRectF() }
 
-    DisposableEffect(backdropState) {
+    DisposableEffect(backdropState, dropletRenderer) {
         backdropState.attachObserver()
-        onDispose { backdropState.release() }
+        onDispose {
+            backdropState.release()
+            dropletRenderer.release()
+        }
     }
 
     var isHeld by remember { mutableStateOf(false) }
@@ -267,6 +279,9 @@ private fun NeoQnCrystalBottomNav(
     var dragFraction by remember { mutableFloatStateOf(settledMainSlot.coerceAtLeast(0).toFloat()) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
     var lastHapticSlot by remember { mutableIntStateOf(settledMainSlot.coerceAtLeast(0)) }
+    var rippleTriggerCount by remember { mutableIntStateOf(0) }
+    var rippleTimeSec by remember { mutableFloatStateOf(0f) }
+    var rippleStartNanos by remember { mutableLongStateOf(0L) }
 
     var dockRowWindowRect by remember { mutableStateOf(Rect.Zero) }
     var leftPillWindowRect by remember { mutableStateOf(Rect.Zero) }
@@ -278,27 +293,49 @@ private fun NeoQnCrystalBottomNav(
 
     val lensActive = isHeld || isDragging
 
-    // Refresh backdrop immediately after destination switch and periodically while dirty/dragging.
+    // Pure GPU uniform clock driving smooth concentric water ripples (zero CPU capture overhead!)
+    LaunchedEffect(lensActive, rippleTriggerCount) {
+        if (!lensActive && rippleStartNanos == 0L) return@LaunchedEffect
+        val start = System.nanoTime()
+        rippleStartNanos = start
+        val durationSec = if (lensActive) 1.4f else 0.6f
+        while (true) {
+            val elapsed = withFrameNanos { now -> ((now - start) / 1_000_000_000f).coerceAtLeast(0f) }
+            rippleTimeSec = elapsed
+            if (!lensActive && elapsed > durationSec) {
+                rippleStartNanos = 0L
+                break
+            }
+            if (lensActive && elapsed > 3.5f) {
+                break
+            }
+        }
+    }
+
+    // Capture backdrop once after destination change and gently while idle/scrolling.
+    // Never software-render while dragging so the glass capsule stays locked at 60–120 FPS!
     LaunchedEffect(activeDestinationId, backdropState, blurPercent, bgColorArgb) {
-        if (backdropViewProvider == null || glassStyle.performanceMode) return@LaunchedEffect
+        if (!hasBackdropProvider || glassStyle.performanceMode) return@LaunchedEffect
         backdropState.markDirty()
-        delay(60L)
-        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = true, force = true)
-        delay(220L)
-        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = true, force = true)
+        delay(160L)
+        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = false, force = true)
+        delay(360L)
+        if (!lensActive) {
+            backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = false, force = true)
+        }
     }
 
     LaunchedEffect(backdropState, lensActive, bgColorArgb, captureBlurRadius, glassStyle.performanceMode) {
-        if (backdropViewProvider == null || glassStyle.performanceMode) return@LaunchedEffect
+        if (!hasBackdropProvider || glassStyle.performanceMode || lensActive) return@LaunchedEffect
         while (true) {
             backdropState.captureIfNeeded(
                 anchorView = hostView,
                 backgroundColorArgb = bgColorArgb,
                 blurRadius = captureBlurRadius,
-                isInteractive = lensActive,
+                isInteractive = false,
                 force = false,
             )
-            delay(if (lensActive) 32L else 96L)
+            delay(260L)
         }
     }
 
@@ -321,28 +358,28 @@ private fun NeoQnCrystalBottomNav(
     val lensProgress by animateFloatAsState(
         targetValue = if (lensActive) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = if (lensActive) 0.56f else 0.74f,
-            stiffness = if (lensActive) 390f else 320f,
+            dampingRatio = if (lensActive) 0.68f else 0.80f,
+            stiffness = if (lensActive) 420f else 340f,
         ),
         label = "KototoroLiquidDropletProgress",
     )
 
     val stretchFactor by animateFloatAsState(
         targetValue = if (isDragging && !glassStyle.performanceMode) {
-            (abs(dragVelocity) / 22f).coerceIn(0f, 0.22f)
+            (abs(dragVelocity) / 28f).coerceIn(0f, 0.13f)
         } else {
             0f
         },
         animationSpec = spring(
-            dampingRatio = 0.52f,
-            stiffness = 340f,
+            dampingRatio = 0.64f,
+            stiffness = 380f,
         ),
         label = "KototoroLiquidDropletStretch",
     )
 
     val dockScale by animateFloatAsState(
-        targetValue = if (lensActive && !glassStyle.performanceMode) 0.982f else 1f,
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
+        targetValue = 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
         label = "NeoQnDockPressScale",
     )
 
@@ -430,66 +467,45 @@ private fun NeoQnCrystalBottomNav(
                                     cornerRadius = CornerRadius(corner, corner),
                                 )
                             }
-                            // Subtle Zangetsu diagonal crystal sheen
+                            // Whisper-light Zangetsu glass reflection (no milky gray smokescreen!)
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.44f else 0.16f),
-                                        Color(0xFFA8ECFF).copy(alpha = if (isLightSurface) 0.16f else 0.06f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.24f else 0.055f),
                                         Color.Transparent,
-                                        activeColor.copy(alpha = if (isLightSurface) 0.08f else 0.06f),
+                                        Color(0xFFA8ECFF).copy(alpha = if (isLightSurface) 0.08f else 0.03f),
                                     ),
                                     start = Offset(0f, 0f),
                                     end = Offset(size.width, size.height),
                                 ),
                                 cornerRadius = CornerRadius(corner, corner),
                             )
-                            // Top dome specular wash
+                            // Thin crisp top glass specular edge sheen
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.56f else 0.22f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.10f),
                                         Color.Transparent,
                                     ),
                                     startY = 0f,
-                                    endY = size.height * 0.48f,
+                                    endY = size.height * 0.28f,
                                 ),
                                 cornerRadius = CornerRadius(corner, corner),
                             )
-                            // Crisp outer curved chrome specular rim
+                            // Razor-sharp outer crystal specular rim (exact Zangetsu look)
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.90f else 0.62f),
-                                        Color(0xFFCCF2FF).copy(alpha = if (isLightSurface) 0.56f else 0.30f),
-                                        activeColor.copy(alpha = 0.20f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.42f else 0.16f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.72f else 0.44f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.88f else 0.56f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.36f else 0.16f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.26f else 0.10f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.68f else 0.40f),
                                     ),
                                     start = Offset(0f, 0f),
                                     end = Offset(size.width, size.height),
                                 ),
                                 cornerRadius = CornerRadius(corner, corner),
-                                style = Stroke(width = 1.15.dp.toPx()),
-                            )
-                            // Recessed hairline inner bevel
-                            val inset = 1.6.dp.toPx()
-                            drawRoundRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.48f else 0.20f),
-                                        Color.Transparent,
-                                    ),
-                                    startY = inset,
-                                    endY = size.height * 0.44f,
-                                ),
-                                topLeft = Offset(inset, inset),
-                                size = androidx.compose.ui.geometry.Size(
-                                    (size.width - inset * 2f).coerceAtLeast(0f),
-                                    (size.height - inset * 2f).coerceAtLeast(0f),
-                                ),
-                                cornerRadius = CornerRadius(corner - inset, corner - inset),
-                                style = Stroke(width = 0.7.dp.toPx()),
+                                style = Stroke(width = 1.0.dp.toPx()),
                             )
                         },
                 ) {
@@ -511,6 +527,8 @@ private fun NeoQnCrystalBottomNav(
                             targetValue = targetWeight,
                             animationSpec = if (glassStyle.performanceMode) {
                                 spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+                            } else if (lensActive) {
+                                spring(dampingRatio = 0.86f, stiffness = 620f)
                             } else {
                                 spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
                             },
@@ -538,7 +556,7 @@ private fun NeoQnCrystalBottomNav(
                                     isHeld = true
                                     isDragging = false
                                     lastHapticSlot = initialTappedSlot
-                                    backdropState.markDirty()
+                                    rippleTriggerCount++
                                     if (glassStyle.tactileResponse) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
@@ -577,6 +595,7 @@ private fun NeoQnCrystalBottomNav(
                                             val slot = nextFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
                                             if (slot != lastHapticSlot) {
                                                 lastHapticSlot = slot
+                                                rippleTriggerCount++
                                                 if (glassStyle.tactileResponse) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 }
@@ -616,14 +635,7 @@ private fun NeoQnCrystalBottomNav(
                                 } else {
                                     0f
                                 }
-                                // Magnetic neighbor repulsion as the giant liquid droplet glides past
-                                val repelPx = if (lensProgress > 0.05f && abs(distFromLens) in 0.25f..1.45f) {
-                                    val dir = if (distFromLens > 0f) -1f else 1f
-                                    val falloff = (1f - (abs(distFromLens) - 0.25f) / 1.2f).coerceIn(0f, 1f)
-                                    with(density) { (dir * 5.dp.toPx() * falloff * lensProgress) }
-                                } else {
-                                    0f
-                                }
+                                // Keep icons rock-steady inside the dock (zero jerky sideways repulsion)
                                 val activePillProgress by animateFloatAsState(
                                     targetValue = if (isSelected) 1f else 0f,
                                     animationSpec = spring(
@@ -633,13 +645,13 @@ private fun NeoQnCrystalBottomNav(
                                     label = "NeoQnActivePill_$index",
                                 )
                                 val tint = when {
-                                    lensActive -> lerp(inactiveColor.copy(alpha = 0.72f), activeColor, proximity * 0.4f)
+                                    lensActive -> lerp(inactiveColor.copy(alpha = 0.78f), activeColor, proximity * 0.45f)
                                     isSelected -> activeContentColor
                                     else -> inactiveColor
                                 }
-                                // Softly fade underlying dock icon right beneath the floating magnifying droplet
+                                // Gently hand off the hovered icon into the floating glass capsule
                                 val baseIconAlpha = if (lensProgress > 0.05f) {
-                                    (1f - proximity * lensProgress * 0.85f).coerceIn(0.15f, 1f)
+                                    (1f - proximity * lensProgress * 0.78f).coerceIn(0.22f, 1f)
                                 } else {
                                     1f
                                 }
@@ -655,7 +667,6 @@ private fun NeoQnCrystalBottomNav(
                                             tabBoundsRight[index] = leftX + coords.size.width
                                         }
                                         .graphicsLayer {
-                                            translationX = repelPx
                                             alpha = if (isSelected) 1f else baseIconAlpha
                                         }
                                         .clip(CircleShape)
@@ -809,15 +820,15 @@ private fun NeoQnCrystalBottomNav(
                                     radius = r,
                                 )
                             }
-                            // Zangetsu upper sheen
+                            // Crisp thin upper crystal sheen (no smoky haze)
                             drawCircle(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.56f else 0.24f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.11f),
                                         Color.Transparent,
                                     ),
                                     startY = 0f,
-                                    endY = size.height * 0.55f,
+                                    endY = size.height * 0.34f,
                                 ),
                                 radius = r,
                             )
@@ -838,29 +849,29 @@ private fun NeoQnCrystalBottomNav(
                                 drawCircle(
                                     brush = Brush.verticalGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = 0.44f * settingsGlow),
+                                            Color.White.copy(alpha = 0.40f * settingsGlow),
                                             Color.Transparent,
                                         ),
                                         startY = pad,
-                                        endY = size.height * 0.52f,
+                                        endY = size.height * 0.46f,
                                     ),
                                     radius = innerRadius,
                                 )
                             }
-                            // Crisp curved outer chrome rim
+                            // Razor-sharp outer crystal specular rim
                             drawCircle(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.92f else 0.64f),
-                                        Color(0xFFCCF2FF).copy(alpha = 0.34f),
-                                        if (isSettingsActive) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.18f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.72f else 0.46f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.90f else 0.58f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.16f),
+                                        if (isSettingsActive) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.68f else 0.42f),
                                     ),
                                     start = Offset(0f, 0f),
                                     end = Offset(size.width, size.height),
                                 ),
-                                radius = r - 0.6.dp.toPx(),
-                                style = Stroke(width = 1.15.dp.toPx()),
+                                radius = r - 0.5.dp.toPx(),
+                                style = Stroke(width = 1.0.dp.toPx()),
                             )
                         }
                         .clickable(
@@ -889,21 +900,21 @@ private fun NeoQnCrystalBottomNav(
                 }
             }
 
-            // UNCLIPPED oversized Kototoro + Zangetsu liquid-glass magnifying droplet overlay!
-            // Lives OUTSIDE the clipped left pill so it balloons cleanly ~10dp ABOVE and ~10dp BELOW the dock.
+            // Real Kototoro + Zangetsu water-ripple glass capsule refracting the ACTUAL dock icons
+            // and capsule border lines underneath — ZERO fake duplicate big icon, ZERO background zoom!
             if (lensProgress > 0.01f && leftPillWindowRect.width > 16f && dockRowWindowRect.width > 16f) {
                 val leftWidthPx = leftPillWindowRect.width
                 val slotWidthPx = leftWidthPx / primaryItems.size.toFloat()
-                val dropletWidthPx = (slotWidthPx + with(density) { 30.dp.toPx() }).coerceAtLeast(with(density) { 92.dp.toPx() })
-                val dropletHeightPx = with(density) { 80.dp.toPx() }
+                val dropletWidthPx = (slotWidthPx + with(density) { 20.dp.toPx() }).coerceAtLeast(with(density) { 80.dp.toPx() })
+                val dropletHeightPx = with(density) { 74.dp.toPx() }
                 val dropletWidthDp = with(density) { dropletWidthPx.toDp() }
                 val dropletHeightDp = with(density) { dropletHeightPx.toDp() }
 
                 val slotCenterX = (animatedFraction + 0.5f) * slotWidthPx
                 val dropletLeftInDockPx = (slotCenterX - dropletWidthPx * 0.5f)
                     .coerceIn(
-                        -with(density) { 10.dp.toPx() },
-                        leftWidthPx - dropletWidthPx + with(density) { 10.dp.toPx() },
+                        -with(density) { 6.dp.toPx() },
+                        leftWidthPx - dropletWidthPx + with(density) { 6.dp.toPx() },
                     )
                 val dropletTopInDockPx = (dockRowWindowRect.height - dropletHeightPx) * 0.5f
                 val dropletWindowRect = Rect(
@@ -912,10 +923,14 @@ private fun NeoQnCrystalBottomNav(
                     right = leftPillWindowRect.left + dropletLeftInDockPx + dropletWidthPx,
                     bottom = dockRowWindowRect.top + dropletTopInDockPx + dropletHeightPx,
                 )
-                val hoveredIdx = animatedFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
-                val hoveredItem = primaryItems[hoveredIdx]
-                val dropletScaleX = (0.86f + 0.14f * lensProgress) * (1f + stretchFactor)
-                val dropletScaleY = (0.82f + 0.18f * lensProgress) * (1f - stretchFactor * 0.42f).coerceAtLeast(0.84f)
+                val dropletScaleX = (0.90f + 0.10f * lensProgress) * (1f + stretchFactor)
+                val dropletScaleY = (0.88f + 0.12f * lensProgress) * (1f - stretchFactor * 0.42f).coerceAtLeast(0.90f)
+                val rippleDecayAmp = ((1f - (rippleTimeSec / 1.15f)).coerceIn(0.28f, 1f) + (abs(dragVelocity) / 28f).coerceIn(0f, 0.45f)).coerceIn(0f, 1f)
+                val glassTintArgb = (if (backdropState.hasValidBackdrop) {
+                    glassBaseColor.copy(alpha = liveGlassTintAlpha)
+                } else {
+                    glassBaseColor.copy(alpha = fallbackDockAlpha)
+                }).toArgb()
 
                 Box(
                     modifier = Modifier
@@ -930,58 +945,33 @@ private fun NeoQnCrystalBottomNav(
                         .graphicsLayer {
                             scaleX = dropletScaleX
                             scaleY = dropletScaleY
-                            translationY = -1.5.dp.toPx() * lensProgress
+                            translationY = -0.5.dp.toPx() * lensProgress
                         }
                         .drawBehind {
                             @Suppress("UNUSED_EXPRESSION")
                             backdropVersion
-                            dropletRenderer.drawDroplet(
+                            dropletRenderer.drawWaterLens(
                                 drawScope = this,
+                                context = context,
                                 backdrop = backdropState,
+                                leftPillWindowRect = leftPillWindowRect,
                                 dropletWindowRect = dropletWindowRect,
+                                iconResIds = primaryIconResIds,
+                                animatedFraction = animatedFraction,
                                 progress = lensProgress,
+                                rippleTimeSec = rippleTimeSec,
+                                rippleAmp = rippleDecayAmp,
                                 velocityX = dragVelocity,
                                 accentColor = activeColor,
+                                inactiveColor = inactiveColor,
                                 isLightSurface = isLightSurface,
+                                glassTintArgb = glassTintArgb,
+                                unreadUpdatesCount = unreadUpdatesCount,
+                                updatesTabIndex = 3,
+                                errorColorArgb = errorColorArgb,
                             )
                         },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Magnified crisp hovered icon floating right inside the optical droplet dome!
-                    Box(contentAlignment = Alignment.Center) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            activeColor.copy(alpha = 0.36f * lensProgress),
-                                            Color(0xFFA8ECFF).copy(alpha = 0.14f * lensProgress),
-                                            Color.Transparent,
-                                        )
-                                    )
-                                )
-                        )
-                        Icon(
-                            painter = painterResource(hoveredItem.iconRes),
-                            contentDescription = null,
-                            tint = lerp(
-                                if (isLightSurface) Color(0xFF0F172A) else Color.White,
-                                activeColor,
-                                0.55f,
-                            ).copy(alpha = lensProgress.coerceIn(0f, 1f)),
-                            modifier = Modifier
-                                .size(25.dp)
-                                .graphicsLayer {
-                                    val mag = 0.92f + 0.22f * lensProgress
-                                    scaleX = mag
-                                    scaleY = mag
-                                    translationY = -1.dp.toPx() * lensProgress
-                                },
-                        )
-                    }
-                }
+                )
             }
         }
     }

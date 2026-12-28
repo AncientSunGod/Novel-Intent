@@ -269,11 +269,11 @@ fun Modifier.liquidGlass(
     val rawContainer = MaterialTheme.colorScheme.surfaceContainer
     val liftedSubstrate = if (!isLightSurface && rawContainer.luminance() < 0.08f) {
         val lift = if (exp) {
-            (0.085f + blurFactor * 0.065f).coerceIn(0.07f, 0.16f)
+            (0.025f + blurFactor * 0.020f).coerceIn(0.02f, 0.05f)
         } else {
             (0.065f + blurFactor * 0.055f).coerceIn(0.05f, 0.12f)
         }
-        lerp(rawContainer, if (exp) Color(0xFFD2E4F8) else Color(0xFFB8C9E8), lift)
+        lerp(rawContainer, if (exp) Color(0xFF1E293B) else Color(0xFFB8C9E8), lift)
     } else {
         rawContainer
     }
@@ -317,13 +317,15 @@ fun Modifier.liquidGlass(
         effectiveBorderStyle == "gradient"
     val frostAlpha = if (isLightSurface) {
         (0.18f + blurFactor * 0.16f).coerceIn(0f, 0.34f)
+    } else if (exp) {
+        (0.015f + blurFactor * 0.022f).coerceIn(0f, 0.04f)
     } else {
         (0.048f + blurFactor * 0.082f).coerceIn(0f, 0.14f)
     }
     val sheenColor = when {
-        exp && isLightSurface -> Color.White.copy(alpha = (0.46f + blurFactor * 0.24f).coerceAtMost(0.72f))
-        exp && accentGlow -> Color.White.copy(alpha = (0.16f + blurFactor * 0.12f).coerceAtMost(0.28f))
-        exp -> Color.White.copy(alpha = (0.14f + blurFactor * 0.11f).coerceAtMost(0.26f))
+        exp && isLightSurface -> Color.White.copy(alpha = (0.30f + blurFactor * 0.14f).coerceAtMost(0.46f))
+        exp && accentGlow -> Color.White.copy(alpha = (0.065f + blurFactor * 0.045f).coerceAtMost(0.11f))
+        exp -> Color.White.copy(alpha = (0.055f + blurFactor * 0.040f).coerceAtMost(0.095f))
         accentGlow && isLightSurface -> primary.copy(alpha = (0.07f + blurFactor * 0.06f).coerceAtMost(0.14f))
         accentGlow -> primary.copy(alpha = (0.078f + blurFactor * 0.072f).coerceAtMost(0.15f))
         isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.22f).coerceAtMost(0.56f))
@@ -338,11 +340,11 @@ fun Modifier.liquidGlass(
                 Brush.verticalGradient(
                     colors = listOf(
                         sheenColor,
-                        Color.White.copy(alpha = frostAlpha * 0.42f),
+                        Color.White.copy(alpha = frostAlpha * 0.28f),
                         Color.Transparent,
                     ),
                     startY = 0f,
-                    endY = (size.height * (0.40f + blurFactor * 0.18f)).coerceAtLeast(24.dp.toPx()),
+                    endY = (size.height * (if (exp) 0.28f else (0.40f + blurFactor * 0.18f))).coerceAtLeast(16.dp.toPx()),
                 )
             } else {
                 null
@@ -502,14 +504,14 @@ fun Modifier.liquidGlass(
                 else -> null
             }
 
-            // Soft prismatic edge wash for watery illusion on experimental glass
+            // Subtle prismatic edge wash for clear obsidian crystal glass (no milky white haze)
             val waterySpecularArc = if (exp) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.15f),
-                        Color(0xFFA8ECFF).copy(alpha = if (isLightSurface) 0.12f else 0.06f),
+                        Color.White.copy(alpha = if (isLightSurface) 0.30f else 0.045f),
+                        Color(0xFFA8ECFF).copy(alpha = if (isLightSurface) 0.10f else 0.025f),
                         Color.Transparent,
-                        Color(0xFFD2C4FF).copy(alpha = if (isLightSurface) 0.08f else 0.045f),
+                        Color(0xFFD2C4FF).copy(alpha = if (isLightSurface) 0.07f else 0.020f),
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(size.width, size.height),
@@ -536,7 +538,7 @@ fun Modifier.liquidGlass(
                         outline = innerBevelOutline,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (isLightSurface) 0.42f else 0.18f),
+                                Color.White.copy(alpha = if (isLightSurface) 0.38f else 0.10f),
                                 Color.Transparent,
                             ),
                             startY = 0f,
