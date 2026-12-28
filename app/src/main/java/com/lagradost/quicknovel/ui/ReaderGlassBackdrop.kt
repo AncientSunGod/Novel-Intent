@@ -329,13 +329,12 @@ class FrostedPanelDrawable(
         }
         canvas.drawRect(boundsF, sheenPaint)
 
-        // Kototoro-style watery illusory lens glow tracking finger across the reader pill
+        // Kototoro-style wide watery meniscus sheen + prismatic border glint tracking finger across reader pill
         if (exp && touchStrength > 0.01f && touchX >= 0f && touchY >= 0f) {
-            val minDim = minOf(boundsF.width(), boundsF.height()).coerceAtLeast(32f)
-            val glowRadius = (maxOf(boundsF.width(), boundsF.height()) * 0.42f).coerceIn(72f, 260f)
-            val aCenter = (touchStrength * (if (isSurfaceLight) 110f else 82f)).roundToInt().coerceIn(0, 255)
-            val aCyan = (touchStrength * (if (isSurfaceLight) 56f else 48f)).roundToInt().coerceIn(0, 255)
-            val aAccent = (touchStrength * 36f).roundToInt().coerceIn(0, 255)
+            val glowRadius = (maxOf(boundsF.width(), boundsF.height()) * 0.54f).coerceIn(96f, 320f)
+            val aCenter = (touchStrength * (if (isSurfaceLight) 92f else 66f)).roundToInt().coerceIn(0, 255)
+            val aCyan = (touchStrength * (if (isSurfaceLight) 48f else 38f)).roundToInt().coerceIn(0, 255)
+            val aAccent = (touchStrength * 30f).roundToInt().coerceIn(0, 255)
             lensPaint.shader = RadialGradient(
                 touchX,
                 touchY,
@@ -346,29 +345,47 @@ class FrostedPanelDrawable(
                     ColorUtils.setAlphaComponent(accentColor, aAccent),
                     Color.TRANSPARENT,
                 ),
-                floatArrayOf(0f, 0.34f, 0.68f, 1f),
+                floatArrayOf(0f, 0.36f, 0.72f, 1f),
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRect(boundsF, lensPaint)
 
-            // Crisp prismatic liquid lens bubble ring under finger
-            val ringRadius = (minDim * 0.56f).coerceIn(28f, 58f)
-            lensRingPaint.strokeWidth = (strokeWidthPx * 1.4f).coerceAtLeast(2.2f)
-            lensRingPaint.shader = LinearGradient(
-                touchX - ringRadius,
-                touchY - ringRadius,
-                touchX + ringRadius,
-                touchY + ringRadius,
+            // Sweeping diagonal caustic highlight band spanning the pill height
+            val bandHalfW = (boundsF.width() * 0.24f).coerceIn(58f, 160f)
+            lensPaint.shader = LinearGradient(
+                touchX - bandHalfW,
+                boundsF.top,
+                touchX + bandHalfW,
+                boundsF.bottom,
                 intArrayOf(
-                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 195f).roundToInt().coerceIn(0, 255)),
-                    ColorUtils.setAlphaComponent(0xFF9BE7FF.toInt(), (touchStrength * 135f).roundToInt().coerceIn(0, 255)),
-                    ColorUtils.setAlphaComponent(accentColor, (touchStrength * 105f).roundToInt().coerceIn(0, 255)),
-                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 95f).roundToInt().coerceIn(0, 255)),
+                    Color.TRANSPARENT,
+                    ColorUtils.setAlphaComponent(0xFFB5ECFF.toInt(), (touchStrength * 38f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * (if (isSurfaceLight) 96f else 62f)).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(accentColor, (touchStrength * 34f).roundToInt().coerceIn(0, 255)),
+                    Color.TRANSPARENT,
                 ),
-                floatArrayOf(0f, 0.32f, 0.68f, 1f),
+                floatArrayOf(0f, 0.28f, 0.5f, 0.74f, 1f),
                 Shader.TileMode.CLAMP,
             )
-            canvas.drawCircle(touchX, touchY, ringRadius, lensRingPaint)
+            canvas.drawRect(boundsF, lensPaint)
+
+            // Luminous prismatic rim flare following the touch position along the glass frame
+            val rimRadius = (maxOf(boundsF.width(), boundsF.height()) * 0.44f).coerceIn(88f, 240f)
+            lensRingPaint.strokeWidth = (strokeWidthPx * 1.65f).coerceAtLeast(2.8f)
+            lensRingPaint.shader = RadialGradient(
+                touchX,
+                touchY,
+                rimRadius,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 220f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(0xFF9BE7FF.toInt(), (touchStrength * 145f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(accentColor, (touchStrength * 105f).roundToInt().coerceIn(0, 255)),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.36f, 0.72f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRoundRect(strokeRectF, cornerRadiusPx, cornerRadiusPx, lensRingPaint)
             lensRingPaint.shader = null
         }
 

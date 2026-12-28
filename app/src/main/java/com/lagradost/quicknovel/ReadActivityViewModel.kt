@@ -2161,7 +2161,7 @@ class ReadActivityViewModel : ViewModel() {
 
                         val line = lines[ttsInnerIndex]
                         val lookaheadLines = if (ttsInnerIndex + 1 < lines.size) {
-                            lines.subList(ttsInnerIndex + 1, minOf(lines.size, ttsInnerIndex + 7))
+                            lines.subList(ttsInnerIndex + 1, minOf(lines.size, ttsInnerIndex + 11))
                         } else {
                             emptyList()
                         }

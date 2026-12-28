@@ -661,9 +661,13 @@ class MainActivity : AppCompatActivity() {
             setContent {
                 val unreadUpdatesCount by UpdateCenterStore.unreadCount.collectAsState()
                 CloudStreamThemeAppSettings(renderWallpaperBackdrop = false) {
+                    val backdropProvider = remember {
+                        { mainBinding.homeRoot.findViewById<android.view.View>(R.id.nav_host_fragment) }
+                    }
                     KototoroBottomNav(
                         activeDestinationId = activeNavDestinationId,
                         unreadUpdatesCount = unreadUpdatesCount,
+                        backdropViewProvider = backdropProvider,
                         onSelectDestination = { destinationId ->
                             val controller = navController ?: return@KototoroBottomNav
                             if (controller.currentDestination?.id == destinationId) {

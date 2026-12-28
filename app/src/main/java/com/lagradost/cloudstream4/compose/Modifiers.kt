@@ -176,50 +176,53 @@ fun Modifier.interactiveFrostTouch(
         .drawWithContent {
             drawContent()
             if (glowAlpha > 0.004f && touchOffset != Offset.Unspecified) {
-                val wideRadius = (maxOf(size.width, size.height) * 0.58f).coerceAtLeast(56f)
+                val wideRadius = (maxOf(size.width, size.height) * 0.62f).coerceAtLeast(72f)
                 if (ExperimentalCrystalGlass.ENABLED) {
-                    // Kototoro watery illusory refraction lens glow beneath finger
+                    // Wide liquid-glass meniscus refraction wash spanning the full glass plane
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = glowAlpha * 0.72f),
-                                Color(0xFFB5ECFF).copy(alpha = glowAlpha * 0.34f),
-                                resolvedTint.copy(alpha = glowAlpha * 0.28f),
+                                Color.White.copy(alpha = glowAlpha * 0.56f),
+                                Color(0xFFA8ECFF).copy(alpha = glowAlpha * 0.28f),
+                                resolvedTint.copy(alpha = glowAlpha * 0.22f),
                                 Color.Transparent,
                             ),
                             center = touchOffset,
-                            radius = wideRadius * 0.85f,
+                            radius = wideRadius * 0.92f,
                         )
                     )
-                    // Subtle prismatic liquid lens ring around touch point
-                    val lensRadius = (minOf(size.width, size.height) * 0.52f).coerceIn(28f, 68f)
-                    drawCircle(
+                    // Sweeping diagonal optical caustic band tracking horizontal touch position
+                    val bandWidth = (size.width * 0.42f).coerceIn(72f, 220f)
+                    drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = glowAlpha * 1.10f),
-                                Color(0xFF9BE7FF).copy(alpha = glowAlpha * 0.65f),
-                                resolvedTint.copy(alpha = glowAlpha * 0.55f),
-                                Color.White.copy(alpha = glowAlpha * 0.45f),
-                            ),
-                            start = Offset(touchOffset.x - lensRadius, touchOffset.y - lensRadius),
-                            end = Offset(touchOffset.x + lensRadius, touchOffset.y + lensRadius),
-                        ),
-                        radius = lensRadius,
-                        center = touchOffset,
-                        style = Stroke(width = 1.15.dp.toPx()),
-                    )
-                    // Subtle crisp specular highlight arc along the upper lens edge
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = glowAlpha * 0.78f),
+                                Color.Transparent,
+                                Color(0xFFB5ECFF).copy(alpha = glowAlpha * 0.16f),
+                                Color.White.copy(alpha = glowAlpha * 0.36f),
+                                resolvedTint.copy(alpha = glowAlpha * 0.18f),
                                 Color.Transparent,
                             ),
-                            center = Offset(touchOffset.x - lensRadius * 0.28f, touchOffset.y - lensRadius * 0.32f),
-                            radius = lensRadius * 0.62f,
+                            start = Offset(touchOffset.x - bandWidth, 0f),
+                            end = Offset(touchOffset.x + bandWidth, size.height),
+                        )
+                    )
+                    // Luminous prismatic specular frame glint centered around the touch coordinate
+                    val resolvedShape = shape ?: RoundedCornerShape(16.dp)
+                    val rimOutline = resolvedShape.createOutline(size, layoutDirection, this)
+                    val rimRadius = (maxOf(size.width, size.height) * 0.56f).coerceIn(84f, 260f)
+                    drawOutline(
+                        outline = rimOutline,
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = (glowAlpha * 2.4f).coerceAtMost(0.92f)),
+                                Color(0xFF9BE7FF).copy(alpha = (glowAlpha * 1.5f).coerceAtMost(0.62f)),
+                                resolvedTint.copy(alpha = (glowAlpha * 1.15f).coerceAtMost(0.48f)),
+                                Color.Transparent,
+                            ),
+                            center = touchOffset,
+                            radius = rimRadius,
                         ),
-                        radius = lensRadius * 0.62f,
-                        center = Offset(touchOffset.x - lensRadius * 0.28f, touchOffset.y - lensRadius * 0.32f),
+                        style = Stroke(width = 1.65.dp.toPx()),
                     )
                 } else {
                     drawRect(

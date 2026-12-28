@@ -1057,18 +1057,18 @@ class EdgeTtsSynthesizer {
     private val client: OkHttpClient = OkHttpClient.Builder()
         .dispatcher(
             Dispatcher().apply {
-                maxRequests = 24
-                maxRequestsPerHost = 12
+                maxRequests = 16
+                maxRequestsPerHost = 8
             }
         )
-        .connectionPool(ConnectionPool(8, 60, TimeUnit.SECONDS))
+        .connectionPool(ConnectionPool(8, 120, TimeUnit.SECONDS))
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS)
         .build()
 
-    private val maxCacheEntries = 32
+    private val maxCacheEntries = 64
     private val audioCache: MutableMap<CacheKey, EdgeSynthAudio> = Collections.synchronizedMap(
         object : LinkedHashMap<CacheKey, EdgeSynthAudio>(maxCacheEntries + 2, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, EdgeSynthAudio>?): Boolean {
@@ -1078,9 +1078,10 @@ class EdgeTtsSynthesizer {
     )
 
     private val inFlight = ConcurrentHashMap<CacheKey, CompletableDeferred<ByteArray>>()
+    private val inFlightRequested = ConcurrentHashMap<CacheKey, CompletableDeferred<EdgeSynthAudio>>()
     private val preferredModeByVoice = ConcurrentHashMap<String, EdgeTtsProtocol.SsmlMode>()
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefetchSemaphore = Semaphore(5)
+    private val prefetchSemaphore = Semaphore(4)
 
     fun clearCache() {
         audioCache.clear()
@@ -1108,10 +1109,11 @@ class EdgeTtsSynthesizer {
         val rate = EdgeTtsProtocol.formatEdgeRate(speed)
         val pitchStr = EdgeTtsProtocol.formatEdgePitch(pitch)
         val key = CacheKey(voice, rate, pitchStr, cleaned)
-        if (audioCache.containsKey(key) || inFlight.containsKey(key)) return
+        if (audioCache.containsKey(key) || inFlightRequested.containsKey(key)) return
         prefetchScope.launch {
             prefetchSemaphore.withPermit {
                 try {
+                    if (audioCache.containsKey(key) || inFlightRequested.containsKey(key)) return@withPermit
                     synthesizeWithMeta(cleaned, voice, speed, pitch) { !isActive }
                 } catch (_: Throwable) {
                     // Best-effort prefetch; errors are surfaced when playback actually requests this line
@@ -1208,78 +1210,126 @@ class EdgeTtsSynthesizer {
 
         audioCache[requestedKey]?.let { return@withContext it }
 
-        var lastError: Throwable? = null
-        val voiceChain = buildVoiceFallbackChain(voice)
+        // Deduplicate concurrent synthesis requests for the exact same (voice, rate, pitch, text)
+        // so prefetch, pre-decode, and foreground playback never open redundant WebSockets.
+        val newDeferred = CompletableDeferred<EdgeSynthAudio>()
+        val existingDeferred = inFlightRequested.putIfAbsent(requestedKey, newDeferred)
+        if (existingDeferred != null) {
+            return@withContext awaitEdgeAudioDeferred(existingDeferred, shouldAbort)
+        }
 
-        for (candidateVoice in voiceChain) {
-            val modes = buildModeOrder(candidateVoice)
-            for (mode in modes) {
-                if (shouldAbort()) throw CancellationException("Edge TTS aborted")
-                val serverSpeed = EdgeTtsProtocol.computeServerSynthSpeed(speed, mode)
-                val serverRateStr = EdgeTtsProtocol.formatEdgeRate(serverSpeed)
-                val noProsody = mode == EdgeTtsProtocol.SsmlMode.CANONICAL_NO_PROSODY ||
-                    mode == EdgeTtsProtocol.SsmlMode.SHORT_NO_PROSODY
-                val serverPitchValue = if (noProsody) 1.0f else pitch
-                val serverPitchStr = EdgeTtsProtocol.formatEdgePitch(serverPitchValue)
-                val attemptKey = CacheKey("${candidateVoice}#${mode.name}", serverRateStr, serverPitchStr, cleaned)
+        try {
+            var lastError: Throwable? = null
+            val voiceChain = buildVoiceFallbackChain(voice)
 
-                for (retry in 0..1) {
+            for (candidateVoice in voiceChain) {
+                val modes = buildModeOrder(candidateVoice)
+                for (mode in modes) {
                     if (shouldAbort()) throw CancellationException("Edge TTS aborted")
-                    try {
-                        val bytes = synthesizeOnce(
-                            cacheKey = attemptKey,
-                            voiceForSsml = candidateVoice,
-                            rate = serverRateStr,
-                            pitch = serverPitchStr,
-                            text = cleaned,
-                            mode = mode,
-                            shouldAbort = shouldAbort,
-                        )
-                        val synthAudio = EdgeSynthAudio(
-                            mp3Bytes = bytes,
-                            appliedServerSpeed = serverSpeed,
-                            appliedServerPitch = serverPitchValue,
-                        )
-                        preferredModeByVoice[candidateVoice] = mode
-                        audioCache[requestedKey] = synthAudio
-                        return@withContext synthAudio
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Http403Exception) {
-                        lastError = e
-                        val adjusted = if (retry == 0) {
-                            EdgeTtsDrm.adjustClockSkewFromRfcDate(e.serverDateHeader) ||
-                                EdgeTtsVoiceCatalog.syncClockSkew()
-                        } else {
-                            false
-                        }
-                        if (adjusted) continue
-                        throw e
-                    } catch (e: EdgeRejectedOrEmptyException) {
-                        // Server closed/returned empty audio for this voice/SSML variant;
-                        // immediately move to the next SSML mode or fallback voice without waiting.
-                        lastError = e
-                        break
-                    } catch (e: Throwable) {
-                        lastError = e
-                        if (isOfflineNetworkFailure(e)) {
+                    val serverSpeed = EdgeTtsProtocol.computeServerSynthSpeed(speed, mode)
+                    val serverRateStr = EdgeTtsProtocol.formatEdgeRate(serverSpeed)
+                    val noProsody = mode == EdgeTtsProtocol.SsmlMode.CANONICAL_NO_PROSODY ||
+                        mode == EdgeTtsProtocol.SsmlMode.SHORT_NO_PROSODY
+                    val serverPitchValue = if (noProsody) 1.0f else pitch
+                    val serverPitchStr = EdgeTtsProtocol.formatEdgePitch(serverPitchValue)
+                    val attemptKey = CacheKey("${candidateVoice}#${mode.name}", serverRateStr, serverPitchStr, cleaned)
+
+                    for (retry in 0..1) {
+                        if (shouldAbort()) throw CancellationException("Edge TTS aborted")
+                        try {
+                            val bytes = synthesizeOnce(
+                                cacheKey = attemptKey,
+                                voiceForSsml = candidateVoice,
+                                rate = serverRateStr,
+                                pitch = serverPitchStr,
+                                text = cleaned,
+                                mode = mode,
+                                shouldAbort = shouldAbort,
+                            )
+                            val synthAudio = EdgeSynthAudio(
+                                mp3Bytes = bytes,
+                                appliedServerSpeed = serverSpeed,
+                                appliedServerPitch = serverPitchValue,
+                            )
+                            preferredModeByVoice[candidateVoice] = mode
+                            audioCache[requestedKey] = synthAudio
+                            newDeferred.complete(synthAudio)
+                            return@withContext synthAudio
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Http403Exception) {
+                            lastError = e
+                            val adjusted = if (retry == 0) {
+                                EdgeTtsDrm.adjustClockSkewFromRfcDate(e.serverDateHeader) ||
+                                    EdgeTtsVoiceCatalog.syncClockSkew()
+                            } else {
+                                false
+                            }
+                            if (adjusted) continue
+                            throw e
+                        } catch (e: EdgeRejectedOrEmptyException) {
+                            // Server closed/returned empty audio for this voice/SSML variant;
+                            // immediately move to the next SSML mode or fallback voice without waiting.
+                            lastError = e
+                            break
+                        } catch (e: Throwable) {
+                            lastError = e
+                            if (isOfflineNetworkFailure(e)) {
+                                if (retry == 0 && !shouldAbort()) {
+                                    delay(120)
+                                    continue
+                                }
+                                throw e
+                            }
                             if (retry == 0 && !shouldAbort()) {
-                                delay(150)
+                                delay(60)
                                 continue
                             }
-                            throw e
+                            // Socket/protocol close during this SSML variant: try next mode / fallback voice
+                            break
                         }
-                        if (retry == 0 && !shouldAbort()) {
-                            delay(80)
-                            continue
-                        }
-                        // Socket/protocol close during this SSML variant: try next mode / fallback voice
-                        break
                     }
                 }
             }
+            val finalError = lastError ?: IOException("Edge TTS synthesis failed")
+            throw finalError
+        } catch (t: Throwable) {
+            newDeferred.completeExceptionally(t)
+            throw t
+        } finally {
+            inFlightRequested.remove(requestedKey, newDeferred)
         }
-        throw lastError ?: IOException("Edge TTS synthesis failed")
+    }
+
+    private suspend fun awaitEdgeAudioDeferred(
+        deferred: CompletableDeferred<EdgeSynthAudio>,
+        shouldAbort: () -> Boolean,
+    ): EdgeSynthAudio = withTimeout(12_000L) {
+        val result = CompletableDeferred<EdgeSynthAudio>()
+        coroutineScope {
+            val relay = launch {
+                try {
+                    result.complete(deferred.await())
+                } catch (t: Throwable) {
+                    result.completeExceptionally(t)
+                }
+            }
+            val watcher = launch {
+                while (isActive && !result.isCompleted) {
+                    if (shouldAbort()) {
+                        result.completeExceptionally(CancellationException("Edge TTS aborted"))
+                        break
+                    }
+                    delay(40)
+                }
+            }
+            try {
+                result.await()
+            } finally {
+                watcher.cancel()
+                relay.cancel()
+            }
+        }
     }
 
     private class Http403Exception(
@@ -1446,6 +1496,8 @@ class EdgeTtsSynthesizer {
     fun release() {
         prefetchScope.cancel()
         audioCache.clear()
+        inFlightRequested.values.forEach { it.cancel() }
+        inFlightRequested.clear()
         inFlight.values.forEach { it.cancel() }
         inFlight.clear()
     }

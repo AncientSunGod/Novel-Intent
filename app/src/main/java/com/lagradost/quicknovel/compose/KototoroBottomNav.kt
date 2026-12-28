@@ -1,11 +1,17 @@
 package com.lagradost.quicknovel.compose
 
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Rect as AndroidRect
+import android.graphics.RectF as AndroidRectF
+import android.view.View
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +35,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,17 +49,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +79,7 @@ import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.quicknovel.R
 import com.mihon.presentation.settings.collectAsState
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -143,6 +156,7 @@ fun KototoroBottomNav(
     onSelectDestination: (Int) -> Unit,
     modifier: Modifier = Modifier,
     unreadUpdatesCount: Int = 0,
+    backdropViewProvider: (() -> View?)? = null,
 ) {
     if (ExperimentalCrystalGlass.ENABLED) {
         NeoQnCrystalBottomNav(
@@ -150,6 +164,7 @@ fun KototoroBottomNav(
             onSelectDestination = onSelectDestination,
             modifier = modifier,
             unreadUpdatesCount = unreadUpdatesCount,
+            backdropViewProvider = backdropViewProvider,
         )
     } else {
         KototoroBottomNavLegacy(
@@ -162,12 +177,14 @@ fun KototoroBottomNav(
 }
 
 /**
- * Experimental NeoQN-structured bottom navigation bar:
- * - Left floating Zangetsu frosted-glass pill holding the 4 main tabs (active tab expands to
- *   icon + label pill; inactive tabs stay compact icons).
- * - Right detached circular floating Settings button.
- * - Preserves full horizontal drag gesture across the main pill with a Kototoro-style
- *   watery/illusory magnifying glass drag lens bubble and haptic slot feedback.
+ * Experimental NeoQN-structured bottom navigation bar with genuine Zangetsu frosted-glass
+ * backdrop blur and an unclipped Kototoro/Zangetsu floating liquid-glass magnifying droplet:
+ * - Left floating crystal pill holds Library, Search, History, Updates (active tab expands).
+ * - Right detached circular crystal button opens Settings.
+ * - Touching or dragging immediately pops an oversized 3D glass droplet above and below the
+ *   dock bar with live optical barrel refraction + RGB chromatic dispersion (AGSL RuntimeShader
+ *   on Android 13+; magnified backdrop + prismatic rim fallback on Android 6–12), jelly squash-
+ *   and-stretch physics, icon magnification, magnetic neighbor repulsion, and haptic ticks.
  */
 @Composable
 private fun NeoQnCrystalBottomNav(
@@ -175,12 +192,14 @@ private fun NeoQnCrystalBottomNav(
     onSelectDestination: (Int) -> Unit,
     modifier: Modifier = Modifier,
     unreadUpdatesCount: Int = 0,
+    backdropViewProvider: (() -> View?)? = null,
 ) {
     val settings = rememberAppSettings()
     val glassStyle = LocalGlassStyle.current
     val navbarWidthDp by settings.ui.navbarWidthDp.collectAsState()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val hostView = LocalView.current
 
     val primaryItems = remember { KototoroNavDestinations.take(4) }
     val settingsItem = remember { KototoroNavDestinations.last() }
@@ -194,517 +213,775 @@ private fun NeoQnCrystalBottomNav(
         MaterialTheme.colorScheme.primary
     }
     val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val bgColorArgb = MaterialTheme.colorScheme.background.toArgb()
     val activeContentColor = if (activeColor.luminance() > 0.55f) {
         Color(0xFF0A1220)
     } else {
         Color.White
     }
     val inactiveColor = if (isLightSurface) {
-        Color(0xFF1E293B).copy(alpha = 0.78f)
+        Color(0xFF0F172A).copy(alpha = 0.82f)
     } else {
-        Color.White.copy(alpha = 0.78f)
+        Color.White.copy(alpha = 0.84f)
     }
 
-    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.05f
-    val dockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.42f + blurBoost).coerceIn(0.20f, 0.48f)
+    val blurPercent = glassStyle.glassBlurPercent.coerceIn(0, 100)
+    val captureBlurRadius = ((blurPercent / 100f) * 8f + 3f).roundToInt().coerceIn(3, 11)
+    val liveGlassTintAlpha = if (isLightSurface) 0.44f else 0.36f
+    val fallbackDockAlpha = if (glassStyle.hasWallpaper) {
+        (glassStyle.containerAlpha * 0.40f).coerceIn(0.20f, 0.46f)
     } else {
-        (glassStyle.containerAlpha * 0.66f + blurBoost * 0.5f).coerceIn(0.34f, 0.72f)
+        (glassStyle.containerAlpha * 0.56f).coerceIn(0.32f, 0.64f)
+    }
+    val glassBaseColor = if (isLightSurface) {
+        Color(0xFFF6F9FF)
+    } else {
+        lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF1A2232), 0.35f)
     }
 
+    // Live optical backdrop & droplet renderer (stable across provider lambda recompositions)
+    val hasBackdropProvider = backdropViewProvider != null
+    val currentBackdropProvider = androidx.compose.runtime.rememberUpdatedState(backdropViewProvider)
+    val backdropState = remember(hasBackdropProvider) {
+        if (hasBackdropProvider) {
+            LiquidGlassBackdropState { currentBackdropProvider.value?.invoke() }
+        } else {
+            LiquidGlassBackdropState(null)
+        }
+    }
+    val dropletRenderer = remember { LiquidDropletRenderer() }
+    val blurBitmapPaint = remember { AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG) }
+    val dockSrcRect = remember { AndroidRect() }
+    val dockDstRect = remember { AndroidRectF() }
+    val settingsSrcRect = remember { AndroidRect() }
+    val settingsDstRect = remember { AndroidRectF() }
+
+    DisposableEffect(backdropState) {
+        backdropState.attachObserver()
+        onDispose { backdropState.release() }
+    }
+
+    var isHeld by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragFraction by remember { mutableFloatStateOf(settledMainSlot.coerceAtLeast(0).toFloat()) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) }
+    var lastHapticSlot by remember { mutableIntStateOf(settledMainSlot.coerceAtLeast(0)) }
+
+    var dockRowWindowRect by remember { mutableStateOf(Rect.Zero) }
+    var leftPillWindowRect by remember { mutableStateOf(Rect.Zero) }
+    var settingsWindowRect by remember { mutableStateOf(Rect.Zero) }
+
+    // Actual pixel bounds of each tab inside the left pill so taps on expanded/compact tabs hit-test accurately.
+    val tabBoundsLeft = remember { FloatArray(4) }
+    val tabBoundsRight = remember { FloatArray(4) }
+
+    val lensActive = isHeld || isDragging
+
+    // Refresh backdrop immediately after destination switch and periodically while dirty/dragging.
+    LaunchedEffect(activeDestinationId, backdropState, blurPercent, bgColorArgb) {
+        if (backdropViewProvider == null || glassStyle.performanceMode) return@LaunchedEffect
+        backdropState.markDirty()
+        delay(60L)
+        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = true, force = true)
+        delay(220L)
+        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadius, isInteractive = true, force = true)
+    }
+
+    LaunchedEffect(backdropState, lensActive, bgColorArgb, captureBlurRadius, glassStyle.performanceMode) {
+        if (backdropViewProvider == null || glassStyle.performanceMode) return@LaunchedEffect
+        while (true) {
+            backdropState.captureIfNeeded(
+                anchorView = hostView,
+                backgroundColorArgb = bgColorArgb,
+                blurRadius = captureBlurRadius,
+                isInteractive = lensActive,
+                force = false,
+            )
+            delay(if (lensActive) 32L else 96L)
+        }
+    }
+
+    val animatedFraction by animateFloatAsState(
+        targetValue = if (lensActive) dragFraction else settledMainSlot.coerceAtLeast(0).toFloat(),
+        animationSpec = if (lensActive || glassStyle.performanceMode) {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessHigh,
+            )
+        } else {
+            spring(
+                dampingRatio = 0.78f,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        },
+        label = "NeoQnNavDragFraction",
+    )
+
+    val lensProgress by animateFloatAsState(
+        targetValue = if (lensActive) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = if (lensActive) 0.56f else 0.74f,
+            stiffness = if (lensActive) 390f else 320f,
+        ),
+        label = "KototoroLiquidDropletProgress",
+    )
+
+    val stretchFactor by animateFloatAsState(
+        targetValue = if (isDragging && !glassStyle.performanceMode) {
+            (abs(dragVelocity) / 22f).coerceIn(0f, 0.22f)
+        } else {
+            0f
+        },
+        animationSpec = spring(
+            dampingRatio = 0.52f,
+            stiffness = 340f,
+        ),
+        label = "KototoroLiquidDropletStretch",
+    )
+
+    val dockScale by animateFloatAsState(
+        targetValue = if (lensActive && !glassStyle.performanceMode) 0.982f else 1f,
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
+        label = "NeoQnDockPressScale",
+    )
+
+    // Pre-read backdrop version so Compose invalidates the dock/droplet layers smoothly.
+    val backdropVersion = backdropState.version
+
+    // Generous top headroom so the oversized 80dp floating droplet pops cleanly above the 60dp dock.
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(bottom = 10.dp),
-        contentAlignment = Alignment.Center,
+            .padding(top = 18.dp, bottom = 10.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
         val widthModifier = if (navbarWidthDp >= 415) {
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 12.dp)
         } else {
             Modifier
                 .widthIn(max = navbarWidthDp.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 12.dp)
         }
 
-        Row(
-            modifier = widthModifier.height(64.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // Outer unclipped overlay container so the floating Kototoro droplet can overflow above & below!
+        Box(
+            modifier = widthModifier
+                .height(60.dp)
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInWindow()
+                    dockRowWindowRect = Rect(
+                        offset = pos,
+                        size = androidx.compose.ui.geometry.Size(
+                            coords.size.width.toFloat(),
+                            coords.size.height.toFloat(),
+                        ),
+                    )
+                },
         ) {
-            // Left floating crystal pill containing Library / Search / History / Updates
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .liquidGlass(
-                        shape = CircleShape,
-                        containerAlpha = dockAlpha,
-                        tint = activeColor.copy(alpha = 0.05f),
-                        borderAlpha = maxOf(glassStyle.borderAlpha, 0.26f),
-                        accentGlow = true,
-                    )
-                    .interactiveFrostTouch(
-                        shape = CircleShape,
-                        spotlightColor = activeColor,
-                    ),
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val totalWidthPx = with(density) { maxWidth.toPx() }
-                val tabCount = primaryItems.size
-                val slotWidthDp = maxWidth / tabCount
-                val slotWidthPx = totalWidthPx / tabCount
-
-                var isDragging by remember { mutableStateOf(false) }
-                var dragX by remember { mutableFloatStateOf(0f) }
-                var dragFraction by remember { mutableFloatStateOf(settledMainSlot.coerceAtLeast(0).toFloat()) }
-                var dragVelocity by remember { mutableFloatStateOf(0f) }
-                var lastHapticSlot by remember { mutableIntStateOf(settledMainSlot.coerceAtLeast(0)) }
-
-                val animatedFraction by animateFloatAsState(
-                    targetValue = if (isDragging) dragFraction else settledMainSlot.coerceAtLeast(0).toFloat(),
-                    animationSpec = if (isDragging || glassStyle.performanceMode) {
-                        spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessHigh,
-                        )
-                    } else {
-                        spring(
-                            dampingRatio = 0.78f,
-                            stiffness = Spring.StiffnessMediumLow,
-                        )
-                    },
-                    label = "NeoQnNavDragFraction",
-                )
-
-                val lensProgress by animateFloatAsState(
-                    targetValue = if (isDragging) 1f else 0f,
-                    animationSpec = spring(
-                        dampingRatio = 0.72f,
-                        stiffness = if (isDragging) Spring.StiffnessMedium else Spring.StiffnessMediumLow,
-                    ),
-                    label = "KototoroWateryLensProgress",
-                )
-
-                val stretchFactor by animateFloatAsState(
-                    targetValue = if (isDragging && !glassStyle.performanceMode) {
-                        (abs(dragVelocity) / 28f).coerceIn(0f, 0.16f)
-                    } else {
-                        0f
-                    },
-                    animationSpec = spring(
-                        dampingRatio = 0.62f,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "KototoroWateryLensStretch",
-                )
-
-                // Compute smooth per-tab weights: active tab expands into NeoQN icon+label pill
-                // when settled; smoothly normalizes to equal slots while dragging so the lens
-                // lines up precisely over every icon.
-                val weightList = primaryItems.indices.map { idx ->
-                    val targetWeight = when {
-                        isDragging || settledMainSlot < 0 -> 1f
-                        idx == settledMainSlot -> 2.15f
-                        else -> 0.88f
-                    }
-                    val animated by animateFloatAsState(
-                        targetValue = targetWeight,
-                        animationSpec = if (glassStyle.performanceMode) {
-                            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-                        } else {
-                            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
-                        },
-                        label = "NeoQnTabWeight_$idx",
-                    )
-                    animated
-                }
-
-                Box(
+                // Left floating Zangetsu frosted-glass pill containing Library / Search / History / Updates
+                BoxWithConstraints(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(tabCount, totalWidthPx, glassStyle.tactileResponse) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { startOffset ->
-                                    dragX = startOffset.x.coerceIn(0f, totalWidthPx)
-                                    val nextFraction = kototoroNavFractionForOffset(
-                                        offsetX = dragX,
-                                        totalWidthPx = totalWidthPx,
-                                        tabCount = tabCount,
-                                    )
-                                    dragFraction = nextFraction
-                                    dragVelocity = 0f
-                                    isDragging = true
-                                    val slot = nextFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
-                                    if (slot != lastHapticSlot) {
-                                        lastHapticSlot = slot
-                                        if (glassStyle.tactileResponse) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                    }
-                                },
-                                onHorizontalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragX = (dragX + dragAmount).coerceIn(0f, totalWidthPx)
-                                    dragVelocity = dragVelocity * 0.55f + dragAmount * 0.45f
-                                    val nextFraction = kototoroNavFractionForOffset(
-                                        offsetX = dragX,
-                                        totalWidthPx = totalWidthPx,
-                                        tabCount = tabCount,
-                                    )
-                                    dragFraction = nextFraction
-                                    val slot = nextFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
-                                    if (slot != lastHapticSlot) {
-                                        lastHapticSlot = slot
-                                        if (glassStyle.tactileResponse) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                    }
-                                },
-                                onDragEnd = {
-                                    val targetIndex = dragFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
-                                    isDragging = false
-                                    dragVelocity = 0f
-                                    lastHapticSlot = targetIndex
-                                    onSelectDestination(primaryItems[targetIndex].destinationId)
-                                },
-                                onDragCancel = {
-                                    isDragging = false
-                                    dragVelocity = 0f
-                                },
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = dockScale
+                            scaleY = dockScale
+                        }
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInWindow()
+                            leftPillWindowRect = Rect(
+                                offset = pos,
+                                size = androidx.compose.ui.geometry.Size(
+                                    coords.size.width.toFloat(),
+                                    coords.size.height.toFloat(),
+                                ),
+                            )
+                        }
+                        .clip(CircleShape)
+                        .drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropVersion
+                            val corner = size.height / 2f
+                            if (backdropState.hasValidBackdrop && !glassStyle.performanceMode) {
+                                drawLiveFrostedBackdropSlice(
+                                    backdrop = backdropState,
+                                    windowRect = leftPillWindowRect,
+                                    bitmapPaint = blurBitmapPaint,
+                                    srcRect = dockSrcRect,
+                                    dstRect = dockDstRect,
+                                )
+                                drawRoundRect(
+                                    color = glassBaseColor.copy(alpha = liveGlassTintAlpha),
+                                    cornerRadius = CornerRadius(corner, corner),
+                                )
+                            } else {
+                                drawRoundRect(
+                                    color = glassBaseColor.copy(alpha = fallbackDockAlpha),
+                                    cornerRadius = CornerRadius(corner, corner),
+                                )
+                            }
+                            // Subtle Zangetsu diagonal crystal sheen
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.44f else 0.16f),
+                                        Color(0xFFA8ECFF).copy(alpha = if (isLightSurface) 0.16f else 0.06f),
+                                        Color.Transparent,
+                                        activeColor.copy(alpha = if (isLightSurface) 0.08f else 0.06f),
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height),
+                                ),
+                                cornerRadius = CornerRadius(corner, corner),
+                            )
+                            // Top dome specular wash
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.56f else 0.22f),
+                                        Color.Transparent,
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height * 0.48f,
+                                ),
+                                cornerRadius = CornerRadius(corner, corner),
+                            )
+                            // Crisp outer curved chrome specular rim
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.90f else 0.62f),
+                                        Color(0xFFCCF2FF).copy(alpha = if (isLightSurface) 0.56f else 0.30f),
+                                        activeColor.copy(alpha = 0.20f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.42f else 0.16f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.72f else 0.44f),
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height),
+                                ),
+                                cornerRadius = CornerRadius(corner, corner),
+                                style = Stroke(width = 1.15.dp.toPx()),
+                            )
+                            // Recessed hairline inner bevel
+                            val inset = 1.6.dp.toPx()
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.48f else 0.20f),
+                                        Color.Transparent,
+                                    ),
+                                    startY = inset,
+                                    endY = size.height * 0.44f,
+                                ),
+                                topLeft = Offset(inset, inset),
+                                size = androidx.compose.ui.geometry.Size(
+                                    (size.width - inset * 2f).coerceAtLeast(0f),
+                                    (size.height - inset * 2f).coerceAtLeast(0f),
+                                ),
+                                cornerRadius = CornerRadius(corner - inset, corner - inset),
+                                style = Stroke(width = 0.7.dp.toPx()),
                             )
                         },
                 ) {
-                    // Tab row (NeoQN expanding active pill + compact inactive icons)
-                    Row(
+                    val totalWidthPx = with(density) { maxWidth.toPx() }
+                    val tabCount = primaryItems.size
+                    val slotWidthDp = maxWidth / tabCount
+                    val slotWidthPx = totalWidthPx / tabCount
+                    val touchSlopPx = with(density) { 6.dp.toPx() }
+
+                    // Active tab expands generously (3.05f vs 0.72f) so full "Library"/"Updates"
+                    // labels never clip even on narrow screens with enlarged system font scales.
+                    val weightList = primaryItems.indices.map { idx ->
+                        val targetWeight = when {
+                            lensActive || settledMainSlot < 0 -> 1f
+                            idx == settledMainSlot -> 3.05f
+                            else -> 0.72f
+                        }
+                        val animated by animateFloatAsState(
+                            targetValue = targetWeight,
+                            animationSpec = if (glassStyle.performanceMode) {
+                                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+                            } else {
+                                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                            },
+                            label = "NeoQnTabWeight_$idx",
+                        )
+                        animated
+                    }
+
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        primaryItems.forEachIndexed { index, item ->
-                            val isSelected = !isDragging && index == settledMainSlot
-                            val proximity = if (isDragging) {
-                                (1f - abs(animatedFraction - index)).coerceIn(0f, 1f)
-                            } else if (isSelected) {
-                                1f
-                            } else {
-                                0f
-                            }
-                            val activePillProgress by animateFloatAsState(
-                                targetValue = if (isSelected) 1f else 0f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.80f,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                                label = "NeoQnActivePill_$index",
-                            )
-                            val tint = when {
-                                isDragging -> lerp(inactiveColor, activeColor, proximity)
-                                isSelected -> activeContentColor
-                                else -> inactiveColor
-                            }
-                            val interactionSource = remember { MutableInteractionSource() }
+                            .pointerInput(tabCount, totalWidthPx, glassStyle.tactileResponse, settledMainSlot) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val startX = down.position.x.coerceIn(0f, totalWidthPx)
+                                    val initialTappedSlot = (0 until tabCount).firstOrNull { idx ->
+                                        tabBoundsRight[idx] > tabBoundsLeft[idx] &&
+                                            startX >= tabBoundsLeft[idx] &&
+                                            startX <= tabBoundsRight[idx]
+                                    } ?: kototoroNavSlotIndexForOffset(startX, totalWidthPx, tabCount)
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(weightList[index])
-                                    .fillMaxHeight()
-                                    .padding(vertical = 7.dp, horizontal = 2.dp)
-                                    .graphicsLayer {
-                                        val iconLift = if (isDragging) proximity * 0.16f else 0f
-                                        scaleX = 1f + iconLift
-                                        scaleY = 1f + iconLift
+                                    dragX = startX
+                                    dragFraction = initialTappedSlot.toFloat()
+                                    dragVelocity = 0f
+                                    isHeld = true
+                                    isDragging = false
+                                    lastHapticSlot = initialTappedSlot
+                                    backdropState.markDirty()
+                                    if (glassStyle.tactileResponse) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    .clip(CircleShape)
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null,
-                                    ) {
-                                        if (glassStyle.tactileResponse) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                                    var movedBeyondSlop = false
+                                    var prevX = startX
+                                    var cancelled = false
+
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val pointer = event.changes.firstOrNull { it.id == down.id }
+                                        if (pointer == null) {
+                                            cancelled = true
+                                            break
                                         }
-                                        lastHapticSlot = index
-                                        onSelectDestination(item.destinationId)
-                                    }
-                                    .drawBehind {
-                                        if (activePillProgress > 0.02f) {
-                                            val corner = size.height / 2f
-                                            // NeoQN vivid crystal pill behind active icon + label
-                                            drawRoundRect(
-                                                brush = Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        activeColor.copy(alpha = 0.96f * activePillProgress),
-                                                        lerp(activeColor, Color(0xFF0B1220), 0.14f)
-                                                            .copy(alpha = 0.90f * activePillProgress),
-                                                    )
-                                                ),
-                                                cornerRadius = CornerRadius(corner, corner),
-                                            )
-                                            // Top luminous liquid-glass highlight sheen
-                                            drawRoundRect(
-                                                brush = Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = 0.42f * activePillProgress),
-                                                        Color.White.copy(alpha = 0.06f * activePillProgress),
-                                                        Color.Transparent,
-                                                    ),
-                                                    startY = 0f,
-                                                    endY = size.height * 0.55f,
-                                                ),
-                                                cornerRadius = CornerRadius(corner, corner),
-                                            )
-                                            // Crisp specular rim highlight
-                                            drawRoundRect(
-                                                brush = Brush.linearGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = 0.62f * activePillProgress),
-                                                        Color(0xFFB8ECFF).copy(alpha = 0.30f * activePillProgress),
-                                                        Color.White.copy(alpha = 0.16f * activePillProgress),
-                                                    )
-                                                ),
-                                                cornerRadius = CornerRadius(corner, corner),
-                                                style = Stroke(width = 1.dp.toPx()),
-                                            )
+                                        if (!pointer.pressed) {
+                                            break
                                         }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(horizontal = if (activePillProgress > 0.2f) 10.dp else 0.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        if (isDragging && proximity > 0.20f) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(30.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        Brush.radialGradient(
-                                                            colors = listOf(
-                                                                activeColor.copy(alpha = 0.28f * proximity),
-                                                                Color.Transparent,
-                                                            )
-                                                        )
-                                                    )
-                                            )
+                                        val currX = pointer.position.x.coerceIn(0f, totalWidthPx)
+                                        val dx = currX - prevX
+                                        prevX = currX
+                                        if (!movedBeyondSlop && abs(currX - startX) > touchSlopPx) {
+                                            movedBeyondSlop = true
+                                            isDragging = true
                                         }
-                                        Icon(
-                                            painter = painterResource(item.iconRes),
-                                            contentDescription = stringResource(item.labelRes),
-                                            tint = tint,
-                                            modifier = Modifier.size(21.dp),
-                                        )
-                                        if (item.destinationId == R.id.navigation_updates && unreadUpdatesCount > 0) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .offset(x = 7.dp, y = (-5).dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.error)
-                                                    .border(
-                                                        width = 1.dp,
-                                                        color = if (isSelected) activeColor else MaterialTheme.colorScheme.surfaceContainer,
-                                                        shape = CircleShape,
-                                                    )
-                                                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    text = if (unreadUpdatesCount > 99) "99+" else unreadUpdatesCount.toString(),
-                                                    color = MaterialTheme.colorScheme.onError,
-                                                    fontSize = 8.sp,
-                                                    lineHeight = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
+                                        if (movedBeyondSlop) {
+                                            pointer.consume()
+                                            dragX = currX
+                                            dragVelocity = dragVelocity * 0.52f + dx * 0.48f
+                                            val nextFraction = kototoroNavFractionForOffset(
+                                                offsetX = currX,
+                                                totalWidthPx = totalWidthPx,
+                                                tabCount = tabCount,
+                                            )
+                                            dragFraction = nextFraction
+                                            val slot = nextFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
+                                            if (slot != lastHapticSlot) {
+                                                lastHapticSlot = slot
+                                                if (glassStyle.tactileResponse) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
                                             }
                                         }
                                     }
-                                    if (activePillProgress > 0.18f) {
-                                        Spacer(modifier = Modifier.width((6f * activePillProgress).dp))
-                                        Text(
-                                            text = stringResource(item.labelRes),
-                                            color = tint.copy(alpha = activePillProgress),
-                                            fontSize = 13.sp,
-                                            lineHeight = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Clip,
-                                            modifier = Modifier.graphicsLayer {
-                                                alpha = activePillProgress
-                                            },
-                                        )
+
+                                    val finalSlot = if (movedBeyondSlop) {
+                                        dragFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
+                                    } else {
+                                        initialTappedSlot.coerceIn(0, primaryItems.lastIndex)
+                                    }
+                                    isHeld = false
+                                    isDragging = false
+                                    dragVelocity = 0f
+                                    if (!cancelled) {
+                                        lastHapticSlot = finalSlot
+                                        onSelectDestination(primaryItems[finalSlot].destinationId)
+                                    }
+                                }
+                            },
+                    ) {
+                        // Tab row (NeoQN expanding active pill + compact inactive icons)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            primaryItems.forEachIndexed { index, item ->
+                                val isSelected = !lensActive && index == settledMainSlot
+                                val distFromLens = animatedFraction - index
+                                val proximity = if (lensActive) {
+                                    (1f - abs(distFromLens)).coerceIn(0f, 1f)
+                                } else if (isSelected) {
+                                    1f
+                                } else {
+                                    0f
+                                }
+                                // Magnetic neighbor repulsion as the giant liquid droplet glides past
+                                val repelPx = if (lensProgress > 0.05f && abs(distFromLens) in 0.25f..1.45f) {
+                                    val dir = if (distFromLens > 0f) -1f else 1f
+                                    val falloff = (1f - (abs(distFromLens) - 0.25f) / 1.2f).coerceIn(0f, 1f)
+                                    with(density) { (dir * 5.dp.toPx() * falloff * lensProgress) }
+                                } else {
+                                    0f
+                                }
+                                val activePillProgress by animateFloatAsState(
+                                    targetValue = if (isSelected) 1f else 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.80f,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                    label = "NeoQnActivePill_$index",
+                                )
+                                val tint = when {
+                                    lensActive -> lerp(inactiveColor.copy(alpha = 0.72f), activeColor, proximity * 0.4f)
+                                    isSelected -> activeContentColor
+                                    else -> inactiveColor
+                                }
+                                // Softly fade underlying dock icon right beneath the floating magnifying droplet
+                                val baseIconAlpha = if (lensProgress > 0.05f) {
+                                    (1f - proximity * lensProgress * 0.85f).coerceIn(0.15f, 1f)
+                                } else {
+                                    1f
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(weightList[index])
+                                        .fillMaxHeight()
+                                        .padding(vertical = 6.dp, horizontal = 1.dp)
+                                        .onGloballyPositioned { coords ->
+                                            val leftX = coords.positionInWindow().x - leftPillWindowRect.left
+                                            tabBoundsLeft[index] = leftX
+                                            tabBoundsRight[index] = leftX + coords.size.width
+                                        }
+                                        .graphicsLayer {
+                                            translationX = repelPx
+                                            alpha = if (isSelected) 1f else baseIconAlpha
+                                        }
+                                        .clip(CircleShape)
+                                        .drawBehind {
+                                            if (activePillProgress > 0.02f) {
+                                                val corner = size.height / 2f
+                                                // NeoQN vivid crystal pill behind active icon + label
+                                                drawRoundRect(
+                                                    brush = Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            activeColor.copy(alpha = 0.96f * activePillProgress),
+                                                            lerp(activeColor, Color(0xFF0B1220), 0.16f)
+                                                                .copy(alpha = 0.92f * activePillProgress),
+                                                        )
+                                                    ),
+                                                    cornerRadius = CornerRadius(corner, corner),
+                                                )
+                                                // Top luminous liquid-glass highlight sheen
+                                                drawRoundRect(
+                                                    brush = Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.46f * activePillProgress),
+                                                            Color.White.copy(alpha = 0.06f * activePillProgress),
+                                                            Color.Transparent,
+                                                        ),
+                                                        startY = 0f,
+                                                        endY = size.height * 0.56f,
+                                                    ),
+                                                    cornerRadius = CornerRadius(corner, corner),
+                                                )
+                                                // Crisp specular rim highlight
+                                                drawRoundRect(
+                                                    brush = Brush.linearGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.72f * activePillProgress),
+                                                            Color(0xFFB8ECFF).copy(alpha = 0.34f * activePillProgress),
+                                                            Color.White.copy(alpha = 0.18f * activePillProgress),
+                                                        )
+                                                    ),
+                                                    cornerRadius = CornerRadius(corner, corner),
+                                                    style = Stroke(width = 1.dp.toPx()),
+                                                )
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(
+                                            horizontal = if (activePillProgress > 0.2f) 6.dp else 0.dp
+                                        ),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = painterResource(item.iconRes),
+                                                contentDescription = stringResource(item.labelRes),
+                                                tint = tint,
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                            if (item.destinationId == R.id.navigation_updates && unreadUpdatesCount > 0) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .offset(x = 7.dp, y = (-5).dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.error)
+                                                        .border(
+                                                            width = 1.dp,
+                                                            color = if (isSelected) activeColor else MaterialTheme.colorScheme.surfaceContainer,
+                                                            shape = CircleShape,
+                                                        )
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = if (unreadUpdatesCount > 99) "99+" else unreadUpdatesCount.toString(),
+                                                        color = MaterialTheme.colorScheme.onError,
+                                                        fontSize = 8.sp,
+                                                        lineHeight = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (activePillProgress > 0.22f) {
+                                            Spacer(modifier = Modifier.width((4f * activePillProgress).dp))
+                                            Text(
+                                                text = stringResource(item.labelRes),
+                                                color = tint.copy(alpha = activePillProgress),
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 13.sp,
+                                                letterSpacing = (-0.25).sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.graphicsLayer {
+                                                    alpha = activePillProgress
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                }
 
-                    // Kototoro watery / illusory magnifying crystal drag lens overlay
-                    if (lensProgress > 0.01f) {
-                        val lensWidthDp = (slotWidthDp + 4.dp).coerceAtLeast(60.dp)
-                        val lensInsetPx = with(density) { 2.dp.toPx() }
-                        val lensOffsetX = (animatedFraction * slotWidthPx - lensInsetPx).roundToInt()
+                // Right detached circular floating Settings button (NeoQN style + Zangetsu live blur glass)
+                val settingsInteraction = remember { MutableInteractionSource() }
+                val settingsGlow by animateFloatAsState(
+                    targetValue = if (isSettingsActive) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+                    label = "NeoQnSettingsGlow",
+                )
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .glassPressScale(settingsInteraction, pressedScale = 0.90f)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInWindow()
+                            settingsWindowRect = Rect(
+                                offset = pos,
+                                size = androidx.compose.ui.geometry.Size(
+                                    coords.size.width.toFloat(),
+                                    coords.size.height.toFloat(),
+                                ),
+                            )
+                        }
+                        .clip(CircleShape)
+                        .drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropVersion
+                            val r = size.minDimension / 2f
+                            if (backdropState.hasValidBackdrop && !glassStyle.performanceMode) {
+                                drawLiveFrostedBackdropSlice(
+                                    backdrop = backdropState,
+                                    windowRect = settingsWindowRect,
+                                    bitmapPaint = blurBitmapPaint,
+                                    srcRect = settingsSrcRect,
+                                    dstRect = settingsDstRect,
+                                )
+                                drawCircle(
+                                    color = glassBaseColor.copy(alpha = liveGlassTintAlpha),
+                                    radius = r,
+                                )
+                            } else {
+                                drawCircle(
+                                    color = glassBaseColor.copy(alpha = fallbackDockAlpha),
+                                    radius = r,
+                                )
+                            }
+                            // Zangetsu upper sheen
+                            drawCircle(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.56f else 0.24f),
+                                        Color.Transparent,
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height * 0.55f,
+                                ),
+                                radius = r,
+                            )
+                            // Active inner accent sphere when Settings tab selected
+                            if (settingsGlow > 0.02f) {
+                                val pad = 6.dp.toPx()
+                                val innerRadius = (r - pad).coerceAtLeast(8f)
+                                drawCircle(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            activeColor.copy(alpha = 0.96f * settingsGlow),
+                                            lerp(activeColor, Color(0xFF0B1220), 0.16f)
+                                                .copy(alpha = 0.90f * settingsGlow),
+                                        )
+                                    ),
+                                    radius = innerRadius,
+                                )
+                                drawCircle(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.44f * settingsGlow),
+                                            Color.Transparent,
+                                        ),
+                                        startY = pad,
+                                        endY = size.height * 0.52f,
+                                    ),
+                                    radius = innerRadius,
+                                )
+                            }
+                            // Crisp curved outer chrome rim
+                            drawCircle(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.92f else 0.64f),
+                                        Color(0xFFCCF2FF).copy(alpha = 0.34f),
+                                        if (isSettingsActive) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.18f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.72f else 0.46f),
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height),
+                                ),
+                                radius = r - 0.6.dp.toPx(),
+                                style = Stroke(width = 1.15.dp.toPx()),
+                            )
+                        }
+                        .clickable(
+                            interactionSource = settingsInteraction,
+                            indication = null,
+                        ) {
+                            if (glassStyle.tactileResponse) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelectDestination(settingsItem.destinationId)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(settingsItem.iconRes),
+                        contentDescription = stringResource(settingsItem.labelRes),
+                        tint = lerp(inactiveColor, activeContentColor, settingsGlow),
+                        modifier = Modifier
+                            .size(23.dp)
+                            .graphicsLayer {
+                                val s = 1f + 0.08f * settingsGlow
+                                scaleX = s
+                                scaleY = s
+                            },
+                    )
+                }
+            }
 
+            // UNCLIPPED oversized Kototoro + Zangetsu liquid-glass magnifying droplet overlay!
+            // Lives OUTSIDE the clipped left pill so it balloons cleanly ~10dp ABOVE and ~10dp BELOW the dock.
+            if (lensProgress > 0.01f && leftPillWindowRect.width > 16f && dockRowWindowRect.width > 16f) {
+                val leftWidthPx = leftPillWindowRect.width
+                val slotWidthPx = leftWidthPx / primaryItems.size.toFloat()
+                val dropletWidthPx = (slotWidthPx + with(density) { 30.dp.toPx() }).coerceAtLeast(with(density) { 92.dp.toPx() })
+                val dropletHeightPx = with(density) { 80.dp.toPx() }
+                val dropletWidthDp = with(density) { dropletWidthPx.toDp() }
+                val dropletHeightDp = with(density) { dropletHeightPx.toDp() }
+
+                val slotCenterX = (animatedFraction + 0.5f) * slotWidthPx
+                val dropletLeftInDockPx = (slotCenterX - dropletWidthPx * 0.5f)
+                    .coerceIn(
+                        -with(density) { 10.dp.toPx() },
+                        leftWidthPx - dropletWidthPx + with(density) { 10.dp.toPx() },
+                    )
+                val dropletTopInDockPx = (dockRowWindowRect.height - dropletHeightPx) * 0.5f
+                val dropletWindowRect = Rect(
+                    left = leftPillWindowRect.left + dropletLeftInDockPx,
+                    top = dockRowWindowRect.top + dropletTopInDockPx,
+                    right = leftPillWindowRect.left + dropletLeftInDockPx + dropletWidthPx,
+                    bottom = dockRowWindowRect.top + dropletTopInDockPx + dropletHeightPx,
+                )
+                val hoveredIdx = animatedFraction.roundToInt().coerceIn(0, primaryItems.lastIndex)
+                val hoveredItem = primaryItems[hoveredIdx]
+                val dropletScaleX = (0.86f + 0.14f * lensProgress) * (1f + stretchFactor)
+                val dropletScaleY = (0.82f + 0.18f * lensProgress) * (1f - stretchFactor * 0.42f).coerceAtLeast(0.84f)
+
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = dropletLeftInDockPx.roundToInt(),
+                                y = dropletTopInDockPx.roundToInt(),
+                            )
+                        }
+                        .width(dropletWidthDp)
+                        .height(dropletHeightDp)
+                        .graphicsLayer {
+                            scaleX = dropletScaleX
+                            scaleY = dropletScaleY
+                            translationY = -1.5.dp.toPx() * lensProgress
+                        }
+                        .drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropVersion
+                            dropletRenderer.drawDroplet(
+                                drawScope = this,
+                                backdrop = backdropState,
+                                dropletWindowRect = dropletWindowRect,
+                                progress = lensProgress,
+                                velocityX = dragVelocity,
+                                accentColor = activeColor,
+                                isLightSurface = isLightSurface,
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Magnified crisp hovered icon floating right inside the optical droplet dome!
+                    Box(contentAlignment = Alignment.Center) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .offset { IntOffset(x = lensOffsetX, y = 0) }
-                                .width(lensWidthDp)
-                                .height(54.dp)
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            activeColor.copy(alpha = 0.36f * lensProgress),
+                                            Color(0xFFA8ECFF).copy(alpha = 0.14f * lensProgress),
+                                            Color.Transparent,
+                                        )
+                                    )
+                                )
+                        )
+                        Icon(
+                            painter = painterResource(hoveredItem.iconRes),
+                            contentDescription = null,
+                            tint = lerp(
+                                if (isLightSurface) Color(0xFF0F172A) else Color.White,
+                                activeColor,
+                                0.55f,
+                            ).copy(alpha = lensProgress.coerceIn(0f, 1f)),
+                            modifier = Modifier
+                                .size(25.dp)
                                 .graphicsLayer {
-                                    alpha = lensProgress
-                                    val lift = 1f + 0.10f * lensProgress
-                                    scaleX = lift + stretchFactor * 0.7f
-                                    scaleY = (lift - stretchFactor * 0.35f).coerceAtLeast(1f)
+                                    val mag = 0.92f + 0.22f * lensProgress
+                                    scaleX = mag
+                                    scaleY = mag
                                     translationY = -1.dp.toPx() * lensProgress
-                                }
-                                .drawBehind {
-                                    val corner = size.height / 2f
-                                    // Soft inner watery caustic refraction tint
-                                    drawRoundRect(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.24f),
-                                                Color(0xFFA8EBFF).copy(alpha = 0.14f),
-                                                activeColor.copy(alpha = 0.18f),
-                                                Color.Transparent,
-                                            ),
-                                            center = Offset(size.width * 0.5f, size.height * 0.48f),
-                                            radius = size.width * 0.62f,
-                                        ),
-                                        cornerRadius = CornerRadius(corner, corner),
-                                    )
-                                    // Glossy upper specular crescent highlight (liquid droplet dome)
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.58f),
-                                                Color.White.copy(alpha = 0.16f),
-                                                Color.Transparent,
-                                            ),
-                                            startY = 0f,
-                                            endY = size.height * 0.46f,
-                                        ),
-                                        topLeft = Offset(3.dp.toPx(), 1.5.dp.toPx()),
-                                        size = Size(
-                                            (size.width - 6.dp.toPx()).coerceAtLeast(0f),
-                                            (size.height * 0.46f).coerceAtLeast(0f),
-                                        ),
-                                        cornerRadius = CornerRadius(corner, corner),
-                                    )
-                                    // Prismatic / chromatic edge ring shimmer
-                                    drawRoundRect(
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.92f),
-                                                Color(0xFF9BE7FF).copy(alpha = 0.78f),
-                                                activeColor.copy(alpha = 0.68f),
-                                                Color(0xFFD9C7FF).copy(alpha = 0.62f),
-                                                Color.White.copy(alpha = 0.72f),
-                                            ),
-                                            start = Offset(0f, 0f),
-                                            end = Offset(size.width, size.height),
-                                        ),
-                                        cornerRadius = CornerRadius(corner, corner),
-                                        style = Stroke(width = 1.6.dp.toPx()),
-                                    )
-                                    // Fine bottom bounce glint
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                Color(0xFFB5ECFF).copy(alpha = 0.34f),
-                                            ),
-                                            startY = size.height * 0.55f,
-                                            endY = size.height,
-                                        ),
-                                        cornerRadius = CornerRadius(corner, corner),
-                                        style = Stroke(width = 0.85.dp.toPx()),
-                                    )
                                 },
                         )
                     }
                 }
-            }
-
-            // Right detached circular floating Settings button (NeoQN style + Zangetsu glass)
-            val settingsInteraction = remember { MutableInteractionSource() }
-            val settingsGlow by animateFloatAsState(
-                targetValue = if (isSettingsActive) 1f else 0f,
-                animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
-                label = "NeoQnSettingsGlow",
-            )
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .glassPressScale(settingsInteraction, pressedScale = 0.92f)
-                    .liquidGlass(
-                        shape = CircleShape,
-                        containerAlpha = dockAlpha,
-                        tint = if (isSettingsActive) activeColor.copy(alpha = 0.28f) else activeColor.copy(alpha = 0.04f),
-                        borderAlpha = if (isSettingsActive) 0.42f else maxOf(glassStyle.borderAlpha, 0.26f),
-                        accentGlow = true,
-                    )
-                    .interactiveFrostTouch(
-                        shape = CircleShape,
-                        spotlightColor = activeColor,
-                    )
-                    .drawBehind {
-                        if (settingsGlow > 0.02f) {
-                            val pad = 6.dp.toPx()
-                            val innerRadius = ((size.minDimension / 2f) - pad).coerceAtLeast(8f)
-                            drawCircle(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        activeColor.copy(alpha = 0.94f * settingsGlow),
-                                        lerp(activeColor, Color(0xFF0B1220), 0.14f)
-                                            .copy(alpha = 0.86f * settingsGlow),
-                                    )
-                                ),
-                                radius = innerRadius,
-                            )
-                            drawCircle(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.42f * settingsGlow),
-                                        Color.Transparent,
-                                    ),
-                                    startY = pad,
-                                    endY = size.height * 0.52f,
-                                ),
-                                radius = innerRadius,
-                            )
-                        }
-                    }
-                    .clickable(
-                        interactionSource = settingsInteraction,
-                        indication = null,
-                    ) {
-                        if (glassStyle.tactileResponse) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        onSelectDestination(settingsItem.destinationId)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(settingsItem.iconRes),
-                    contentDescription = stringResource(settingsItem.labelRes),
-                    tint = lerp(inactiveColor, activeContentColor, settingsGlow),
-                    modifier = Modifier
-                        .size(23.dp)
-                        .graphicsLayer {
-                            val s = 1f + 0.08f * settingsGlow
-                            scaleX = s
-                            scaleY = s
-                        },
-                )
             }
         }
     }

@@ -2761,16 +2761,17 @@ fun DownloadRow(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .navigationBarsPadding()
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 172.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .liquidGlass(shape = GlassCardShape(), accentGlow = true)
                         .interactiveFrostTouch(shape = GlassCardShape())
-                        .padding(horizontal = 32.dp, vertical = 28.dp),
+                        .padding(horizontal = 26.dp, vertical = 22.dp),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
