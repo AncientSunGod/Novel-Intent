@@ -146,6 +146,7 @@ import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.getSharedPrefs
 import com.lagradost.quicknovel.DataStore.removeKey
 import com.lagradost.quicknovel.DataStore.setKey
+import com.lagradost.quicknovel.EPUB_EXACT_RESUME
 import com.lagradost.quicknovel.EPUB_KEEP_SCREEN_ACTIVE
 import com.lagradost.quicknovel.EPUB_PROGRESS_WHOLE_BOOK
 import com.lagradost.quicknovel.EPUB_SCROLL_VOL
