@@ -39,7 +39,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import android.os.Build
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -290,32 +289,21 @@ private fun NeoQnCrystalBottomNav(
 
     val lensActive = isHeld || isDragging
 
-    // Update GPU RenderNode backdrop once after destination change and lightly on scroll.
-    // Skipped completely during active drag for locked 60–120 FPS motion!
+    // Event-driven backdrop capture: runs ONCE after destination change settles, and ONCE
+    // after scrolling stops. ZERO polling loop, ZERO capture work during scroll or drag!
     LaunchedEffect(activeDestinationId, backdropState, blurPercent, bgColorArgb) {
         if (!hasBackdropProvider || glassStyle.performanceMode) return@LaunchedEffect
-        backdropState.markDirty()
-        delay(120L)
-        backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadiusDp, isInteractive = false, force = true)
-        delay(320L)
+        delay(260L)
         if (!lensActive) {
-            backdropState.captureIfNeeded(hostView, bgColorArgb, captureBlurRadiusDp, isInteractive = false, force = true)
+            backdropState.captureOnce(hostView, bgColorArgb, captureBlurRadiusDp)
         }
     }
 
-    LaunchedEffect(backdropState, lensActive, bgColorArgb, captureBlurRadiusDp, glassStyle.performanceMode) {
+    LaunchedEffect(backdropState.scrollTick, lensActive, glassStyle.performanceMode) {
         if (!hasBackdropProvider || glassStyle.performanceMode || lensActive) return@LaunchedEffect
-        val pollDelayMs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 64L else 220L
-        while (true) {
-            backdropState.captureIfNeeded(
-                anchorView = hostView,
-                backgroundColorArgb = bgColorArgb,
-                blurRadiusDp = captureBlurRadiusDp,
-                isInteractive = false,
-                force = false,
-            )
-            delay(pollDelayMs)
-        }
+        if (backdropState.scrollTick == 0) return@LaunchedEffect
+        delay(160L)
+        backdropState.captureOnce(hostView, bgColorArgb, captureBlurRadiusDp)
     }
 
     val animatedFraction by animateFloatAsState(
@@ -390,13 +378,14 @@ private fun NeoQnCrystalBottomNav(
                 .height(60.dp)
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInWindow()
-                    dockRowWindowRect = Rect(
+                    val next = Rect(
                         offset = pos,
                         size = androidx.compose.ui.geometry.Size(
                             coords.size.width.toFloat(),
                             coords.size.height.toFloat(),
                         ),
                     )
+                    if (next != dockRowWindowRect) dockRowWindowRect = next
                 },
         ) {
             Row(
@@ -415,13 +404,14 @@ private fun NeoQnCrystalBottomNav(
                         }
                         .onGloballyPositioned { coords ->
                             val pos = coords.positionInWindow()
-                            leftPillWindowRect = Rect(
+                            val next = Rect(
                                 offset = pos,
                                 size = androidx.compose.ui.geometry.Size(
                                     coords.size.width.toFloat(),
                                     coords.size.height.toFloat(),
                                 ),
                             )
+                            if (next != leftPillWindowRect) leftPillWindowRect = next
                         }
                         .clip(CircleShape)
                         .drawBehind {
@@ -604,15 +594,6 @@ private fun NeoQnCrystalBottomNav(
                         ) {
                             primaryItems.forEachIndexed { index, item ->
                                 val isSelected = !lensActive && index == settledMainSlot
-                                val distFromLens = animatedFraction - index
-                                val proximity = if (lensActive) {
-                                    (1f - abs(distFromLens)).coerceIn(0f, 1f)
-                                } else if (isSelected) {
-                                    1f
-                                } else {
-                                    0f
-                                }
-                                // Keep icons rock-steady inside the dock (zero jerky sideways repulsion)
                                 val activePillProgress by animateFloatAsState(
                                     targetValue = if (isSelected) 1f else 0f,
                                     animationSpec = spring(
@@ -622,15 +603,9 @@ private fun NeoQnCrystalBottomNav(
                                     label = "NeoQnActivePill_$index",
                                 )
                                 val tint = when {
-                                    lensActive -> lerp(inactiveColor.copy(alpha = 0.78f), activeColor, proximity * 0.45f)
                                     isSelected -> activeContentColor
+                                    lensActive -> inactiveColor.copy(alpha = 0.62f)
                                     else -> inactiveColor
-                                }
-                                // Gently hand off the hovered icon into the floating glass capsule
-                                val baseIconAlpha = if (lensProgress > 0.05f) {
-                                    (1f - proximity * lensProgress * 0.78f).coerceIn(0.22f, 1f)
-                                } else {
-                                    1f
                                 }
 
                                 Box(
@@ -644,7 +619,18 @@ private fun NeoQnCrystalBottomNav(
                                             tabBoundsRight[index] = leftX + coords.size.width
                                         }
                                         .graphicsLayer {
-                                            alpha = if (isSelected) 1f else baseIconAlpha
+                                            // Read animatedFraction strictly in GPU layer phase (zero recomposition!)
+                                            if (isSelected) {
+                                                alpha = 1f
+                                            } else {
+                                                val p = lensProgress
+                                                if (p > 0.05f) {
+                                                    val prox = (1f - abs(animatedFraction - index)).coerceIn(0f, 1f)
+                                                    alpha = (1f - prox * p * 0.78f).coerceIn(0.22f, 1f)
+                                                } else {
+                                                    alpha = 1f
+                                                }
+                                            }
                                         }
                                         .clip(CircleShape)
                                         .drawBehind {
@@ -766,13 +752,14 @@ private fun NeoQnCrystalBottomNav(
                         .glassPressScale(settingsInteraction, pressedScale = 0.90f)
                         .onGloballyPositioned { coords ->
                             val pos = coords.positionInWindow()
-                            settingsWindowRect = Rect(
+                            val next = Rect(
                                 offset = pos,
                                 size = androidx.compose.ui.geometry.Size(
                                     coords.size.width.toFloat(),
                                     coords.size.height.toFloat(),
                                 ),
                             )
+                            if (next != settingsWindowRect) settingsWindowRect = next
                         }
                         .clip(CircleShape)
                         .drawBehind {
@@ -877,8 +864,8 @@ private fun NeoQnCrystalBottomNav(
                 }
             }
 
-            // Real Kototoro / Zangetsu GPU Liquid Glass capsule (`Kyant0/AndroidLiquidGlass`
-            // circleMap SDF refraction): calm crisp center, curved border bending, zero fake ripples!
+            // Flat zero-lag GPU glass lens (`circleMap` SDF refraction): moved strictly via
+            // graphicsLayer translationX so dragging never triggers measure/layout passes!
             if (lensProgress > 0.01f && leftPillWindowRect.width > 16f && dockRowWindowRect.width > 16f) {
                 val leftWidthPx = leftPillWindowRect.width
                 val slotWidthPx = leftWidthPx / primaryItems.size.toFloat()
@@ -886,22 +873,8 @@ private fun NeoQnCrystalBottomNav(
                 val dropletHeightPx = with(density) { 76.dp.toPx() }
                 val dropletWidthDp = with(density) { dropletWidthPx.toDp() }
                 val dropletHeightDp = with(density) { dropletHeightPx.toDp() }
-
-                val slotCenterX = (animatedFraction + 0.5f) * slotWidthPx
-                val dropletLeftInDockPx = (slotCenterX - dropletWidthPx * 0.5f)
-                    .coerceIn(
-                        -with(density) { 6.dp.toPx() },
-                        leftWidthPx - dropletWidthPx + with(density) { 6.dp.toPx() },
-                    )
+                val overhangPx = with(density) { 6.dp.toPx() }
                 val dropletTopInDockPx = (dockRowWindowRect.height - dropletHeightPx) * 0.5f
-                val dropletWindowRect = Rect(
-                    left = leftPillWindowRect.left + dropletLeftInDockPx,
-                    top = dockRowWindowRect.top + dropletTopInDockPx,
-                    right = leftPillWindowRect.left + dropletLeftInDockPx + dropletWidthPx,
-                    bottom = dockRowWindowRect.top + dropletTopInDockPx + dropletHeightPx,
-                )
-                val dropletScaleX = (0.90f + 0.10f * lensProgress) * (1f + stretchFactor)
-                val dropletScaleY = (0.88f + 0.12f * lensProgress) * (1f - stretchFactor * 0.42f).coerceAtLeast(0.90f)
                 val glassTintArgb = (if (backdropState.hasValidBackdrop) {
                     glassBaseColor.copy(alpha = liveGlassTintAlpha)
                 } else {
@@ -910,21 +883,30 @@ private fun NeoQnCrystalBottomNav(
 
                 Box(
                     modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = dropletLeftInDockPx.roundToInt(),
-                                y = dropletTopInDockPx.roundToInt(),
-                            )
-                        }
                         .width(dropletWidthDp)
                         .height(dropletHeightDp)
                         .graphicsLayer {
-                            scaleX = dropletScaleX
-                            scaleY = dropletScaleY
+                            val slotCenterX = (animatedFraction + 0.5f) * slotWidthPx
+                            translationX = (slotCenterX - dropletWidthPx * 0.5f)
+                                .coerceIn(-overhangPx, leftWidthPx - dropletWidthPx + overhangPx)
+                            translationY = dropletTopInDockPx
+                            val p = lensProgress
+                            val sf = stretchFactor
+                            scaleX = (0.90f + 0.10f * p) * (1f + sf)
+                            scaleY = (0.88f + 0.12f * p) * (1f - sf * 0.42f).coerceAtLeast(0.90f)
                         }
                         .drawBehind {
                             @Suppress("UNUSED_EXPRESSION")
                             backdropVersion
+                            val slotCenterX = (animatedFraction + 0.5f) * slotWidthPx
+                            val leftInDock = (slotCenterX - dropletWidthPx * 0.5f)
+                                .coerceIn(-overhangPx, leftWidthPx - dropletWidthPx + overhangPx)
+                            val dropletWindowRect = Rect(
+                                left = leftPillWindowRect.left + leftInDock,
+                                top = dockRowWindowRect.top + dropletTopInDockPx,
+                                right = leftPillWindowRect.left + leftInDock + dropletWidthPx,
+                                bottom = dockRowWindowRect.top + dropletTopInDockPx + dropletHeightPx,
+                            )
                             dropletRenderer.drawGlassLens(
                                 drawScope = this,
                                 context = context,
