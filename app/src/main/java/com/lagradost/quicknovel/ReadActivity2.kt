@@ -901,16 +901,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         //val offset = 7.toPx
         textLayoutManager.scrollToPositionWithOffset(adapterPosition, 1)
 
-        // don't inner-seek if zero because that is chapter break
-        if (desired.innerIndex == 0) return
+        // don't inner-seek if both paragraph and char offset are at chapter start
+        if (desired.innerIndex == 0 && desired.char <= 0) return
 
-        binding.realText.post {
-            getAllLines().also { postLines(it) }.firstOrNull { line ->
-                line.index == desired.index && line.endChar >= desired.char
-            }?.let { line ->
-                //binding.tmpTtsStart2.fixLine(line.top)
-                //binding.tmpTtsEnd2.fixLine(line.bottom)
-                binding.realText.scrollBy(0, line.top - getTopY())
+        if (desired.char > 0) {
+            binding.realText.post {
+                getAllLines().also { postLines(it) }.firstOrNull { line ->
+                    line.index == desired.index && line.endChar >= desired.char
+                }?.let { line ->
+                    //binding.tmpTtsStart2.fixLine(line.top)
+                    //binding.tmpTtsEnd2.fixLine(line.bottom)
+                    binding.realText.scrollBy(0, line.top - getTopY())
+                }
             }
         }
 
@@ -3291,6 +3293,21 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 }
             }
 
+            fun refreshEdgeGapLabel() {
+                val baseMs = viewModel.edgeTtsSentenceGapMs
+                val currentSpeed = viewModel.ttsSpeed
+                val title = getString(R.string.edge_tts_sentence_gap)
+                binding.readSettingsEdgeGapText.text = if (baseMs == 0) {
+                    "$title: 0 ms (Continuous)"
+                } else if (kotlin.math.abs(currentSpeed - 1.0f) >= 0.05f) {
+                    val effectiveMs = EdgeTtsProtocol.computeSpeedSyncedGapMs(currentSpeed, baseMs.toLong())
+                    val speedStr = String.format(Locale.US, "%.1f", currentSpeed).removeSuffix(".0")
+                    "$title: $baseMs ms ($effectiveMs ms at ${speedStr}x)"
+                } else {
+                    "$title: $baseMs ms"
+                }
+            }
+
             binding.readSettingsTtsSpeedText.setOnClickListener {
                 it.popupMenu(
                     items = listOf(1 to R.string.reset_value),
@@ -3299,6 +3316,21 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     if (itemId == 1) {
                         viewModel.ttsSpeed = 1.0f
                         binding.readSettingsTtsSpeed.setValueRounded(viewModel.ttsSpeed)
+                        refreshEdgeGapLabel()
+                    }
+                }
+            }
+
+            binding.readSettingsEdgeGapText.setOnClickListener {
+                it.popupMenu(
+                    items = listOf(1 to R.string.reset_value),
+                    selectedItemId = null
+                ) {
+                    if (itemId == 1) {
+                        val defaultGap = EdgeTtsProtocol.DEFAULT_SENTENCE_GAP_MS.toInt()
+                        viewModel.edgeTtsSentenceGapMs = defaultGap
+                        binding.readSettingsEdgeGap.setValueRounded(defaultGap.toFloat())
+                        refreshEdgeGapLabel()
                     }
                 }
             }
@@ -3326,6 +3358,20 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 setValueRounded(viewModel.ttsSpeed)
                 addOnChangeListener { slider, value, fromUser ->
                     viewModel.ttsSpeed = value
+                    refreshEdgeGapLabel()
+                }
+            }
+
+            binding.readSettingsEdgeGap.apply {
+                val snappedGap = ((viewModel.edgeTtsSentenceGapMs / 25f).roundToInt() * 25f)
+                    .coerceIn(0f, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS.toFloat())
+                setValueRounded(snappedGap)
+                refreshEdgeGapLabel()
+                addOnChangeListener { _, value, fromUser ->
+                    if (fromUser) {
+                        viewModel.edgeTtsSentenceGapMs = value.roundToInt()
+                    }
+                    refreshEdgeGapLabel()
                 }
             }
 
@@ -3819,6 +3865,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 readSettingsScrollVol.isChecked = viewModel.scrollWithVolume
                 readSettingsScrollVol.setOnCheckedChangeListener { _, isChecked ->
                     viewModel.scrollWithVolume = isChecked
+                }
+
+                readSettingsExactResume.isChecked = viewModel.exactParagraphResume
+                readSettingsExactResume.setOnCheckedChangeListener { _, isChecked ->
+                    viewModel.exactParagraphResume = isChecked
                 }
 
                 val appSettings = com.lagradost.cloudstream4.AppSettings(this@ReadActivity2)

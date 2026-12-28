@@ -290,6 +290,7 @@
     <string name="start_chapter">Skipped chapters</string>
     <string name="tts_speed">TTS Speed</string>
     <string name="tts_pitch">TTS Pitch</string>
+    <string name="edge_tts_sentence_gap">Edge TTS Sentence Delay</string>
     <string name="show_logcat_key" translatable="false">show_logcat_key</string>
     <string name="close">Close</string>
     <string name="clear">Clear</string>
@@ -399,4 +400,6 @@
     <string name="updates_mark_all_read">Mark all read</string>
     <string name="updates_channel_name">Chapter Updates</string>
     <string name="updates_channel_desc">Notifications when followed novels release new chapters</string>
+    <string name="exact_paragraph_resume">Exact paragraph &amp; sentence resume</string>
+    <string name="exact_paragraph_resume_desc">Return to the exact paragraph and sentence where you stopped reading or listening</string>
 </resources>

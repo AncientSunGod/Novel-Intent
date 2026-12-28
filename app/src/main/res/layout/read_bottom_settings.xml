@@ -283,6 +283,11 @@
                     android:text="@string/show_authors_notes" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/read_settings_exact_resume"
+                    style="@style/WhiteCheckmark"
+                    android:text="@string/exact_paragraph_resume" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
                     android:id="@+id/read_settings_auto_scroll"
                     style="@style/WhiteCheckmark"
                     android:text="@string/auto_scroll" />
@@ -624,6 +629,53 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:src="@drawable/directions_run_24px"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:tint="?attr/white" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <TextView
+                    android:id="@+id/read_settings_edge_gap_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="15dp"
+                    android:text="@string/edge_tts_sentence_gap"
+                    android:textSize="16sp" />
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="15dp">
+
+                    <ImageView
+                        android:id="@+id/icon_edge_gap_fast"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:src="@drawable/ic_baseline_fast_forward_24"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:tint="?attr/white" />
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/read_settings_edge_gap"
+                        style="@style/SettingsSliderTheme"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:stepSize="25"
+                        android:value="250"
+                        android:valueFrom="0"
+                        android:valueTo="1000"
+                        app:layout_constraintEnd_toStartOf="@id/icon_edge_gap_long"
+                        app:layout_constraintStart_toEndOf="@id/icon_edge_gap_fast"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <ImageView
+                        android:id="@+id/icon_edge_gap_long"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:src="@drawable/ic_baseline_pause_24"
                         app:layout_constraintBottom_toBottomOf="parent"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintTop_toTopOf="parent"

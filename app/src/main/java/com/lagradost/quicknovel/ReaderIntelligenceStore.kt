@@ -183,6 +183,37 @@ object ReaderIntelligenceEngine {
         }
         return matches
     }
+
+    fun mergeSnapshots(
+        existing: ReaderIntelligenceSnapshot,
+        incoming: ReaderIntelligenceSnapshot,
+    ): ReaderIntelligenceSnapshot {
+        if (existing.bookmarks.isEmpty()) return incoming.copy(bookmarks = incoming.bookmarks.take(MAX_BOOKMARKS))
+        if (incoming.bookmarks.isEmpty()) return existing
+        val byId = LinkedHashMap<String, ReaderBookmark>(existing.bookmarks.size + incoming.bookmarks.size)
+        for (item in existing.bookmarks) {
+            if (item.id.isNotBlank()) byId[item.id] = item
+        }
+        for (item in incoming.bookmarks) {
+            if (item.id.isBlank()) continue
+            val prev = byId[item.id]
+            if (prev == null) {
+                byId[item.id] = item
+            } else {
+                val winner = when {
+                    item.createdAtMs > prev.createdAtMs -> item
+                    item.createdAtMs < prev.createdAtMs -> prev
+                    item.note.isNotBlank() && prev.note.isBlank() -> item
+                    else -> prev
+                }
+                byId[item.id] = winner
+            }
+        }
+        val sorted = byId.values
+            .sortedByDescending { it.createdAtMs }
+            .take(MAX_BOOKMARKS)
+        return ReaderIntelligenceSnapshot(bookmarks = sorted)
+    }
 }
 
 object ReaderIntelligenceStore {
@@ -259,5 +290,21 @@ object ReaderIntelligenceStore {
 
     fun removeBookmark(context: Context, bookmarkId: String): ReaderIntelligenceSnapshot = mutate(context) { snap ->
         ReaderIntelligenceEngine.removeBookmark(snap, bookmarkId)
+    }
+
+    fun exportSnapshot(context: Context): ReaderIntelligenceSnapshot = synchronized(lock) {
+        loadLocked(context.applicationContext)
+    }
+
+    fun importSnapshot(
+        context: Context,
+        incoming: ReaderIntelligenceSnapshot,
+        mergeExisting: Boolean,
+    ): ReaderIntelligenceSnapshot = mutate(context) { current ->
+        if (mergeExisting) {
+            ReaderIntelligenceEngine.mergeSnapshots(current, incoming)
+        } else {
+            incoming
+        }
     }
 }

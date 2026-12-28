@@ -719,11 +719,12 @@ class ResultViewModel2(
 
     fun onChapterChanged(name: String) {
         updateState {
-            if (name != response?.name) {
+            val currentResponse = response
+            if (currentResponse == null || !currentResponse.name.equals(name, ignoreCase = true)) {
                 this
             } else {
-                val chaptersRead = response.id?.let { ImmutableSearchResponse.chaptersRead(it) }
-                    ?: response.chaptersRead
+                val chaptersRead = currentResponse.id?.let { ImmutableSearchResponse.chaptersRead(it) }
+                    ?: currentResponse.chaptersRead
 
                 copy(
                     chapters = if (chaptersRead != null && chapters != null) {
@@ -731,16 +732,17 @@ class ResultViewModel2(
                     } else {
                         chapters
                     },
-                    response = response.copy(
+                    response = currentResponse.copy(
                         lastChaptersRead = ImmutableSearchResponse.lastChaptersRead(
-                            name,
-                            response.id
+                            currentResponse.name,
+                            currentResponse.id
                         ),
                         chaptersRead = chaptersRead,
                         timeOfPageOpened = System.currentTimeMillis(),
-                        epubSize = response.id?.let { ImmutableSearchResponse.epubSize(it) }
-                            ?: response.epubSize
-                    ))
+                        epubSize = currentResponse.id?.let { ImmutableSearchResponse.epubSize(it) }
+                            ?: currentResponse.epubSize
+                    )
+                )
             }
         }
     }
@@ -1488,6 +1490,7 @@ class ResultViewModel2(
 
                 try {
                     val activity = activity ?: return
+                    val now = System.currentTimeMillis()
                     setKey(EPUB_CURRENT_POSITION, action.response.name, action.chapter.index)
                     setKey(
                         EPUB_CURRENT_VISUAL_POSITION,
@@ -1501,6 +1504,11 @@ class ResultViewModel2(
                     )
                     setKey(
                         EPUB_CURRENT_POSITION_SCROLL_CHAR, action.response.name, 0,
+                    )
+                    setKey(
+                        EPUB_CURRENT_POSITION_READ_AT,
+                        "${action.response.name}/${action.chapter.index}",
+                        now,
                     )
                     streamReadChapters(activity = activity, response = action.response)
                 } catch (t: Throwable) {

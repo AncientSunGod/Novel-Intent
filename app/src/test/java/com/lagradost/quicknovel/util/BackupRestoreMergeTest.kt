@@ -1,0 +1,230 @@
+package com.lagradost.quicknovel.util
+
+import com.lagradost.quicknovel.AdvancedTtsSnapshot
+import com.lagradost.quicknovel.AdvancedTtsTextProcessor
+import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
+import com.lagradost.quicknovel.DOWNLOAD_FOLDER
+import com.lagradost.quicknovel.DOWNLOAD_POSTER
+import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
+import com.lagradost.quicknovel.DataStore.mapper
+import com.lagradost.quicknovel.EPUB_BITSET_POSITION
+import com.lagradost.quicknovel.EPUB_CURRENT_ML
+import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
+import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_SCROLL_CHAR
+import com.lagradost.quicknovel.EPUB_EXACT_RESUME
+import com.lagradost.quicknovel.HISTORY_FOLDER
+import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
+import com.lagradost.quicknovel.PerNovelTtsPrefs
+import com.lagradost.quicknovel.RESULT_BOOKMARK
+import com.lagradost.quicknovel.ReaderBookmark
+import com.lagradost.quicknovel.ReaderIntelligenceEngine
+import com.lagradost.quicknovel.ReaderIntelligenceSnapshot
+import com.lagradost.quicknovel.SentenceResumePoint
+import com.lagradost.quicknovel.TOTAL_READING_TIME_MS
+import com.lagradost.quicknovel.ui.ReadType
+import com.lagradost.quicknovel.ui.download.CategoryPackNovel
+import com.lagradost.quicknovel.ui.download.CategoryPackReadingProgress
+import com.lagradost.quicknovel.ui.download.NeoNexusPack
+import com.lagradost.quicknovel.ui.download.NeoNexusPackEngine
+import com.lagradost.quicknovel.updates.ChapterUpdateEntry
+import com.lagradost.quicknovel.updates.FollowedNovel
+import com.lagradost.quicknovel.updates.UpdateCenterEngine
+import com.lagradost.quicknovel.updates.UpdateCenterSnapshot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.BitSet
+
+class BackupRestoreMergeTest {
+    @Test
+    fun partialScopeClassifiesBookmarksProgressHistoryAndSettingsAccurately() {
+        val bookmarksOnly = BackupUtils.BackupScope(
+            includeBookmarks = true,
+            includeSettings = false,
+            includeProgress = false,
+        )
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$RESULT_BOOKMARK/123", bookmarksOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$DOWNLOAD_FOLDER/123", bookmarksOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$DOWNLOAD_POSTER/123", bookmarksOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$DOWNLOAD_SETTINGS/$LIBRARY_NEONEXUS_PACKS", bookmarksOnly))
+        assertFalse(BackupUtils.shouldIncludeDatastoreKey("$HISTORY_FOLDER/123", bookmarksOnly))
+        assertFalse(BackupUtils.shouldIncludeDatastoreKey("$DOWNLOAD_EPUB_LAST_ACCESS/123", bookmarksOnly))
+        assertFalse(BackupUtils.shouldIncludeDatastoreKey(EPUB_EXACT_RESUME, bookmarksOnly))
+
+        val progressOnly = BackupUtils.BackupScope(
+            includeBookmarks = false,
+            includeSettings = false,
+            includeProgress = true,
+        )
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$HISTORY_FOLDER/123", progressOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$EPUB_BITSET_POSITION/123", progressOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$EPUB_CURRENT_POSITION/Novel", progressOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$EPUB_CURRENT_POSITION_SCROLL_CHAR/Novel", progressOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$DOWNLOAD_EPUB_LAST_ACCESS/123", progressOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey("$EPUB_CURRENT_ML/Novel", progressOnly))
+        assertTrue(BackupUtils.shouldIncludeDatastoreKey(TOTAL_READING_TIME_MS, progressOnly))
+        assertFalse(BackupUtils.shouldIncludeDatastoreKey("$RESULT_BOOKMARK/123", progressOnly))
+        assertFalse(BackupUtils.shouldIncludeDatastoreKey(EPUB_EXACT_RESUME, progressOnly))
+
+        // Sensitive credentials never leak into backups regardless of scope
+        val fullScope = BackupUtils.BackupScope(true, true, true)
+        assertFalse(BackupUtils.shouldIncludeDatastoreKey("tg_bot_token", fullScope))
+        assertFalse(BackupUtils.shouldIncludeDatastoreKey("api_key_custom", fullScope))
+    }
+
+    @Test
+    fun mergeBitSetJsonValuesUnionsReadChaptersWithoutDataLoss() {
+        val local = BitSet().apply {
+            set(0)
+            set(1)
+            set(2)
+            set(60)
+        }
+        val backup = BitSet().apply {
+            for (i in 0..59) set(i)
+            set(101)
+        }
+        val mergedJson = BackupUtils.mergeBitSetJsonValues(
+            existingJson = mapper.writeValueAsString(local.toByteArray()),
+            incomingJson = mapper.writeValueAsString(backup.toByteArray()),
+        )
+        assertNotNull(mergedJson)
+        val decoded = BitSet.valueOf(mapper.readValue(mergedJson, ByteArray::class.java))
+        assertTrue(decoded.get(0))
+        assertTrue(decoded.get(45))
+        assertTrue(decoded.get(60))
+        assertTrue(decoded.get(101))
+        assertEquals(62, decoded.cardinality())
+    }
+
+    @Test
+    fun neoNexusPackMergeAndLiveSyncPreserveReadDataAcrossFiles() {
+        val entryOlder = CategoryPackNovel(
+            id = 500,
+            source = "https://example.com/ascend",
+            name = "Ascension",
+            apiName = "NovelBin",
+            totalChapters = 200,
+            lastChaptersRead = 10,
+            readChapters = (0..9).toList(),
+            readChaptersCount = 10,
+            lastReadAtMs = 1_000L,
+        )
+        val entryLive = NeoNexusPackEngine.syncEntryWithProgress(
+            entry = entryOlder,
+            progress = CategoryPackReadingProgress(
+                lastChaptersRead = 61,
+                currentPosition = 60,
+                currentChapterTitle = "Chapter 61",
+                currentScroll = 14,
+                currentScrollChar = 512,
+                readChapters = (0..60).toList(),
+                isRead = false,
+                lastAccessMs = 5_000L,
+                lastReadAtMs = 5_000L,
+            ),
+            liveReadType = ReadType.READING.prefValue,
+            liveTotalChapters = 250,
+        )
+        assertEquals(61, entryLive.lastChaptersRead)
+        assertEquals(60, entryLive.currentPosition)
+        assertEquals(512, entryLive.currentScrollChar)
+        assertEquals(61, entryLive.readChaptersCount)
+        assertEquals(250, entryLive.totalChapters)
+
+        val localPacks = listOf(
+            NeoNexusPack(id = "p1", name = "Cultivation", novels = listOf(entryOlder))
+        )
+        val incomingPacks = listOf(
+            NeoNexusPack(id = "p1", name = "Cultivation", novels = listOf(entryLive)),
+            NeoNexusPack(
+                id = "p2",
+                name = "Sci-Fi",
+                novels = listOf(
+                    CategoryPackNovel(
+                        id = 600,
+                        source = "https://example.com/stars",
+                        name = "Star Forge",
+                        apiName = "LibRead",
+                        lastChaptersRead = 30,
+                        readChaptersCount = 30,
+                    )
+                ),
+            ),
+        )
+        val mergedPacks = NeoNexusPackEngine.mergePackSnapshots(localPacks, incomingPacks)
+        assertEquals(2, mergedPacks.size)
+        val syncedNovels = mergedPacks.first { it.name == "Cultivation" }.novels
+        assertEquals(1, syncedNovels.size)
+        assertEquals(61, syncedNovels.single().lastChaptersRead)
+        assertEquals(61, syncedNovels.single().readChaptersCount)
+        assertEquals(512, syncedNovels.single().currentScrollChar)
+
+        val summary = BackupUtils.summarize(
+            BackupUtils.BackupFile(
+                datastore = BackupUtils.BackupVars(
+                    _String = mapOf(
+                        "$RESULT_BOOKMARK/500" to "{}",
+                        "$DOWNLOAD_SETTINGS/$LIBRARY_NEONEXUS_PACKS" to NeoNexusPackEngine.encodeSnapshot(mergedPacks),
+                    )
+                ),
+                schemaVersion = 3,
+            )
+        )
+        assertEquals(1, summary.bookmarkCount)
+        assertEquals(2, summary.collectionPackCount)
+        assertEquals(2, summary.collectionNovelCount)
+    }
+
+    @Test
+    fun auxiliaryStoreSnapshotMergesKeepLatestProgressAndBookmarks() {
+        val mergedTts = AdvancedTtsTextProcessor.mergeSnapshots(
+            existing = AdvancedTtsSnapshot(
+                novelPrefs = mapOf("ascension" to PerNovelTtsPrefs(speed = 1.5f)),
+                resumePoints = mapOf(
+                    "ascension" to SentenceResumePoint(chapterIndex = 50, startChar = 100, savedAtMs = 1_000L),
+                ),
+            ),
+            incoming = AdvancedTtsSnapshot(
+                novelPrefs = mapOf("star forge" to PerNovelTtsPrefs(speed = 2.0f)),
+                resumePoints = mapOf(
+                    "ascension" to SentenceResumePoint(chapterIndex = 60, startChar = 400, savedAtMs = 2_000L),
+                    "star forge" to SentenceResumePoint(chapterIndex = 12, startChar = 90, savedAtMs = 1_500L),
+                ),
+            ),
+        )
+        assertEquals(2, mergedTts.novelPrefs.size)
+        assertEquals(60, mergedTts.resumePoints["ascension"]?.chapterIndex)
+        assertEquals(400, mergedTts.resumePoints["ascension"]?.startChar)
+        assertEquals(12, mergedTts.resumePoints["star forge"]?.chapterIndex)
+
+        val mergedIntel = ReaderIntelligenceEngine.mergeSnapshots(
+            existing = ReaderIntelligenceSnapshot(
+                bookmarks = listOf(ReaderBookmark(id = "bm1", novelTitle = "A", chapterIndex = 10, createdAtMs = 100L))
+            ),
+            incoming = ReaderIntelligenceSnapshot(
+                bookmarks = listOf(
+                    ReaderBookmark(id = "bm1", novelTitle = "A", chapterIndex = 10, note = "Climax", createdAtMs = 200L),
+                    ReaderBookmark(id = "bm2", novelTitle = "B", chapterIndex = 5, createdAtMs = 150L),
+                )
+            ),
+        )
+        assertEquals(2, mergedIntel.bookmarks.size)
+        assertEquals("Climax", mergedIntel.bookmarks.first { it.id == "bm1" }.note)
+
+        val mergedUpdates = UpdateCenterEngine.mergeSnapshots(
+            existing = UpdateCenterSnapshot(
+                followed = listOf(FollowedNovel(key = "Api|u1", name = "A", lastKnownChapterCount = 50)),
+                entries = listOf(ChapterUpdateEntry(id = "e1", novelKey = "Api|u1", detectedAtMs = 100L, isRead = false)),
+            ),
+            incoming = UpdateCenterSnapshot(
+                followed = listOf(FollowedNovel(key = "Api|u1", name = "A", lastKnownChapterCount = 65)),
+                entries = listOf(ChapterUpdateEntry(id = "e1", novelKey = "Api|u1", detectedAtMs = 200L, isRead = true)),
+            ),
+        )
+        assertEquals(65, mergedUpdates.followed.single().lastKnownChapterCount)
+        assertTrue(mergedUpdates.entries.single().isRead)
+    }
+}

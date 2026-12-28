@@ -506,6 +506,85 @@ object UpdateCenterEngine {
             entries = snapshot.entries.filterNot { it.isRead || it.isDismissed }
         )
     }
+
+    fun mergeSnapshots(
+        existing: UpdateCenterSnapshot,
+        incoming: UpdateCenterSnapshot,
+    ): UpdateCenterSnapshot {
+        val followedByKey = LinkedHashMap<String, FollowedNovel>(existing.followed.size + incoming.followed.size)
+        for (novel in existing.followed) {
+            if (novel.key.isNotBlank()) followedByKey[novel.key] = novel
+        }
+        for (inc in incoming.followed) {
+            if (inc.key.isBlank()) continue
+            val prev = followedByKey[inc.key]
+            if (prev == null) {
+                if (inc.key !in existing.optOutKeys) {
+                    followedByKey[inc.key] = inc
+                }
+            } else {
+                val mergedFingerprints = LinkedHashSet<String>(
+                    prev.knownChapterFingerprints.size + inc.knownChapterFingerprints.size
+                ).apply {
+                    addAll(prev.knownChapterFingerprints)
+                    addAll(inc.knownChapterFingerprints)
+                }.toList().let { list ->
+                    if (list.size > MAX_TRACKED_FINGERPRINTS) list.takeLast(MAX_TRACKED_FINGERPRINTS) else list
+                }
+                val mergedTitles = (inc.knownChapterTitles + prev.knownChapterTitles)
+                    .entries
+                    .toList()
+                    .takeLast(MAX_TRACKED_TITLES)
+                    .associate { it.key to it.value }
+                val prevUpdated = prev.lastUpdatedAtMs ?: 0L
+                val incUpdated = inc.lastUpdatedAtMs ?: 0L
+                followedByKey[inc.key] = prev.copy(
+                    posterUrl = prev.posterUrl?.takeIf { it.isNotBlank() } ?: inc.posterUrl,
+                    lastKnownChapterCount = maxOf(prev.lastKnownChapterCount, inc.lastKnownChapterCount),
+                    lastKnownLatestChapter = if (incUpdated > prevUpdated) {
+                        inc.lastKnownLatestChapter ?: prev.lastKnownLatestChapter
+                    } else {
+                        prev.lastKnownLatestChapter ?: inc.lastKnownLatestChapter
+                    },
+                    addedAtMs = listOf(prev.addedAtMs, inc.addedAtMs).filter { it > 0L }.minOrNull() ?: 0L,
+                    lastCheckedAtMs = listOfNotNull(prev.lastCheckedAtMs, inc.lastCheckedAtMs).maxOrNull(),
+                    lastSuccessfulCheckAtMs = listOfNotNull(prev.lastSuccessfulCheckAtMs, inc.lastSuccessfulCheckAtMs).maxOrNull(),
+                    lastUpdatedAtMs = listOfNotNull(prev.lastUpdatedAtMs, inc.lastUpdatedAtMs).maxOrNull(),
+                    knownChapterFingerprints = mergedFingerprints,
+                    knownChapterTitles = mergedTitles,
+                    lastNotifiedEntryId = prev.lastNotifiedEntryId ?: inc.lastNotifiedEntryId,
+                )
+            }
+        }
+
+        val entryById = LinkedHashMap<String, ChapterUpdateEntry>(existing.entries.size + incoming.entries.size)
+        for (e in existing.entries) {
+            if (e.id.isNotBlank()) entryById[e.id] = e
+        }
+        for (e in incoming.entries) {
+            if (e.id.isBlank()) continue
+            val prev = entryById[e.id]
+            if (prev == null) {
+                entryById[e.id] = e
+            } else {
+                entryById[e.id] = prev.copy(
+                    isRead = prev.isRead || e.isRead,
+                    isDismissed = prev.isDismissed || e.isDismissed,
+                    detectedAtMs = maxOf(prev.detectedAtMs, e.detectedAtMs),
+                )
+            }
+        }
+        val mergedEntries = entryById.values
+            .sortedByDescending { it.detectedAtMs }
+            .take(250)
+        val mergedOptOut = (existing.optOutKeys + incoming.optOutKeys) - followedByKey.keys
+        return UpdateCenterSnapshot(
+            followed = followedByKey.values.toList(),
+            entries = mergedEntries,
+            status = existing.status.copy(isRunning = false),
+            optOutKeys = mergedOptOut,
+        )
+    }
 }
 
 object UpdateCenterStore {
@@ -827,5 +906,23 @@ object UpdateCenterStore {
 
     fun clearReadEntries(context: Context): UpdateCenterSnapshot = mutate(context) { current ->
         UpdateCenterEngine.applyClearReadEntries(current)
+    }
+
+    fun exportSnapshot(context: Context): UpdateCenterSnapshot {
+        return ensureLoaded(context).let { snap ->
+            snap.copy(status = snap.status.copy(isRunning = false))
+        }
+    }
+
+    fun importSnapshot(
+        context: Context,
+        incoming: UpdateCenterSnapshot,
+        mergeExisting: Boolean,
+    ): UpdateCenterSnapshot = mutate(context) { current ->
+        if (mergeExisting) {
+            UpdateCenterEngine.mergeSnapshots(current, incoming)
+        } else {
+            incoming.copy(status = incoming.status.copy(isRunning = false))
+        }
     }
 }

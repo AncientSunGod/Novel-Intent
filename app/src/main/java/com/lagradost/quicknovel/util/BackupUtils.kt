@@ -6,14 +6,25 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.lagradost.quicknovel.AdvancedTtsSnapshot
+import com.lagradost.quicknovel.AdvancedTtsStore
+import com.lagradost.quicknovel.BookDownloader2
 import com.lagradost.quicknovel.BookDownloader2Helper.checkWrite
 import com.lagradost.quicknovel.BookDownloader2Helper.requestRW
+import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
+import com.lagradost.quicknovel.DOWNLOAD_EPUB_SIZE
+import com.lagradost.quicknovel.DOWNLOAD_FOLDER
+import com.lagradost.quicknovel.DOWNLOAD_OFFSET
+import com.lagradost.quicknovel.DOWNLOAD_POSTER
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
+import com.lagradost.quicknovel.DOWNLOAD_SIZE
+import com.lagradost.quicknovel.DOWNLOAD_TOTAL
 import com.lagradost.quicknovel.DataStore
 import com.lagradost.quicknovel.DataStore.getDefaultSharedPrefs
 import com.lagradost.quicknovel.DataStore.getSharedPrefs
 import com.lagradost.quicknovel.DataStore.mapper
 import com.lagradost.quicknovel.EPUB_BITSET_POSITION
+import com.lagradost.quicknovel.EPUB_CURRENT_ML
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_CHAPTER
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_READ_AT
@@ -25,18 +36,29 @@ import com.lagradost.quicknovel.FileHelper
 import com.lagradost.quicknovel.HISTORY_FOLDER
 import com.lagradost.quicknovel.LIBRARY_CATEGORIES_ORDER
 import com.lagradost.quicknovel.LIBRARY_CATEGORY_ASSIGNMENTS
+import com.lagradost.quicknovel.LIBRARY_COLLECTIONS_TAB_NAME
 import com.lagradost.quicknovel.LIBRARY_CUSTOM_CATEGORIES
+import com.lagradost.quicknovel.LIBRARY_NEONEXUS_COLUMNS
+import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
 import com.lagradost.quicknovel.RESULT_BOOKMARK
 import com.lagradost.quicknovel.RESULT_BOOKMARK_STATE
+import com.lagradost.quicknovel.ReaderIntelligenceSnapshot
+import com.lagradost.quicknovel.ReaderIntelligenceStore
 import com.lagradost.quicknovel.TOTAL_READING_TIME_MS
+import com.lagradost.quicknovel.ui.download.CategoryPackHelper
 import com.lagradost.quicknovel.ui.download.LibraryCategory
 import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
+import com.lagradost.quicknovel.ui.download.NeoNexusPackEngine
+import com.lagradost.quicknovel.ui.download.NeoNexusPackStore
+import com.lagradost.quicknovel.updates.UpdateCenterSnapshot
+import com.lagradost.quicknovel.updates.UpdateCenterStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.System.currentTimeMillis
 import java.text.SimpleDateFormat
+import java.util.BitSet
 import java.util.Date
 import java.util.Locale
 
@@ -57,6 +79,8 @@ object BackupUtils {
         val customCategoryCount: Int,
         val settingsCount: Int,
         val progressCount: Int,
+        val collectionPackCount: Int = 0,
+        val collectionNovelCount: Int = 0,
     )
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -73,31 +97,47 @@ object BackupUtils {
     data class BackupFile(
         @JsonProperty("datastore") val datastore: BackupVars = BackupVars(),
         @JsonProperty("settings") val settings: BackupVars = BackupVars(),
-        @JsonProperty("schemaVersion") val schemaVersion: Int = 1,
+        @JsonProperty("schemaVersion") val schemaVersion: Int = 3,
         @JsonProperty("appName") val appName: String = "Novel Intent",
         @JsonProperty("createdAt") val createdAt: Long = 0L,
+        @JsonProperty("advancedTts") val advancedTts: AdvancedTtsSnapshot? = null,
+        @JsonProperty("readerIntelligence") val readerIntelligence: ReaderIntelligenceSnapshot? = null,
+        @JsonProperty("updateCenter") val updateCenter: UpdateCenterSnapshot? = null,
     )
 
-    private fun isBookmarkKey(key: String): Boolean =
-        key.startsWith(RESULT_BOOKMARK) ||
-            key.startsWith(RESULT_BOOKMARK_STATE) ||
-            key.startsWith(DOWNLOAD_SETTINGS) ||
+    internal fun isBookmarkKey(key: String): Boolean =
+        key.startsWith("$RESULT_BOOKMARK/") ||
+            key == RESULT_BOOKMARK ||
+            key.startsWith("$RESULT_BOOKMARK_STATE/") ||
+            key == RESULT_BOOKMARK_STATE ||
+            key.startsWith("$DOWNLOAD_FOLDER/") ||
+            key.startsWith("$DOWNLOAD_POSTER/") ||
+            key.startsWith("$DOWNLOAD_SIZE/") ||
+            key.startsWith("$DOWNLOAD_TOTAL/") ||
+            key.startsWith("$DOWNLOAD_OFFSET/") ||
+            key.startsWith("$DOWNLOAD_SETTINGS/") ||
             key.contains(LIBRARY_CUSTOM_CATEGORIES) ||
             key.contains(LIBRARY_CATEGORIES_ORDER) ||
-            key.contains(LIBRARY_CATEGORY_ASSIGNMENTS)
+            key.contains(LIBRARY_CATEGORY_ASSIGNMENTS) ||
+            key.contains(LIBRARY_NEONEXUS_PACKS) ||
+            key.contains(LIBRARY_NEONEXUS_COLUMNS) ||
+            key.contains(LIBRARY_COLLECTIONS_TAB_NAME)
 
-    private fun isProgressKey(key: String): Boolean =
-        key.startsWith(HISTORY_FOLDER) ||
-            key.startsWith(EPUB_CURRENT_POSITION) ||
-            key.startsWith(EPUB_CURRENT_POSITION_CHAPTER) ||
-            key.startsWith(EPUB_CURRENT_POSITION_READ_AT) ||
-            key.startsWith(EPUB_CURRENT_POSITION_SCROLL) ||
-            key.startsWith(EPUB_CURRENT_POSITION_SCROLL_CHAR) ||
-            key.startsWith(EPUB_CURRENT_VISUAL_POSITION) ||
-            key.startsWith(EPUB_BITSET_POSITION) ||
+    internal fun isProgressKey(key: String): Boolean =
+        key.startsWith("$HISTORY_FOLDER/") ||
+            key.startsWith("$DOWNLOAD_EPUB_LAST_ACCESS/") ||
+            key.startsWith("$DOWNLOAD_EPUB_SIZE/") ||
+            key.startsWith("$EPUB_CURRENT_ML/") ||
+            key.startsWith("$EPUB_CURRENT_POSITION/") ||
+            key.startsWith("$EPUB_CURRENT_POSITION_CHAPTER/") ||
+            key.startsWith("$EPUB_CURRENT_POSITION_READ_AT/") ||
+            key.startsWith("$EPUB_CURRENT_POSITION_SCROLL/") ||
+            key.startsWith("$EPUB_CURRENT_POSITION_SCROLL_CHAR/") ||
+            key.startsWith("$EPUB_CURRENT_VISUAL_POSITION/") ||
+            key.startsWith("$EPUB_BITSET_POSITION/") ||
             key == TOTAL_READING_TIME_MS
 
-    private fun isSensitiveKey(key: String): Boolean {
+    internal fun isSensitiveKey(key: String): Boolean {
         val lower = key.lowercase(Locale.ROOT)
         return lower.contains("tg_bot_token") ||
             lower.contains("telegram_bot_token") ||
@@ -107,7 +147,7 @@ object BackupUtils {
             lower.contains("secret")
     }
 
-    private fun shouldIncludeDatastoreKey(key: String, scope: BackupScope): Boolean {
+    internal fun shouldIncludeDatastoreKey(key: String, scope: BackupScope): Boolean {
         if (isSensitiveKey(key)) return false
         return when {
             isBookmarkKey(key) -> scope.includeBookmarks
@@ -115,6 +155,36 @@ object BackupUtils {
             else -> scope.includeSettings
         }
     }
+
+    internal fun mergeBitSetJsonValues(existingJson: String, incomingJson: String): String? {
+        val existingBytes = runCatching { mapper.readValue(existingJson, ByteArray::class.java) }.getOrNull()
+        val incomingBytes = runCatching { mapper.readValue(incomingJson, ByteArray::class.java) }.getOrNull()
+        return when {
+            existingBytes != null && incomingBytes != null -> {
+                val merged = BitSet.valueOf(existingBytes).apply {
+                    or(BitSet.valueOf(incomingBytes))
+                }
+                mapper.writeValueAsString(merged.toByteArray())
+            }
+            existingBytes != null -> existingJson
+            incomingBytes != null -> incomingJson
+            else -> null
+        }
+    }
+
+    private fun decodeJsonInt(raw: String?): Int? =
+        raw?.let { runCatching { mapper.readValue(it, Int::class.java) }.getOrNull() }
+
+    private fun decodeJsonLong(raw: String?): Long? =
+        raw?.let { runCatching { mapper.readValue(it, Long::class.java) }.getOrNull() }
+
+    private fun decodeJsonResultCached(raw: String?): ResultCached? =
+        raw?.let { runCatching { mapper.readValue(it, ResultCached::class.java) }.getOrNull() }
+
+    private fun isMaxMergeLongKey(key: String): Boolean =
+        key == TOTAL_READING_TIME_MS ||
+            key.startsWith("$DOWNLOAD_EPUB_LAST_ACCESS/") ||
+            key.startsWith("$EPUB_CURRENT_POSITION_READ_AT/")
 
     @Suppress("UNCHECKED_CAST")
     private fun sortMapToBackupVars(
@@ -135,6 +205,11 @@ object BackupUtils {
     }
 
     fun buildBackupFile(context: Context, scope: BackupScope = BackupScope()): BackupFile {
+        // Ensure Collection files hold the latest live reading progress before snapshotting SharedPreferences.
+        if (scope.includeBookmarks || scope.includeProgress) {
+            runCatching { NeoNexusPackStore.syncPacksWithLiveProgress(context) }
+        }
+
         val allData = context.getSharedPrefs().all
         val allSettings = context.getDefaultSharedPrefs().all
         val datastoreVars = sortMapToBackupVars(allData) { key ->
@@ -145,12 +220,41 @@ object BackupUtils {
         } else {
             BackupVars()
         }
+
+        val scopedTts = if (scope.includeSettings || scope.includeProgress) {
+            runCatching { AdvancedTtsStore.exportSnapshot(context) }.getOrNull()?.let { snap ->
+                AdvancedTtsSnapshot(
+                    novelPrefs = if (scope.includeSettings) snap.novelPrefs else emptyMap(),
+                    resumePoints = if (scope.includeProgress) snap.resumePoints else emptyMap(),
+                )
+            }?.takeIf { it.novelPrefs.isNotEmpty() || it.resumePoints.isNotEmpty() }
+        } else {
+            null
+        }
+
+        val scopedIntelligence = if (scope.includeBookmarks || scope.includeProgress) {
+            runCatching { ReaderIntelligenceStore.exportSnapshot(context) }.getOrNull()
+                ?.takeIf { it.bookmarks.isNotEmpty() }
+        } else {
+            null
+        }
+
+        val scopedUpdateCenter = if (scope.includeBookmarks) {
+            runCatching { UpdateCenterStore.exportSnapshot(context) }.getOrNull()
+                ?.takeIf { it.followed.isNotEmpty() || it.entries.isNotEmpty() || it.optOutKeys.isNotEmpty() }
+        } else {
+            null
+        }
+
         return BackupFile(
             datastore = datastoreVars,
             settings = settingsVars,
-            schemaVersion = 2,
+            schemaVersion = 3,
             appName = "Novel Intent",
             createdAt = currentTimeMillis(),
+            advancedTts = scopedTts,
+            readerIntelligence = scopedIntelligence,
+            updateCenter = scopedUpdateCenter,
         )
     }
 
@@ -169,15 +273,23 @@ object BackupUtils {
                 (backup.settings._String?.size ?: 0) +
                 (backup.settings._Float?.size ?: 0) +
                 (backup.settings._Long?.size ?: 0) +
-                (backup.settings._StringSet?.size ?: 0)
+                (backup.settings._StringSet?.size ?: 0) +
+                (backup.advancedTts?.novelPrefs?.size ?: 0)
 
         val bookmarkCount = allDsKeys.count { it.startsWith("$RESULT_BOOKMARK/") }
-        val progressCount = allDsKeys.count { isProgressKey(it) }
+        val progressCount = allDsKeys.count { isProgressKey(it) } +
+            (backup.advancedTts?.resumePoints?.size ?: 0)
         val customCatKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CUSTOM_CATEGORIES"
         val customCategoryCount = runCatching {
             val json = backup.datastore._String?.get(customCatKey)
             LibraryCategoryStoreHelper.deserializeCustomCategories(json).size
         }.getOrDefault(0)
+
+        val packsKey = "$DOWNLOAD_SETTINGS/$LIBRARY_NEONEXUS_PACKS"
+        val decodedPacks = runCatching {
+            NeoNexusPackEngine.decodeSnapshot(backup.datastore._String?.get(packsKey))
+        }.getOrDefault(emptyList())
+        val collectionNovelCount = decodedPacks.sumOf { NeoNexusPackEngine.activeNovelCount(it) }
 
         return BackupSummary(
             schemaVersion = backup.schemaVersion,
@@ -187,6 +299,8 @@ object BackupUtils {
             customCategoryCount = customCategoryCount,
             settingsCount = allSettingsCount,
             progressCount = progressCount,
+            collectionPackCount = decodedPacks.size,
+            collectionNovelCount = collectionNovelCount,
         )
     }
 
@@ -350,6 +464,7 @@ object BackupUtils {
         val customCatKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CUSTOM_CATEGORIES"
         val orderKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CATEGORIES_ORDER"
         val assignmentsKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CATEGORY_ASSIGNMENTS"
+        val packsKey = "$DOWNLOAD_SETTINGS/$LIBRARY_NEONEXUS_PACKS"
 
         val existingCustomCats = if (mergeExisting && scope.includeBookmarks) {
             LibraryCategoryStoreHelper.mergeAndOrderCategories(
@@ -368,12 +483,36 @@ object BackupUtils {
             buildMap<String, ResultCached> {
                 prefs.all.forEach { (k, v) ->
                     if (k.startsWith("$RESULT_BOOKMARK/") && v is String) {
-                        runCatching { mapper.readValue(v, ResultCached::class.java) }.getOrNull()?.let { put(k, it) }
+                        decodeJsonResultCached(v)?.let { put(k, it) }
                     }
                 }
             }
         } else {
             emptyMap()
+        }
+        val existingPacksJson = prefs.getString(packsKey, null)
+
+        // Track book titles whose local chapter progress is strictly ahead of incoming backup
+        // so Safe Merge does not regress scroll/sentence offsets back to an older chapter.
+        val regressedBookTitles = HashSet<String>()
+        if (mergeExisting && scope.includeProgress) {
+            val posPrefix = "$EPUB_CURRENT_POSITION/"
+            backupFile.datastore._String?.forEach { (key, value) ->
+                if (!key.startsWith(posPrefix)) return@forEach
+                val bookName = key.removePrefix(posPrefix)
+                val existingPos = decodeJsonInt(prefs.getString(key, null)) ?: return@forEach
+                val incomingPos = decodeJsonInt(value) ?: return@forEach
+                if (existingPos > incomingPos) {
+                    regressedBookTitles.add(bookName.lowercase(Locale.ROOT))
+                } else if (existingPos == incomingPos) {
+                    val readAtKey = "$EPUB_CURRENT_POSITION_READ_AT/$bookName/$existingPos"
+                    val existingReadAt = decodeJsonLong(prefs.getString(readAtKey, null)) ?: 0L
+                    val incomingReadAt = decodeJsonLong(backupFile.datastore._String[readAtKey]) ?: 0L
+                    if (existingReadAt > incomingReadAt) {
+                        regressedBookTitles.add(bookName.lowercase(Locale.ROOT))
+                    }
+                }
+            }
         }
 
         context.apply {
@@ -391,25 +530,96 @@ object BackupUtils {
                 restoreMapFiltered(backupFile.datastore._Bool, false, filter)
                 restoreMapFiltered(backupFile.datastore._Int, false, filter)
                 restoreMapFiltered(backupFile.datastore._Float, false, filter)
-                restoreMapFiltered(backupFile.datastore._Long, false, filter)
                 restoreMapFiltered(backupFile.datastore._StringSet, false, filter)
 
-                // Restore strings with cover-preserving bookmark merge & custom category merge.
+                if (!backupFile.datastore._Long.isNullOrEmpty()) {
+                    val longEditor = DataStore.editor(this, false)
+                    backupFile.datastore._Long.forEach { (key, value) ->
+                        if (isSensitiveKey(key) || !filter(key)) return@forEach
+                        val finalVal = if (mergeExisting && isMaxMergeLongKey(key)) {
+                            val existingLong = (prefs.all[key] as? Long) ?: Long.MIN_VALUE
+                            maxOf(existingLong, value)
+                        } else {
+                            value
+                        }
+                        longEditor.setKeyRaw(key, finalVal)
+                    }
+                    longEditor.apply()
+                }
+
+                // Restore DataStore JSON strings with safe cover-preserving, BitSet OR-union,
+                // history, progress, and Collection pack merges.
                 val editor = DataStore.editor(this, false)
                 backupFile.datastore._String?.forEach { (key, value) ->
                     if (isSensitiveKey(key) || !filter(key)) return@forEach
+
                     if (mergeExisting && scope.includeBookmarks && key.startsWith("$RESULT_BOOKMARK/")) {
                         val existing = existingBookmarks[key]
-                        val incoming = runCatching { mapper.readValue(value, ResultCached::class.java) }.getOrNull()
+                        val incoming = decodeJsonResultCached(value)
                         if (existing != null && incoming != null) {
                             val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, incoming)
                             editor.setKeyRaw(key, mapper.writeValueAsString(merged))
                             return@forEach
                         }
                     }
-                    if (mergeExisting && scope.includeBookmarks && (key == customCatKey || key == orderKey || key == assignmentsKey)) {
+
+                    if (mergeExisting && scope.includeBookmarks && (key == customCatKey || key == orderKey || key == assignmentsKey || key == packsKey)) {
                         return@forEach
                     }
+
+                    if (mergeExisting && scope.includeProgress) {
+                        when {
+                            key.startsWith("$EPUB_BITSET_POSITION/") -> {
+                                val existingRaw = prefs.getString(key, null)
+                                if (existingRaw != null) {
+                                    val merged = mergeBitSetJsonValues(existingRaw, value)
+                                    if (merged != null) {
+                                        editor.setKeyRaw(key, merged)
+                                        return@forEach
+                                    }
+                                }
+                            }
+                            key.startsWith("$HISTORY_FOLDER/") -> {
+                                val existing = decodeJsonResultCached(prefs.getString(key, null))
+                                val incoming = decodeJsonResultCached(value)
+                                if (existing != null && incoming != null) {
+                                    val merged = LibraryCategoryStoreHelper.mergeResultCached(existing, incoming).copy(
+                                        cachedTime = maxOf(existing.cachedTime, incoming.cachedTime)
+                                    )
+                                    editor.setKeyRaw(key, mapper.writeValueAsString(merged))
+                                    return@forEach
+                                }
+                            }
+                            isMaxMergeLongKey(key) -> {
+                                val existingVal = decodeJsonLong(prefs.getString(key, null))
+                                val incomingVal = decodeJsonLong(value)
+                                if (existingVal != null && incomingVal != null) {
+                                    editor.setKeyRaw(key, mapper.writeValueAsString(maxOf(existingVal, incomingVal)))
+                                    return@forEach
+                                }
+                            }
+                            key.startsWith("$EPUB_CURRENT_POSITION/") || key.startsWith("$EPUB_CURRENT_VISUAL_POSITION/") -> {
+                                val existingVal = decodeJsonInt(prefs.getString(key, null))
+                                val incomingVal = decodeJsonInt(value)
+                                if (existingVal != null && incomingVal != null && existingVal > incomingVal) {
+                                    return@forEach
+                                }
+                            }
+                            key.startsWith("$EPUB_CURRENT_POSITION_CHAPTER/") -> {
+                                val bookName = key.removePrefix("$EPUB_CURRENT_POSITION_CHAPTER/").lowercase(Locale.ROOT)
+                                if (bookName in regressedBookTitles) return@forEach
+                            }
+                            key.startsWith("$EPUB_CURRENT_POSITION_SCROLL/") -> {
+                                val bookName = key.removePrefix("$EPUB_CURRENT_POSITION_SCROLL/").lowercase(Locale.ROOT)
+                                if (bookName in regressedBookTitles) return@forEach
+                            }
+                            key.startsWith("$EPUB_CURRENT_POSITION_SCROLL_CHAR/") -> {
+                                val bookName = key.removePrefix("$EPUB_CURRENT_POSITION_SCROLL_CHAR/").lowercase(Locale.ROOT)
+                                if (bookName in regressedBookTitles) return@forEach
+                            }
+                        }
+                    }
+
                     editor.setKeyRaw(key, value)
                 }
 
@@ -436,11 +646,62 @@ object BackupUtils {
                     if (mergedAssignments.isNotEmpty()) {
                         editor.setKeyRaw(assignmentsKey, LibraryCategoryStoreHelper.serializeAssignments(mergedAssignments))
                     }
+
+                    val existingPacks = NeoNexusPackEngine.decodeSnapshot(existingPacksJson)
+                    val incomingPacks = NeoNexusPackEngine.decodeSnapshot(backupFile.datastore._String?.get(packsKey))
+                    if (existingPacks.isNotEmpty() || incomingPacks.isNotEmpty()) {
+                        val mergedPacks = NeoNexusPackEngine.mergePackSnapshots(existingPacks, incomingPacks)
+                        editor.setKeyRaw(packsKey, NeoNexusPackEngine.encodeSnapshot(mergedPacks))
+                    }
                 }
                 editor.apply()
-                if (scope.includeBookmarks) {
-                    com.lagradost.quicknovel.BookDownloader2.categoriesChanged(Unit)
+
+                // Hydrate reading progress stored inside Collection packs into DataStore keys if missing/lower.
+                val incomingPacksRaw = backupFile.datastore._String?.get(packsKey)
+                if (scope.includeProgress && !incomingPacksRaw.isNullOrBlank()) {
+                    val incomingPacks = NeoNexusPackEngine.decodeSnapshot(incomingPacksRaw)
+                    for (pack in incomingPacks) {
+                        for (entry in pack.novels) {
+                            val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
+                            CategoryPackHelper.restoreReadingProgress(this, canonicalId, entry)
+                        }
+                    }
                 }
+
+                // Sync Collection packs against all restored/live DataStore reading progress so cards display accurately.
+                if (scope.includeBookmarks || scope.includeProgress) {
+                    runCatching { NeoNexusPackStore.syncPacksWithLiveProgress(this) }
+                }
+            }
+
+            if (scope.includeSettings || scope.includeProgress) {
+                backupFile.advancedTts?.let { ttsSnap ->
+                    runCatching {
+                        AdvancedTtsStore.importSnapshot(
+                            context = this,
+                            incoming = ttsSnap,
+                            mergeExisting = mergeExisting,
+                            includePrefs = restoreSettings && scope.includeSettings,
+                            includeResumePoints = restoreDataStore && scope.includeProgress,
+                        )
+                    }
+                }
+            }
+
+            if (scope.includeBookmarks || scope.includeProgress) {
+                backupFile.readerIntelligence?.let { intelSnap ->
+                    runCatching { ReaderIntelligenceStore.importSnapshot(this, intelSnap, mergeExisting) }
+                }
+            }
+
+            if (scope.includeBookmarks) {
+                backupFile.updateCenter?.let { updateSnap ->
+                    runCatching { UpdateCenterStore.importSnapshot(this, updateSnap, mergeExisting) }
+                }
+            }
+
+            if (scope.includeBookmarks || scope.includeProgress) {
+                runCatching { BookDownloader2.categoriesChanged(Unit) }
             }
         }
     }

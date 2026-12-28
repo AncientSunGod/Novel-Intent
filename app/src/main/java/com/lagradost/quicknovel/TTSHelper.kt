@@ -110,11 +110,17 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
     private var speed: Float = 1.0f
     private var pitch: Float = 1.0f
+    @Volatile
+    private var edgeSentenceGapMs: Long = BaseApplication.getKey<Int>(EPUB_EDGE_SENTENCE_GAP_MS)
+        ?.toLong()
+        ?.coerceIn(0L, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS)
+        ?: EdgeTtsProtocol.DEFAULT_SENTENCE_GAP_MS
 
     private data class PreparedAudioKey(
         val voice: String,
         val speed: Float,
         val pitch: Float,
+        val gapMs: Long,
         val spokenText: String,
     )
 
@@ -383,6 +389,22 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         tts?.setPitch(pitch)
     }
 
+    private fun currentEdgeSentenceGapMs(): Long {
+        val stored = runCatching { BaseApplication.getKey<Int>(EPUB_EDGE_SENTENCE_GAP_MS)?.toLong() }.getOrNull()
+        val resolved = (stored ?: edgeSentenceGapMs).coerceIn(0L, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS)
+        edgeSentenceGapMs = resolved
+        return resolved
+    }
+
+    fun setEdgeSentenceGapMs(gapMs: Int) {
+        val clamped = gapMs.toLong().coerceIn(0L, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS)
+        if (this.edgeSentenceGapMs != clamped) {
+            this.edgeSentenceGapMs = clamped
+            clearPreparedNext()
+        }
+        setKey(EPUB_EDGE_SENTENCE_GAP_MS, clamped.toInt())
+    }
+
     fun setLanguage(locale: Locale?) {
         val realLocale = locale ?: Locale.US
         setKey(EPUB_LANG, realLocale.displayName)
@@ -633,6 +655,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         synthAudio: EdgeSynthAudio,
         requestedSpeed: Float,
         requestedPitch: Float,
+        sentenceGapMs: Long,
     ): PreparedEdgeAudio? {
         if (synthAudio.mp3Bytes.isEmpty()) return null
         val playbackSpeed = EdgeTtsProtocol.computeResidualPlaybackFactor(
@@ -652,7 +675,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 channelCount = decoded.channelCount,
                 requestedSpeed = requestedSpeed,
                 playbackSpeed = playbackSpeed,
-                basePauseMs = 120L,
+                basePauseMs = sentenceGapMs,
             )
             val finalPcm = if (trimmedAndPadded.isNotEmpty()) {
                 trimmedAndPadded
@@ -662,7 +685,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                     playbackSpeed = playbackSpeed,
                     sampleRate = decoded.sampleRate,
                     channelCount = decoded.channelCount,
-                    basePauseMs = 60L,
+                    basePauseMs = sentenceGapMs.coerceAtLeast(30L),
                 ).coerceAtLeast(decoded.channelCount)
                 ShortArray(minSilence)
             }
@@ -921,6 +944,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         voiceName: String,
         activeSpeed: Float,
         activePitch: Float,
+        activeGapMs: Long,
         action: () -> Boolean,
     ) {
         if (isSessionReleased || lookaheadLines.isEmpty()) return
@@ -931,7 +955,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         edgeSynthesizer.prefetchLines(spokenLookahead, voiceName, activeSpeed, activePitch)
 
         val nextSpoken = spokenLookahead.first()
-        val targetKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, nextSpoken)
+        val targetKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, activeGapMs, nextSpoken)
 
         synchronized(preparedLock) {
             if (preparedNext?.key == targetKey) return
@@ -963,6 +987,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                         synthAudio = synthAudio,
                         requestedSpeed = activeSpeed,
                         requestedPitch = activePitch,
+                        sentenceGapMs = activeGapMs,
                     ) ?: return@launch
                     var staleOld: PreparedEdgeAudio? = null
                     val stored = synchronized(preparedLock) {
@@ -971,7 +996,8 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                             action() ||
                             voiceName != getSelectedEdgeVoiceName() ||
                             activeSpeed != speed ||
-                            activePitch != pitch
+                            activePitch != pitch ||
+                            activeGapMs != currentEdgeSentenceGapMs()
                         ) {
                             false
                         } else {
@@ -1000,15 +1026,16 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         val voiceName = getSelectedEdgeVoiceName()
         val activeSpeed = speed
         val activePitch = pitch
+        val activeGapMs = currentEdgeSentenceGapMs()
         val spokenCurrent = AdvancedTtsTextProcessor.cleanSpokenText(line.speakOutMsg)
         if (spokenCurrent.isEmpty()) {
             return null
         }
 
         // Prefetch upcoming sentences + pre-decode N+1 PCM in parallel while N prepares/plays
-        schedulePrePrepareNext(lookaheadLines, voiceName, activeSpeed, activePitch, action)
+        schedulePrePrepareNext(lookaheadLines, voiceName, activeSpeed, activePitch, activeGapMs, action)
 
-        val currentKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, spokenCurrent)
+        val currentKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, activeGapMs, spokenCurrent)
         val readyPrepared = consumePreparedNext(currentKey)
 
         val preparedClip: PreparedEdgeAudio = if (readyPrepared != null && !action()) {
@@ -1051,6 +1078,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                         synthAudio = synthAudio,
                         requestedSpeed = activeSpeed,
                         requestedPitch = activePitch,
+                        sentenceGapMs = activeGapMs,
                     )
                 }
             } catch (t: Throwable) {

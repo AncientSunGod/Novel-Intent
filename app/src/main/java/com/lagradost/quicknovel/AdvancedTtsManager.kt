@@ -118,6 +118,57 @@ object AdvancedTtsTextProcessor {
             pitch = clampPitch(prefs.pitch),
         )
     }
+
+    fun mergeSnapshots(
+        existing: AdvancedTtsSnapshot,
+        incoming: AdvancedTtsSnapshot,
+        includePrefs: Boolean = true,
+        includeResumePoints: Boolean = true,
+    ): AdvancedTtsSnapshot {
+        val nextPrefs = if (includePrefs) {
+            LinkedHashMap<String, PerNovelTtsPrefs>(existing.novelPrefs.size + incoming.novelPrefs.size).apply {
+                incoming.novelPrefs.forEach { (k, v) ->
+                    val normKey = novelPrefsKey(k)
+                    if (normKey.isNotEmpty()) put(normKey, sanitizePrefs(v))
+                }
+                existing.novelPrefs.forEach { (k, v) ->
+                    val normKey = novelPrefsKey(k)
+                    if (normKey.isNotEmpty()) put(normKey, sanitizePrefs(v))
+                }
+            }
+        } else {
+            existing.novelPrefs
+        }
+
+        val nextResume = if (includeResumePoints) {
+            LinkedHashMap<String, SentenceResumePoint>(existing.resumePoints.size + incoming.resumePoints.size).apply {
+                existing.resumePoints.forEach { (k, v) ->
+                    val normKey = novelPrefsKey(k)
+                    if (normKey.isNotEmpty()) put(normKey, v)
+                }
+                incoming.resumePoints.forEach { (k, inc) ->
+                    val normKey = novelPrefsKey(k)
+                    if (normKey.isEmpty()) return@forEach
+                    val cur = get(normKey)
+                    val shouldTakeIncoming = when {
+                        cur == null -> true
+                        inc.savedAtMs > cur.savedAtMs -> true
+                        inc.savedAtMs == cur.savedAtMs && inc.chapterIndex > cur.chapterIndex -> true
+                        inc.savedAtMs == cur.savedAtMs && inc.chapterIndex == cur.chapterIndex && inc.startChar > cur.startChar -> true
+                        else -> false
+                    }
+                    if (shouldTakeIncoming) put(normKey, inc)
+                }
+            }
+        } else {
+            existing.resumePoints
+        }
+
+        return AdvancedTtsSnapshot(
+            novelPrefs = nextPrefs,
+            resumePoints = nextResume,
+        )
+    }
 }
 
 object AdvancedTtsStore {
@@ -200,6 +251,40 @@ object AdvancedTtsStore {
         if (key.isEmpty()) return
         mutate(context) { snap ->
             snap.copy(resumePoints = snap.resumePoints + (key to point))
+        }
+    }
+
+    fun exportSnapshot(context: Context): AdvancedTtsSnapshot = synchronized(lock) {
+        loadLocked(context.applicationContext)
+    }
+
+    fun importSnapshot(
+        context: Context,
+        incoming: AdvancedTtsSnapshot,
+        mergeExisting: Boolean,
+        includePrefs: Boolean = true,
+        includeResumePoints: Boolean = true,
+    ): AdvancedTtsSnapshot = mutate(context) { current ->
+        if (mergeExisting) {
+            AdvancedTtsTextProcessor.mergeSnapshots(
+                existing = current,
+                incoming = incoming,
+                includePrefs = includePrefs,
+                includeResumePoints = includeResumePoints,
+            )
+        } else {
+            AdvancedTtsSnapshot(
+                novelPrefs = if (includePrefs) {
+                    incoming.novelPrefs.mapValues { (_, v) -> AdvancedTtsTextProcessor.sanitizePrefs(v) }
+                } else {
+                    current.novelPrefs
+                },
+                resumePoints = if (includeResumePoints) {
+                    incoming.resumePoints
+                } else {
+                    current.resumePoints
+                },
+            )
         }
     }
 }

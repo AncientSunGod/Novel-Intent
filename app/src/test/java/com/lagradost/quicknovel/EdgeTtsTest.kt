@@ -225,6 +225,14 @@ class EdgeTtsTest {
         assertEquals(48L, gap25x)
         assertEquals(40L, gap3x)
 
+        // Custom user sentence gaps (0ms continuous, 250ms default, up to 1000ms) scale cleanly with speed
+        assertEquals(0L, EdgeTtsProtocol.computeSpeedSyncedGapMs(1.0f, basePauseMs = 0L))
+        assertEquals(0L, EdgeTtsProtocol.computeSpeedSyncedGapMs(2.5f, basePauseMs = 0L))
+        assertEquals(250L, EdgeTtsProtocol.computeSpeedSyncedGapMs(1.0f))
+        assertEquals(100L, EdgeTtsProtocol.computeSpeedSyncedGapMs(2.5f))
+        assertEquals(800L, EdgeTtsProtocol.computeSpeedSyncedGapMs(1.0f, basePauseMs = 800L))
+        assertEquals(320L, EdgeTtsProtocol.computeSpeedSyncedGapMs(2.5f, basePauseMs = 800L))
+
         // PCM silence sample count multiplies by playbackSpeed so wall-clock duration matches gap25x
         val pcmSamples = EdgeTtsProtocol.computePcmSilenceSampleCount(
             requestedSpeed = 2.5f,

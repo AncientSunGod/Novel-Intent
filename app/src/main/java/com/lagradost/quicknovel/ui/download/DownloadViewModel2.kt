@@ -886,6 +886,8 @@ class DownloadViewModel2(
                     }
                     val response = withContext(Dispatchers.IO) {
                         val merged = NeoNexusPackStore.ensureNovelCached(ctx, action.entry)
+                        val canonicalId = NeoNexusPackEngine.canonicalNovelId(action.entry)
+                        CategoryPackHelper.restoreReadingProgress(ctx, canonicalId, action.entry)
                         ImmutableSearchResponse.from(merged)
                     }
                     val op = if (action.openPreview) {
@@ -978,7 +980,14 @@ class DownloadViewModel2(
             is DownloadPageAction.ExportNeoNexusPack -> {
                 viewModelScope.launch {
                     val ctx = BaseApplication.context ?: return@launch
-                    val pack = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
+                    val existingPack = state.value.neoNexusPacks.firstOrNull { it.id == action.packId } ?: return@launch
+                    val syncedPacks = withContext(Dispatchers.IO) {
+                        NeoNexusPackStore.syncPacksWithLiveProgress(ctx)
+                    }
+                    if (syncedPacks.isNotEmpty()) {
+                        updateState { copy(neoNexusPacks = syncedPacks.toPersistentList()) }
+                    }
+                    val pack = syncedPacks.firstOrNull { it.id == action.packId } ?: existingPack
                     NeoNexusPackStore.writeShareablePackFile(ctx, pack)
                         .onSuccess { file ->
                             runCatching {
@@ -1640,7 +1649,7 @@ class DownloadViewModel2(
         viewModelScope.launch {
             librarySyncMutex.withLock {
                 val ctx = BaseApplication.context ?: return@withLock
-                val latestPacks = withContext(Dispatchers.IO) { NeoNexusPackStore.loadPacks(ctx) }
+                val latestPacks = withContext(Dispatchers.IO) { NeoNexusPackStore.syncPacksWithLiveProgress(ctx) }
                 val pack = latestPacks.firstOrNull { it.id == packId } ?: return@withLock
                 val conversionResult = runCatching {
                     withContext(Dispatchers.IO) {
@@ -2209,7 +2218,7 @@ class DownloadViewModel2(
         val (savedCategories, savedAssignments) = readCategoriesAndAssignmentsFromStore()
         val assignedIds = savedAssignments.values.flatten().toSet()
         val (loadedBookmarks, loadedFallbacks) = loadBookmarkMapsFromStore(assignedIds)
-        val loadedPacks = BaseApplication.context?.let { NeoNexusPackStore.loadPacks(it) }
+        val loadedPacks = BaseApplication.context?.let { NeoNexusPackStore.syncPacksWithLiveProgress(it) }
 
         stateMutex.withLock {
             bookmarkMaps = loadedBookmarks
@@ -2458,30 +2467,66 @@ class DownloadViewModel2(
 
     fun onOpen(id: Int) {
         viewModelScope.launch {
+            var changed = false
+            var matchedTitle: String? = null
             stateMutex.withLock {
                 downloadsMap[id]?.let { existing ->
+                    matchedTitle = existing.name
                     downloadsMap = downloadsMap.toMutableMap().apply {
                         put(
                             id,
                             existing.copy(
                                 lastChaptersRead = ImmutableSearchResponse.lastChaptersRead(existing.name, id),
+                                chaptersRead = ImmutableSearchResponse.chaptersRead(id),
                                 timeOfPageOpened = ImmutableSearchResponse.timeOfPageOpened(id),
                                 epubSize = ImmutableSearchResponse.epubSize(id),
                             )
                         )
                     }
+                    changed = true
                 }
                 for (bm in bookmarkMaps.values) {
                     bm[id]?.let { existing ->
+                        if (matchedTitle == null) matchedTitle = existing.name
                         bm[id] = existing.copy(
                             lastChaptersRead = ImmutableSearchResponse.lastChaptersRead(existing.name, id),
+                            chaptersRead = ImmutableSearchResponse.chaptersRead(id),
                             timeOfPageOpened = ImmutableSearchResponse.timeOfPageOpened(id),
                             epubSize = ImmutableSearchResponse.epubSize(id),
                         )
+                        changed = true
+                    }
+                }
+                customFallbackBookmarks[id]?.let { existing ->
+                    if (matchedTitle == null) matchedTitle = existing.name
+                    customFallbackBookmarks[id] = existing.copy(
+                        lastChaptersRead = ImmutableSearchResponse.lastChaptersRead(existing.name, id),
+                        chaptersRead = ImmutableSearchResponse.chaptersRead(id),
+                        timeOfPageOpened = ImmutableSearchResponse.timeOfPageOpened(id),
+                        epubSize = ImmutableSearchResponse.epubSize(id),
+                    )
+                    changed = true
+                }
+            }
+            if (changed) rebuildPagesLocked()
+            val ctx = BaseApplication.context
+            if (ctx != null) {
+                val hasPackMatch = state.value.neoNexusPacks.any { pack ->
+                    pack.novels.any { NeoNexusPackEngine.canonicalNovelId(it) == id }
+                }
+                if (hasPackMatch) {
+                    val synced = withContext(Dispatchers.IO) {
+                        if (NeoNexusPackStore.syncBookProgress(ctx, id, matchedTitle.orEmpty())) {
+                            NeoNexusPackStore.loadPacks(ctx)
+                        } else {
+                            null
+                        }
+                    }
+                    if (synced != null) {
+                        updateState { copy(neoNexusPacks = synced.toPersistentList()) }
                     }
                 }
             }
-            rebuildPagesLocked()
         }
     }
 
@@ -2489,11 +2534,14 @@ class DownloadViewModel2(
         viewModelScope.launch {
             var changed = false
             stateMutex.withLock {
-                downloadsMap.filter { it.value.name == name }.takeIf { it.isNotEmpty() }?.let { matches ->
+                downloadsMap.filter { it.value.name.equals(name, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { matches ->
                     val mutable = downloadsMap.toMutableMap()
                     for ((id, item) in matches) {
                         mutable[id] = item.copy(
-                            lastChaptersRead = ImmutableSearchResponse.lastChaptersRead(name, id),
+                            lastChaptersRead = maxOf(
+                                ImmutableSearchResponse.lastChaptersRead(name, id),
+                                ImmutableSearchResponse.lastChaptersRead(item.name, id),
+                            ),
                             chaptersRead = ImmutableSearchResponse.chaptersRead(id),
                             timeOfPageOpened = ImmutableSearchResponse.timeOfPageOpened(id),
                             epubSize = ImmutableSearchResponse.epubSize(id),
@@ -2503,9 +2551,12 @@ class DownloadViewModel2(
                     changed = true
                 }
                 for (bm in bookmarkMaps.values) {
-                    for ((id, item) in bm.filter { it.value.name == name }) {
+                    for ((id, item) in bm.filter { it.value.name.equals(name, ignoreCase = true) }) {
                         bm[id] = item.copy(
-                            lastChaptersRead = ImmutableSearchResponse.lastChaptersRead(name, id),
+                            lastChaptersRead = maxOf(
+                                ImmutableSearchResponse.lastChaptersRead(name, id),
+                                ImmutableSearchResponse.lastChaptersRead(item.name, id),
+                            ),
                             chaptersRead = ImmutableSearchResponse.chaptersRead(id),
                             timeOfPageOpened = ImmutableSearchResponse.timeOfPageOpened(id),
                             epubSize = ImmutableSearchResponse.epubSize(id),
@@ -2513,8 +2564,40 @@ class DownloadViewModel2(
                         changed = true
                     }
                 }
+                for ((id, item) in customFallbackBookmarks.filter { it.value.name.equals(name, ignoreCase = true) }) {
+                    customFallbackBookmarks[id] = item.copy(
+                        lastChaptersRead = maxOf(
+                            ImmutableSearchResponse.lastChaptersRead(name, id),
+                            ImmutableSearchResponse.lastChaptersRead(item.name, id),
+                        ),
+                        chaptersRead = ImmutableSearchResponse.chaptersRead(id),
+                        timeOfPageOpened = ImmutableSearchResponse.timeOfPageOpened(id),
+                        epubSize = ImmutableSearchResponse.epubSize(id),
+                    )
+                    changed = true
+                }
             }
             if (changed) rebuildPagesLocked()
+
+            val ctx = BaseApplication.context
+            if (ctx != null && name.isNotBlank()) {
+                val matchingEntry = state.value.neoNexusPacks.asSequence()
+                    .flatMap { it.novels.asSequence() }
+                    .firstOrNull { it.name.equals(name, ignoreCase = true) }
+                if (matchingEntry != null) {
+                    val synced = withContext(Dispatchers.IO) {
+                        val id = NeoNexusPackEngine.canonicalNovelId(matchingEntry)
+                        if (NeoNexusPackStore.syncBookProgress(ctx, id, matchingEntry.name)) {
+                            NeoNexusPackStore.loadPacks(ctx)
+                        } else {
+                            null
+                        }
+                    }
+                    if (synced != null) {
+                        updateState { copy(neoNexusPacks = synced.toPersistentList()) }
+                    }
+                }
+            }
         }
     }
 
@@ -2549,7 +2632,9 @@ class DownloadViewModel2(
             val quickFilter = LibraryQuickFilter.from(appSettings.downloads.quickFilter.get())
             val collectionsTabName = BaseApplication.context?.let { NeoNexusPackStore.loadTabName(it) }
                 ?: NeoNexusPackEngine.DEFAULT_TAB_NAME
-            val savedNeoNexusPacks = BaseApplication.context?.let { NeoNexusPackStore.loadPacks(it) }.orEmpty()
+            val savedNeoNexusPacks = BaseApplication.context?.let {
+                NeoNexusPackStore.syncPacksWithLiveProgress(it)
+            }.orEmpty()
             val savedNeoNexusColumns = BaseApplication.context?.let { NeoNexusPackStore.loadColumns(it) }
                 ?: NeoNexusPackEngine.DEFAULT_COLUMNS
             val (rawCategories, rawAssignments) = readCategoriesAndAssignmentsFromStore()

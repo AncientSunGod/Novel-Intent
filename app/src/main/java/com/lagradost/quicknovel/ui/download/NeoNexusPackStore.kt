@@ -15,6 +15,8 @@ import com.lagradost.quicknovel.LIBRARY_COLLECTIONS_TAB_NAME
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_COLUMNS
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
 import com.lagradost.quicknovel.RESULT_BOOKMARK
+import com.lagradost.quicknovel.RESULT_BOOKMARK_STATE
+import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
 import com.lagradost.quicknovel.util.MigrationResult
 import com.lagradost.quicknovel.util.ResultCached
@@ -99,15 +101,172 @@ object NeoNexusPackEngine {
         return SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(timestampMs))
     }
 
+    fun mergeNovelEntries(
+        existing: CategoryPackNovel,
+        incoming: CategoryPackNovel,
+    ): CategoryPackNovel {
+        val resolvedId = when {
+            existing.id != 0 -> existing.id
+            incoming.id != 0 -> incoming.id
+            else -> canonicalNovelId(existing)
+        }
+        val existingBaseIndices = existing.readChapters?.takeIf { it.isNotEmpty() }
+            ?: CategoryPackHelper.mergeReadIndices(emptyList(), null, existing.lastChaptersRead)
+        val mergedReadChapters = CategoryPackHelper.mergeReadIndices(
+            existingIndices = existingBaseIndices,
+            incomingIndices = incoming.readChapters,
+            fallbackLastChaptersRead = incoming.lastChaptersRead,
+        )
+
+        val incomingPos = incoming.currentPosition
+        val existingPos = existing.currentPosition
+        val preferIncomingPosition = when {
+            incomingPos == null || incomingPos < 0 -> false
+            existingPos == null || existingPos < 0 -> true
+            incoming.lastReadAtMs > existing.lastReadAtMs -> true
+            existing.lastReadAtMs > incoming.lastReadAtMs -> false
+            incomingPos > existingPos -> true
+            incomingPos == existingPos && (incoming.currentScrollChar ?: -1) > (existing.currentScrollChar ?: -1) -> true
+            incomingPos == existingPos && (incoming.currentScroll ?: -1) > (existing.currentScroll ?: -1) -> true
+            else -> false
+        }
+
+        val resolvedPosition = if (preferIncomingPosition) incomingPos else existingPos
+        val resolvedChapterTitle = if (preferIncomingPosition) {
+            incoming.currentChapterTitle?.takeIf { it.isNotBlank() } ?: existing.currentChapterTitle
+        } else {
+            existing.currentChapterTitle?.takeIf { it.isNotBlank() } ?: incoming.currentChapterTitle
+        }
+        val resolvedScroll = if (preferIncomingPosition) incoming.currentScroll ?: existing.currentScroll else existing.currentScroll ?: incoming.currentScroll
+        val resolvedScrollChar = if (preferIncomingPosition) incoming.currentScrollChar ?: existing.currentScrollChar else existing.currentScrollChar ?: incoming.currentScrollChar
+
+        val resolvedTotal = maxOf(existing.totalChapters, incoming.totalChapters)
+        val resolvedReadType = if (existing.readType != com.lagradost.quicknovel.ui.ReadType.NONE.prefValue) {
+            existing.readType
+        } else {
+            incoming.readType
+        }
+        val highestFromBits = mergedReadChapters.lastOrNull()?.plus(1) ?: 0
+        val resolvedLastChapters = maxOf(
+            existing.lastChaptersRead,
+            incoming.lastChaptersRead,
+            highestFromBits,
+            (resolvedPosition ?: -1) + 1,
+        )
+        val resolvedIsRead = existing.isRead || incoming.isRead || CategoryPackHelper.resolveIsRead(
+            readType = resolvedReadType,
+            lastChaptersRead = resolvedLastChapters,
+            totalChapters = resolvedTotal,
+            readChaptersCount = mergedReadChapters.size,
+        )
+
+        return existing.copy(
+            id = resolvedId,
+            name = existing.name.ifBlank { incoming.name },
+            author = existing.author?.takeIf { it.isNotBlank() } ?: incoming.author,
+            poster = existing.poster?.takeIf { it.isNotBlank() } ?: incoming.poster,
+            tags = existing.tags?.takeIf { it.isNotEmpty() } ?: incoming.tags,
+            rating = existing.rating ?: incoming.rating,
+            totalChapters = resolvedTotal,
+            cachedTime = minNonZero(existing.cachedTime, incoming.cachedTime),
+            synopsis = existing.synopsis?.takeIf { it.isNotBlank() } ?: incoming.synopsis,
+            posterHeaders = existing.posterHeaders?.takeIf { it.isNotEmpty() } ?: incoming.posterHeaders,
+            contentWarnings = existing.contentWarnings?.takeIf { it.isNotEmpty() } ?: incoming.contentWarnings,
+            genre = existing.genre?.takeIf { it.isNotEmpty() } ?: incoming.genre,
+            readType = resolvedReadType,
+            lastChaptersRead = resolvedLastChapters,
+            currentPosition = resolvedPosition,
+            currentChapterTitle = resolvedChapterTitle,
+            currentScroll = resolvedScroll,
+            currentScrollChar = resolvedScrollChar,
+            readChapters = mergedReadChapters.takeIf { it.isNotEmpty() },
+            readChaptersCount = mergedReadChapters.size,
+            isRead = resolvedIsRead,
+            lastAccessMs = maxOf(existing.lastAccessMs, incoming.lastAccessMs),
+            lastReadAtMs = maxOf(existing.lastReadAtMs, incoming.lastReadAtMs),
+        )
+    }
+
+    private fun minNonZero(a: Long, b: Long): Long = when {
+        a <= 0L -> b
+        b <= 0L -> a
+        else -> minOf(a, b)
+    }
+
+    fun syncEntryWithProgress(
+        entry: CategoryPackNovel,
+        progress: CategoryPackReadingProgress,
+        liveReadType: Int = entry.readType,
+        liveTotalChapters: Int = entry.totalChapters,
+    ): CategoryPackNovel {
+        val canonicalId = canonicalNovelId(entry)
+        val liveAsEntry = entry.copy(
+            id = canonicalId,
+            totalChapters = liveTotalChapters,
+            readType = liveReadType,
+            lastChaptersRead = progress.lastChaptersRead,
+            currentPosition = progress.currentPosition,
+            currentChapterTitle = progress.currentChapterTitle,
+            currentScroll = progress.currentScroll,
+            currentScrollChar = progress.currentScrollChar,
+            readChapters = progress.readChapters.takeIf { it.isNotEmpty() },
+            readChaptersCount = progress.readChapters.size,
+            isRead = progress.isRead,
+            lastAccessMs = progress.lastAccessMs,
+            lastReadAtMs = progress.lastReadAtMs,
+        )
+        return mergeNovelEntries(entry, liveAsEntry).copy(
+            readType = if (liveReadType != com.lagradost.quicknovel.ui.ReadType.NONE.prefValue) {
+                liveReadType
+            } else {
+                entry.readType
+            },
+            totalChapters = maxOf(entry.totalChapters, liveTotalChapters),
+        )
+    }
+
+    fun mergePackSnapshots(
+        existing: List<NeoNexusPack>,
+        incoming: List<NeoNexusPack>,
+    ): List<NeoNexusPack> {
+        if (existing.isEmpty()) return incoming
+        if (incoming.isEmpty()) return existing
+        val merged = existing.toMutableList()
+        for (inc in incoming) {
+            val matchIndex = merged.indexOfFirst { pack ->
+                (inc.id.isNotBlank() && pack.id == inc.id) ||
+                    pack.name.equals(inc.name, ignoreCase = true)
+            }
+            if (matchIndex >= 0) {
+                val cur = merged[matchIndex]
+                merged[matchIndex] = cur.copy(
+                    author = cur.author.ifBlank { inc.author },
+                    createdAtMs = minNonZero(cur.createdAtMs, inc.createdAtMs),
+                    importedAtMs = maxOf(cur.importedAtMs, inc.importedAtMs),
+                    isLocked = cur.isLocked || inc.isLocked,
+                    novels = deduplicateNovels(cur.novels + inc.novels),
+                )
+            } else {
+                merged.add(inc.copy(novels = deduplicateNovels(inc.novels)))
+            }
+        }
+        return merged
+    }
+
     fun deduplicateNovels(novels: List<CategoryPackNovel>): List<CategoryPackNovel> {
         val valid = novels.filter { it.source.isNotBlank() && it.name.isNotBlank() && it.apiName.isNotBlank() }
-        val seen = HashSet<String>(valid.size)
+        val indexByKey = HashMap<String, Int>(valid.size)
         val result = ArrayList<CategoryPackNovel>(valid.size)
         for (novel in valid) {
             val key = "${novel.apiName.lowercase(Locale.US)}|${novel.source}"
-            if (seen.add(key)) {
-                val canonicalId = canonicalNovelId(novel)
-                result.add(if (novel.id == canonicalId) novel else novel.copy(id = canonicalId))
+            val canonicalId = canonicalNovelId(novel)
+            val normalized = if (novel.id == canonicalId) novel else novel.copy(id = canonicalId)
+            val existingIdx = indexByKey[key]
+            if (existingIdx == null) {
+                indexByKey[key] = result.size
+                result.add(normalized)
+            } else {
+                result[existingIdx] = mergeNovelEntries(result[existingIdx], normalized)
             }
         }
         return result
@@ -472,17 +631,112 @@ object NeoNexusPackEngine {
  * Android persistence and share/import bridge for NeoNexus shelf packs.
  */
 object NeoNexusPackStore {
-    fun loadPacks(context: Context): List<NeoNexusPack> {
+    private val packLock = Any()
+
+    fun loadPacks(context: Context): List<NeoNexusPack> = synchronized(packLock) {
         val raw = context.getKey<String>(DOWNLOAD_SETTINGS, LIBRARY_NEONEXUS_PACKS, "")
         return NeoNexusPackEngine.decodeSnapshot(raw)
     }
 
     fun savePacks(context: Context, packs: List<NeoNexusPack>) {
-        context.setKey(
-            DOWNLOAD_SETTINGS,
-            LIBRARY_NEONEXUS_PACKS,
-            NeoNexusPackEngine.encodeSnapshot(packs),
-        )
+        synchronized(packLock) {
+            context.setKey(
+                DOWNLOAD_SETTINGS,
+                LIBRARY_NEONEXUS_PACKS,
+                NeoNexusPackEngine.encodeSnapshot(packs),
+            )
+        }
+    }
+
+    /**
+     * Refreshes all Collection pack entries from live DataStore reading progress so cards,
+     * exports, and category conversions always reflect the latest chapters read.
+     */
+    fun syncPacksWithLiveProgress(
+        context: Context,
+        packs: List<NeoNexusPack>? = null,
+        persistIfChanged: Boolean = true,
+    ): List<NeoNexusPack> = synchronized(packLock) {
+        val current = packs ?: loadPacks(context)
+        if (current.isEmpty()) return current
+        val next = current.map { pack ->
+            var packChanged = false
+            val updatedNovels = pack.novels.map { entry ->
+                val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
+                val progress = CategoryPackHelper.readProgressForNovel(context, canonicalId, entry.name)
+                val liveReadType = context.getKey<Int>(RESULT_BOOKMARK_STATE, canonicalId.toString())
+                    ?: entry.readType
+                val liveTotal = context.getKey<ResultCached>(RESULT_BOOKMARK, canonicalId.toString())
+                    ?.totalChapters
+                    ?: entry.totalChapters
+                val synced = NeoNexusPackEngine.syncEntryWithProgress(
+                    entry = entry,
+                    progress = progress,
+                    liveReadType = liveReadType,
+                    liveTotalChapters = liveTotal,
+                )
+                if (synced != entry) {
+                    packChanged = true
+                }
+                synced
+            }
+            if (packChanged) pack.copy(novels = updatedNovels) else pack
+        }
+        if (persistIfChanged && next != current) {
+            savePacks(context, next)
+        }
+        next
+    }
+
+    /**
+     * Incrementally syncs reading progress for a single novel (matched by canonical ID or title)
+     * across all Collection packs whenever chapters are read or listened to.
+     */
+    fun syncBookProgress(
+        context: Context,
+        canonicalId: Int?,
+        bookTitle: String,
+    ): Boolean = synchronized(packLock) {
+        val current = loadPacks(context)
+        if (current.isEmpty()) return false
+        var anyChanged = false
+        val next = current.map { pack ->
+            var packChanged = false
+            val updatedNovels = pack.novels.map { entry ->
+                val entryId = NeoNexusPackEngine.canonicalNovelId(entry)
+                val matchesId = canonicalId != null && entryId == canonicalId
+                val matchesTitle = bookTitle.isNotBlank() && entry.name.equals(bookTitle, ignoreCase = true)
+                if (!matchesId && !matchesTitle) {
+                    entry
+                } else {
+                    val lookupId = canonicalId ?: entryId
+                    val lookupTitle = entry.name.ifBlank { bookTitle }
+                    val progress = CategoryPackHelper.readProgressForNovel(context, lookupId, lookupTitle)
+                    val liveReadType = context.getKey<Int>(RESULT_BOOKMARK_STATE, lookupId.toString())
+                        ?: context.getKey<Int>(RESULT_BOOKMARK_STATE, entryId.toString())
+                        ?: entry.readType
+                    val liveTotal = context.getKey<ResultCached>(RESULT_BOOKMARK, lookupId.toString())?.totalChapters
+                        ?: context.getKey<ResultCached>(RESULT_BOOKMARK, entryId.toString())?.totalChapters
+                        ?: entry.totalChapters
+                    val synced = NeoNexusPackEngine.syncEntryWithProgress(
+                        entry = entry,
+                        progress = progress,
+                        liveReadType = liveReadType,
+                        liveTotalChapters = liveTotal,
+                    )
+                    if (synced != entry) {
+                        packChanged = true
+                        anyChanged = true
+                    }
+                    synced
+                }
+            }
+            if (packChanged) pack.copy(novels = updatedNovels) else pack
+        }
+        if (anyChanged) {
+            savePacks(context, next)
+        }
+        anyChanged
     }
 
     fun loadTabName(context: Context): String {
@@ -523,7 +777,7 @@ object NeoNexusPackStore {
         migration: MigrationResult,
         newPoster: String? = null,
         targetPackId: String? = null,
-    ): List<NeoNexusPack> {
+    ): List<NeoNexusPack> = synchronized(packLock) {
         val current = loadPacks(context)
         if (current.isEmpty()) return current
         val next = NeoNexusPackEngine.applyMigrationToPacks(
@@ -626,10 +880,15 @@ object NeoNexusPackStore {
                 val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
                 CategoryPackHelper.restoreReadingProgress(context, canonicalId, entry)
             }
-            val existing = loadPacks(context)
-            val updated = NeoNexusPackEngine.upsertPack(existing, decoded)
-            savePacks(context, updated)
-            updated.firstOrNull { it.name.equals(decoded.name, ignoreCase = true) } ?: decoded
+            val syncedImported = syncPacksWithLiveProgress(context, listOf(decoded), persistIfChanged = false)
+                .firstOrNull() ?: decoded
+            val updated = synchronized(packLock) {
+                val existing = loadPacks(context)
+                val next = NeoNexusPackEngine.upsertPack(existing, syncedImported)
+                savePacks(context, next)
+                next
+            }
+            updated.firstOrNull { it.name.equals(decoded.name, ignoreCase = true) } ?: syncedImported
         }
     }
 }

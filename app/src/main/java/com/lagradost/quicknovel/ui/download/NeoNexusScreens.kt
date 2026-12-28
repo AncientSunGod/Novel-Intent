@@ -81,7 +81,26 @@ private fun rememberNeoNexusResponse(entry: CategoryPackNovel): ImmutableSearchR
     val canonicalId = remember(entry.id, entry.apiName, entry.source) {
         NeoNexusPackEngine.canonicalNovelId(entry)
     }
-    return remember(canonicalId, entry.poster, entry.posterHeaders, entry.name, entry.apiName, entry.source) {
+    val readBitSet = remember(canonicalId, entry.readChapters, entry.readChaptersCount, entry.lastChaptersRead) {
+        val explicit = entry.readChapters?.takeIf { it.isNotEmpty() }
+        when {
+            explicit != null -> CategoryPackHelper.indicesToBitSet(explicit)
+            entry.lastChaptersRead > 0 -> CategoryPackHelper.indicesToBitSet((0 until entry.lastChaptersRead).toList())
+            else -> null
+        }
+    }
+    return remember(
+        canonicalId,
+        entry.poster,
+        entry.posterHeaders,
+        entry.name,
+        entry.apiName,
+        entry.source,
+        entry.totalChapters,
+        entry.lastChaptersRead,
+        readBitSet,
+        entry.isRead,
+    ) {
         ImmutableSearchResponse(
             name = entry.name,
             url = entry.source,
@@ -95,7 +114,7 @@ private fun rememberNeoNexusResponse(entry: CategoryPackNovel): ImmutableSearchR
             visualTotalChapters = entry.totalChapters.takeIf { it > 0 },
             timeOfCached = entry.cachedTime,
             lastChaptersRead = entry.lastChaptersRead,
-            chaptersRead = null,
+            chaptersRead = readBitSet,
         )
     }
 }
@@ -1398,11 +1417,21 @@ private fun NeoNexusNovelCard(
     val interaction = remember(entry.source, entry.apiName) { MutableInteractionSource() }
     val response = rememberNeoNexusResponse(entry)
     var novelMenuExpanded by remember { mutableStateOf(false) }
-    val progressLabel = remember(entry.isRead, entry.lastChaptersRead, entry.readChaptersCount) {
+    val progressLabel = remember(
+        entry.isRead,
+        entry.lastChaptersRead,
+        entry.readChaptersCount,
+        entry.totalChapters,
+        isTight,
+    ) {
+        val readCount = maxOf(entry.lastChaptersRead, entry.readChaptersCount)
         when {
+            entry.isRead && !isTight && entry.totalChapters > 0 -> "Read · ${entry.totalChapters}"
             entry.isRead -> "Read"
+            entry.lastChaptersRead > 0 && !isTight && entry.totalChapters > 0 -> "Ch ${entry.lastChaptersRead}/${entry.totalChapters}"
             entry.lastChaptersRead > 0 -> "Ch ${entry.lastChaptersRead}"
-            entry.readChaptersCount > 0 -> "${entry.readChaptersCount} read"
+            readCount > 0 && !isTight && entry.totalChapters > 0 -> "$readCount/${entry.totalChapters} read"
+            readCount > 0 -> "$readCount read"
             else -> null
         }
     }

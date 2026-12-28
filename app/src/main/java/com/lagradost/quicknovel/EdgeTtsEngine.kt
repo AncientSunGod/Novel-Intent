@@ -627,9 +627,17 @@ object EdgeTtsProtocol {
         return (safeReq / safeApplied).coerceIn(0.25f, 4.0f)
     }
 
-    fun computeSpeedSyncedGapMs(requestedSpeed: Float, basePauseMs: Long = 120L): Long {
+    const val DEFAULT_SENTENCE_GAP_MS: Long = 250L
+    const val MAX_SENTENCE_GAP_MS: Long = 1_000L
+
+    fun computeSpeedSyncedGapMs(
+        requestedSpeed: Float,
+        basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
+    ): Long {
+        val safeBase = basePauseMs.coerceIn(0L, MAX_SENTENCE_GAP_MS)
+        if (safeBase == 0L) return 0L
         val safeSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.25f, 5.0f) ?: 1.0f
-        return (basePauseMs / safeSpeed).roundToInt().toLong().coerceIn(22L, 420L)
+        return (safeBase / safeSpeed).roundToInt().toLong().coerceIn(0L, MAX_SENTENCE_GAP_MS * 4L)
     }
 
     fun computePcmSilenceSampleCount(
@@ -637,7 +645,7 @@ object EdgeTtsProtocol {
         playbackSpeed: Float,
         sampleRate: Int,
         channelCount: Int,
-        basePauseMs: Long = 120L,
+        basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
     ): Int {
         if (sampleRate <= 0 || channelCount <= 0) return 0
         val wallClockGapMs = computeSpeedSyncedGapMs(requestedSpeed, basePauseMs)
@@ -657,7 +665,7 @@ object EdgeTtsProtocol {
         channelCount: Int,
         requestedSpeed: Float,
         playbackSpeed: Float,
-        basePauseMs: Long = 120L,
+        basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
         silenceThreshold: Int = 280,
     ): ShortArray {
         val channels = channelCount.coerceAtLeast(1)

@@ -899,6 +899,12 @@ object SettingScreen : SearchableSettings {
                             ) {
                                 Text("Bookmarks: ${summary.bookmarkCount}", style = MaterialTheme.typography.bodyMedium)
                                 Text("Custom categories: ${summary.customCategoryCount}", style = MaterialTheme.typography.bodyMedium)
+                                if (summary.collectionPackCount > 0) {
+                                    Text(
+                                        "Collection files: ${summary.collectionPackCount} (${summary.collectionNovelCount} books)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                                 Text("App settings: ${summary.settingsCount}", style = MaterialTheme.typography.bodyMedium)
                                 Text("Progress & history entries: ${summary.progressCount}", style = MaterialTheme.typography.bodyMedium)
                             }
@@ -2185,12 +2191,14 @@ object SettingScreen : SearchableSettings {
                             try {
                                 restoreFileSelector.launch(
                                     arrayOf(
+                                        "application/json",
                                         "text/plain",
+                                        "application/octet-stream",
                                         "text/str",
                                         "text/x-unknown",
-                                        "application/json",
                                         "unknown/unknown",
                                         "content/unknown",
+                                        "*/*",
                                     )
                                 )
                             } catch (t: Throwable) {
@@ -2285,6 +2293,7 @@ object SettingScreen : SearchableSettings {
         )
 
         val ttsLockPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_TTS_LOCK, true) }
+        val exactResumePref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_EXACT_RESUME, true) }
         val bionicPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_TEXT_BIONIC, false) }
         val volumeScrollPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_SCROLL_VOL, true) }
         val showProgressPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_SHOW_READER_PROGRESS, true) }
@@ -2310,6 +2319,12 @@ object SettingScreen : SearchableSettings {
                         title = "Reader cleaner mode",
                         subtitle = "Strip promo banners, ads, and stray navigation links from chapters",
                         preference = settings.reader.cleanerMode,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.ic_baseline_history_24),
+                        title = stringResource(R.string.exact_paragraph_resume),
+                        subtitle = stringResource(R.string.exact_paragraph_resume_desc),
+                        preference = exactResumePref,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         icon = painterResource(R.drawable.ic_baseline_volume_up_24),
