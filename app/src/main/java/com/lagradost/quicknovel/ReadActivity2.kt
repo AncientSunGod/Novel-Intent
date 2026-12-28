@@ -231,6 +231,44 @@ internal fun shouldBlockFlingDuringTtsClamp(
     return kotlin.math.abs(velocityY) > 1_400
 }
 
+/**
+ * Computes the maximum allowed RecyclerView vertical scroll delta for the current frame
+ * using live window coordinates of the active TTS sentence (no drift-prone accumulated scroll).
+ */
+internal fun computeLiveTtsPreScrollDy(
+    dy: Int,
+    activeLineTop: Int,
+    activeLineBottom: Int,
+    viewportTopY: Int,
+    viewportBottomY: Int,
+    safeTopGapPx: Int = 0,
+): Int {
+    if (dy == 0) return 0
+    val allowedTopY = viewportTopY + safeTopGapPx
+    val lineHeight = (activeLineBottom - activeLineTop).coerceAtLeast(1)
+    val usableHeight = (viewportBottomY - allowedTopY).coerceAtLeast(1)
+
+    if (lineHeight > usableHeight) {
+        return if (dy > 0) {
+            val maxDown = (activeLineBottom - viewportBottomY).coerceAtLeast(0)
+            dy.coerceAtMost(maxDown)
+        } else {
+            val minUp = (activeLineTop - allowedTopY).coerceAtMost(0)
+            dy.coerceAtLeast(minUp)
+        }
+    }
+
+    return if (dy > 0) {
+        // Dragging finger UP (scrolling down toward chapter end): never push active sentence above allowedTopY.
+        val maxDown = (activeLineTop - allowedTopY).coerceAtLeast(0)
+        dy.coerceAtMost(maxDown)
+    } else {
+        // Dragging finger DOWN (scrolling up toward chapter start): never push active sentence below viewportBottomY.
+        val minUp = (activeLineBottom - viewportBottomY).coerceAtMost(0)
+        dy.coerceAtLeast(minUp)
+    }
+}
+
 internal fun findTargetAdapterPosition(
     cachedChapter: List<SpanDisplay>,
     desiredIndex: Int,
@@ -1120,6 +1158,67 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             bottomBarTopY = bottomBarTop,
             overlayPaddingPx = 6.toPx,
         )
+    }
+
+    private fun findActiveTtsLineWindowBounds(line: TTSHelper.TTSLine): Pair<Int, Int>? {
+        if (!::textAdapter.isInitialized || !::textLayoutManager.isInitialized) return null
+        val matchingLines = ArrayList<TextVisualLine>(4)
+        for (i in 0 until binding.realText.childCount) {
+            val child = binding.realText.getChildAt(i) ?: continue
+            val vh = binding.realText.getChildViewHolder(child) as? ViewHolderState<*> ?: continue
+            val itemBinding = vh.view
+            if (itemBinding !is SingleTextBinding) continue
+            val pos = vh.bindingAdapterPosition
+            if (pos == RecyclerView.NO_POSITION) continue
+            val realPos = pos - textAdapter.headers
+            val span = (itemBinding.root.tag as? TextSpan)
+                ?: (textAdapter.immutableCurrentList.getOrNull(realPos) as? TextSpan)
+                ?: continue
+            if (span.index != line.index || span.end <= line.startChar || span.start > line.endChar) continue
+            matchingLines.addAll(textAdapter.getLines(transformIndexToScrollVisibilityItem(pos)))
+        }
+        if (matchingLines.isEmpty()) return null
+        val topLine = matchingLines.firstOrNull { it.index == line.index && it.endChar > line.startChar }
+            ?: return null
+        val bottomLine =
+            matchingLines.firstOrNull { it.index == line.index && it.startChar <= line.endChar && line.endChar <= it.endChar }
+                ?: matchingLines.lastOrNull { it.index == line.index && it.startChar < line.endChar }
+                ?: return null
+        return topLine.top to bottomLine.bottom
+    }
+
+    private fun clampTtsPreScrollDy(dy: Int): Int {
+        if (dy == 0 || isTtsAutoScrolling || isApplyingTtsClamp) return dy
+        if (!shouldClampTtsDrag(viewModel.ttsScrollMode) || !viewModel.isTTSRunning()) return dy
+        val activeLine = viewModel.ttsLine.value ?: return dy
+        val (ttsTopY, ttsBottomY) = getEffectiveTtsBounds()
+        val safeTopGap = ttsSafeTopGapPx()
+        val bounds = findActiveTtsLineWindowBounds(activeLine)
+        if (bounds != null) {
+            return computeLiveTtsPreScrollDy(
+                dy = dy,
+                activeLineTop = bounds.first,
+                activeLineBottom = bounds.second,
+                viewportTopY = ttsTopY,
+                viewportBottomY = ttsBottomY,
+                safeTopGapPx = safeTopGap,
+            )
+        }
+        val innerIndex = viewModel.innerCharToIndex(activeLine.index, activeLine.startChar) ?: 0
+        val targetPos = findTargetAdapterPosition(
+            cachedChapter = cachedChapter,
+            desiredIndex = activeLine.index,
+            desiredInnerIndex = innerIndex,
+            desiredChar = activeLine.startChar,
+        )
+        if (targetPos == -1) return dy
+        val firstVisible = textLayoutManager.findFirstVisibleItemPosition()
+        val lastVisible = textLayoutManager.findLastVisibleItemPosition()
+        return when {
+            firstVisible != RecyclerView.NO_POSITION && targetPos < firstVisible && dy > 0 -> 0
+            lastVisible != RecyclerView.NO_POSITION && targetPos > lastVisible && dy < 0 -> 0
+            else -> dy
+        }
     }
 
     var lockTop: Int? = null
@@ -2651,7 +2750,17 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
         }
 
-        textLayoutManager = LinearLayoutManager(binding.realText.context)
+        textLayoutManager = object : LinearLayoutManager(binding.realText.context) {
+            override fun scrollVerticallyBy(
+                dy: Int,
+                recycler: RecyclerView.Recycler?,
+                state: RecyclerView.State?,
+            ): Int {
+                val clampedDy = clampTtsPreScrollDy(dy)
+                if (clampedDy == 0) return 0
+                return super.scrollVerticallyBy(clampedDy, recycler, state)
+            }
+        }
 
         binding.ttsResumeFollowButton.isVisible = false
         binding.readerReturnParagraphButton.isVisible = false
@@ -3276,6 +3385,20 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             // so flicking down cannot shoot across the chapter past lockTop.
             onFlingListener = object : RecyclerView.OnFlingListener() {
                 override fun onFling(velocityX: Int, velocityY: Int): Boolean {
+                    if (shouldClampTtsDrag(viewModel.ttsScrollMode) &&
+                        viewModel.isTTSRunning() &&
+                        !isTtsAutoScrolling &&
+                        velocityY != 0
+                    ) {
+                        val activeLine = viewModel.ttsLine.value
+                        if (activeLine != null) {
+                            val clamped = clampTtsPreScrollDy(velocityY)
+                            if (clamped == 0) {
+                                stopScroll()
+                                return true
+                            }
+                        }
+                    }
                     if (shouldBlockFlingDuringTtsClamp(
                             scrollMode = viewModel.ttsScrollMode,
                             isTtsRunning = viewModel.isTTSRunning(),
@@ -3357,15 +3480,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     }
                     currentScroll += dy
 
-                    if (!isTtsAutoScrolling &&
-                        !isApplyingTtsClamp &&
-                        shouldClampTtsDrag(viewModel.ttsScrollMode) &&
-                        viewModel.isTTSRunning() &&
-                        dy != 0
-                    ) {
-                        applyTtsClampDelta(recyclerView)
-                    }
-
                     // Update chapter progress indicator smoothly on every scroll frame
                     updateChapterReadingProgress()
                     if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
@@ -3405,7 +3519,6 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                                 viewModel.isTTSRunning() &&
                                 viewModel.ttsLine.value != null
                             ) {
-                                applyTtsClampDelta(recyclerView)
                                 updateTTSLine(viewModel.ttsLine.value)
                             }
                         }

@@ -696,7 +696,7 @@ object EdgeTtsProtocol {
         requestedSpeed: Float,
         playbackSpeed: Float,
         basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
-        silenceThreshold: Int = 160,
+        silenceThreshold: Int = 100,
         wallClockGapMsOverride: Long? = null,
     ): ShortArray {
         val channels = channelCount.coerceAtLeast(1)

@@ -2641,7 +2641,7 @@ class ReadActivityViewModel : ViewModel() {
 
     private var edgeTtsGapAutoScaleKey by PreferenceDelegate(
         EPUB_EDGE_GAP_AUTO_SCALE_SPEED,
-        false,
+        true,
         Boolean::class,
     )
 

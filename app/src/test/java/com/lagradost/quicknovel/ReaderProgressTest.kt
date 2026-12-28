@@ -574,4 +574,92 @@ class ReaderProgressTest {
         // Character offset in paragraph 1 selects TextSpan at index 2
         assertEquals(2, findTargetAdapterPosition(items, desiredIndex = 5, desiredInnerIndex = 0, desiredChar = 650))
     }
+
+    @Test
+    fun computeLiveTtsPreScrollDy_clampsSynchronouslyWithoutOvershoot() {
+        // Active line [400, 480] inside viewport [100, 1000] with safeTopGap=20 (allowedTop=120)
+        // Fast downward flick (+900) stops cleanly at allowedTop=120 -> dy=+280
+        assertEquals(
+            280,
+            computeLiveTtsPreScrollDy(
+                dy = 900,
+                activeLineTop = 400,
+                activeLineBottom = 480,
+                viewportTopY = 100,
+                viewportBottomY = 1000,
+                safeTopGapPx = 20,
+            ),
+        )
+        // Gentle downward drag (+50) passes through untouched
+        assertEquals(
+            50,
+            computeLiveTtsPreScrollDy(
+                dy = 50,
+                activeLineTop = 400,
+                activeLineBottom = 480,
+                viewportTopY = 100,
+                viewportBottomY = 1000,
+                safeTopGapPx = 20,
+            ),
+        )
+        // Fast upward flick (-900) stops cleanly with bottom at 1000 -> dy=-520
+        assertEquals(
+            -520,
+            computeLiveTtsPreScrollDy(
+                dy = -900,
+                activeLineTop = 400,
+                activeLineBottom = 480,
+                viewportTopY = 100,
+                viewportBottomY = 1000,
+                safeTopGapPx = 20,
+            ),
+        )
+        // Already above allowedTop (top=80 < 120): further downward drag is completely blocked
+        assertEquals(
+            0,
+            computeLiveTtsPreScrollDy(
+                dy = 250,
+                activeLineTop = 80,
+                activeLineBottom = 160,
+                viewportTopY = 100,
+                viewportBottomY = 1000,
+                safeTopGapPx = 20,
+            ),
+        )
+        // Already below viewportBottom (bottom=1180 > 1000): further upward drag is completely blocked
+        assertEquals(
+            0,
+            computeLiveTtsPreScrollDy(
+                dy = -250,
+                activeLineTop = 1100,
+                activeLineBottom = 1180,
+                viewportTopY = 100,
+                viewportBottomY = 1000,
+                safeTopGapPx = 20,
+            ),
+        )
+        // Tall sentence spanning [0, 1200] (> usableHeight=880): allows inspecting bottom up to +200 and top down to -120
+        assertEquals(
+            200,
+            computeLiveTtsPreScrollDy(
+                dy = 500,
+                activeLineTop = 0,
+                activeLineBottom = 1200,
+                viewportTopY = 100,
+                viewportBottomY = 1000,
+                safeTopGapPx = 20,
+            ),
+        )
+        assertEquals(
+            -120,
+            computeLiveTtsPreScrollDy(
+                dy = -500,
+                activeLineTop = 0,
+                activeLineBottom = 1200,
+                viewportTopY = 100,
+                viewportBottomY = 1000,
+                safeTopGapPx = 20,
+            ),
+        )
+    }
 }
