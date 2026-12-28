@@ -215,6 +215,62 @@ internal fun computeEffectiveTtsViewportBounds(
     return effectiveTop to effectiveBottom
 }
 
+internal fun shouldBlockFlingDuringTtsClamp(
+    scrollMode: TtsScrollMode,
+    isTtsRunning: Boolean,
+    isTtsAutoScrolling: Boolean,
+    lockTop: Int?,
+    lockBottom: Int?,
+    currentScroll: Int,
+    velocityY: Int,
+): Boolean {
+    if (!isTtsRunning || isTtsAutoScrolling || !shouldClampTtsDrag(scrollMode)) return false
+    if (lockTop == null || lockBottom == null || velocityY == 0) return false
+    if (velocityY > 0 && currentScroll >= lockTop) return true
+    if (velocityY < 0 && currentScroll <= lockBottom) return true
+    return kotlin.math.abs(velocityY) > 1_400
+}
+
+internal fun findTargetAdapterPosition(
+    cachedChapter: List<SpanDisplay>,
+    desiredIndex: Int,
+    desiredInnerIndex: Int,
+    desiredChar: Int,
+): Int {
+    if (desiredChar > 0) {
+        val byCharRange = cachedChapter.indexOfFirst { display ->
+            display is TextSpan &&
+                display.index == desiredIndex &&
+                desiredChar >= display.start &&
+                desiredChar < display.end
+        }
+        if (byCharRange != -1) return byCharRange
+
+        val byCharEnd = cachedChapter.indexOfFirst { display ->
+            display is TextSpan &&
+                display.index == desiredIndex &&
+                display.end > desiredChar
+        }
+        if (byCharEnd != -1) return byCharEnd
+    }
+
+    if (desiredInnerIndex > 0) {
+        val byTextInner = cachedChapter.indexOfFirst { display ->
+            display is TextSpan &&
+                display.index == desiredIndex &&
+                display.innerIndex == desiredInnerIndex
+        }
+        if (byTextInner != -1) return byTextInner
+    }
+
+    val exact = cachedChapter.indexOfFirst { display ->
+        display.index == desiredIndex && display.innerIndex == desiredInnerIndex
+    }
+    if (exact != -1) return exact
+
+    return cachedChapter.indexOfFirst { display -> display.index == desiredIndex }
+}
+
 class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     companion object {
         private var _readActivity: WeakReference<ReadActivity2>? = null
@@ -787,8 +843,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     }
 
     private var userScrolledUpInReader: Boolean = false
+    private var seekRetryGeneration: Int = 0
+    private var returnAnchorDismissed: Boolean = false
 
-    private fun postLines(lines: ArrayList<TextVisualLine>) {
+    private fun postLines(lines: ArrayList<TextVisualLine>, forceFlush: Boolean = false) {
         // RecyclerView can dispatch its initial layout callbacks before the async book
         // loader has constructed the book and renderer. Ignore those callbacks safely.
         if (!viewModel.isReaderReady() || lines.isEmpty()) {
@@ -813,6 +871,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 },
             ),
             allowPreviousPreload = userScrolledUpInReader,
+            forceFlush = forceFlush,
         )
     }
 
@@ -881,53 +940,151 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         updateBottomOverlayVisibility()
     }
 
-    fun onScroll() {
+    fun onScroll(forceFlush: Boolean = false) {
         if (!viewModel.isReaderReady()) {
             isProgressVisibleInOverlay = false
             updateBottomOverlayVisibility()
+            updateReturnParagraphButtonVisibility()
             return
         }
-        postLines(getAllLines())
+        postLines(getAllLines(), forceFlush = forceFlush)
         updateChapterReadingProgress()
+        updateReturnParagraphButtonVisibility()
+    }
+
+    private fun updateReturnParagraphButtonVisibility() {
+        if (!::binding.isInitialized) return
+        val anchor = viewModel.savedParagraphAnchor.value
+        val cur = viewModel.desiredIndex
+        val canShow = anchor != null &&
+            !returnAnchorDismissed &&
+            !viewModel.isTTSRunning() &&
+            !viewModel.hasPendingSeek() &&
+            viewModel.isReaderReady() &&
+            binding.readNormalLayout.isVisible &&
+            (
+                viewModel.currentIndex != anchor.index ||
+                    (cur != null && (kotlin.math.abs(cur.char - anchor.char) > 300 || kotlin.math.abs(cur.innerIndex - anchor.innerIndex) > 1))
+                )
+        val wasVisible = binding.readerReturnParagraphButton.isVisible
+        binding.readerReturnParagraphButton.isVisible = canShow
+        if (canShow && !wasVisible) {
+            binding.readerReturnParagraphButton.post { refreshLiquidGlassBackdrops(force = true) }
+        }
     }
 
     private var cachedChapter: List<SpanDisplay> = emptyList()
-    private fun scrollToDesired() {
-        val desired: ScrollIndex = viewModel.desiredIndex ?: return
-        val adapterPosition =
-            cachedChapter.indexOfFirst { display -> display.index == desired.index && display.innerIndex == desired.innerIndex }
-        if (adapterPosition == -1) return
 
-        //val offset = 7.toPx
-        textLayoutManager.scrollToPositionWithOffset(adapterPosition, 1)
-
-        // don't inner-seek if both paragraph and char offset are at chapter start
-        if (desired.innerIndex == 0 && desired.char <= 0) return
-
-        if (desired.char > 0) {
-            binding.realText.post {
-                getAllLines().also { postLines(it) }.firstOrNull { line ->
-                    line.index == desired.index && line.endChar >= desired.char
-                }?.let { line ->
-                    //binding.tmpTtsStart2.fixLine(line.top)
-                    //binding.tmpTtsEnd2.fixLine(line.bottom)
-                    binding.realText.scrollBy(0, line.top - getTopY())
+    private fun applyExactCharScrollWithRetry(
+        desired: ScrollIndex,
+        generation: Int,
+        attempt: Int,
+        markSettledWhenDone: Boolean,
+    ) {
+        binding.realText.post {
+            if (isFinishing || isDestroyed || generation != seekRetryGeneration || viewModel.desiredIndex != desired) {
+                return@post
+            }
+            val lines = getAllLines()
+            val match = lines.firstOrNull { line ->
+                line.index == desired.index && line.endChar > desired.char
+            } ?: lines.firstOrNull { line ->
+                line.index == desired.index && line.endChar >= desired.char
+            }
+            if (match != null) {
+                val delta = match.top - getTopY()
+                if (delta != 0) {
+                    binding.realText.scrollBy(0, delta)
+                }
+                binding.realText.post {
+                    if (isFinishing || isDestroyed || generation != seekRetryGeneration) return@post
+                    if (markSettledWhenDone) {
+                        viewModel.markSeekSettled(desired.index)
+                    }
+                    onScroll(forceFlush = true)
+                    if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                        refreshLiquidGlassBackdrops(force = true)
+                    }
+                }
+            } else if (attempt < 6) {
+                val targetPos = findTargetAdapterPosition(
+                    cachedChapter = cachedChapter,
+                    desiredIndex = desired.index,
+                    desiredInnerIndex = desired.innerIndex,
+                    desiredChar = desired.char,
+                )
+                if (targetPos != -1) {
+                    textLayoutManager.scrollToPositionWithOffset(targetPos, 1)
+                }
+                applyExactCharScrollWithRetry(
+                    desired = desired,
+                    generation = generation,
+                    attempt = attempt + 1,
+                    markSettledWhenDone = markSettledWhenDone,
+                )
+            } else {
+                if (markSettledWhenDone) {
+                    viewModel.markSeekSettled(desired.index)
+                }
+                onScroll(forceFlush = true)
+                if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                    refreshLiquidGlassBackdrops(force = true)
                 }
             }
         }
+    }
 
-        /*desired.firstVisibleChar?.let { visible ->
+    private fun scrollToDesired(markSettledWhenDone: Boolean = false) {
+        val desired: ScrollIndex = viewModel.desiredIndex ?: run {
+            if (markSettledWhenDone) viewModel.markSeekSettled()
+            return
+        }
+        val adapterPosition = findTargetAdapterPosition(
+            cachedChapter = cachedChapter,
+            desiredIndex = desired.index,
+            desiredInnerIndex = desired.innerIndex,
+            desiredChar = desired.char,
+        )
+        if (adapterPosition == -1) {
+            if (markSettledWhenDone) viewModel.markSeekSettled()
+            return
+        }
+
+        textLayoutManager.scrollToPositionWithOffset(adapterPosition, 1)
+        val gen = ++seekRetryGeneration
+
+        // don't inner-seek if both paragraph and char offset are at chapter start
+        if (desired.innerIndex == 0 && desired.char <= 0) {
+            if (markSettledWhenDone) {
                 binding.realText.post {
-                    binding.realText.scrollBy(
-                        0,
-                        (textAdapter.getViewOffset(
-                            transformIndexToScrollVisibilityItem(adapterPosition),
-                            visible
-                        ) ?: 0) + offset
-                    )
+                    if (isFinishing || isDestroyed || gen != seekRetryGeneration) return@post
+                    viewModel.markSeekSettled(desired.index)
+                    onScroll(forceFlush = true)
+                    if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                        refreshLiquidGlassBackdrops(force = true)
+                    }
                 }
-            }*/
+            }
+            return
+        }
 
+        if (desired.char > 0) {
+            applyExactCharScrollWithRetry(
+                desired = desired,
+                generation = gen,
+                attempt = 0,
+                markSettledWhenDone = markSettledWhenDone,
+            )
+        } else if (markSettledWhenDone) {
+            binding.realText.post {
+                if (isFinishing || isDestroyed || gen != seekRetryGeneration) return@post
+                viewModel.markSeekSettled(desired.index)
+                onScroll(forceFlush = true)
+                if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
+                    refreshLiquidGlassBackdrops(force = true)
+                }
+            }
+        }
     }
 
     private fun View.fixLine(offset: Int) {
@@ -1032,17 +1189,33 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
 
         val scrollMode = viewModel.ttsScrollMode
+        val safeTopGap = ttsSafeTopGapPx()
+        val (ttsTopY, ttsBottomY) = getEffectiveTtsBounds()
+
         if (line == null || shouldSkipTtsAutoScroll(scrollMode, isUserTouchingReader)) {
             if (line == null) {
                 lockTop = null
                 lockBottom = null
                 lastLockBoundsLine = null
-            } else if (isUserTouchingReader && line != lastLockBoundsLine) {
-                // Sentence advanced while user was holding/scrolling; drop stale previous-sentence
-                // bounds so releasing finger does not clamp back to an already-finished line.
-                lockTop = null
-                lockBottom = null
-                lastLockBoundsLine = line
+            } else if (shouldClampTtsDrag(scrollMode)) {
+                // Keep live clamp bounds synchronized during finger drags so fast swipes
+                // cannot break out of Top-Anchored Lock when a sentence advances.
+                val lines = getAllLines()
+                val topLine = lines.firstOrNull { it.index == line.index && it.endChar > line.startChar }
+                val bottomLine =
+                    lines.firstOrNull { it.index == line.index && it.startChar <= line.endChar && line.endChar <= it.endChar }
+                        ?: lines.lastOrNull { it.index == line.index && it.startChar < line.endChar }
+                if (topLine != null && bottomLine != null) {
+                    val (nextLockTop, nextLockBottom) = computeUpstreamTtsLockBounds(
+                        currentScroll = currentScroll,
+                        topScroll = topLine.top - ttsTopY,
+                        bottomScroll = bottomLine.bottom - ttsBottomY,
+                        safeTopGapPx = safeTopGap,
+                    )
+                    lockTop = nextLockTop
+                    lockBottom = nextLockBottom
+                    lastLockBoundsLine = line
+                }
             }
             return
         }
@@ -1055,14 +1228,16 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             lines.firstOrNull { it.index == line.index && it.startChar <= line.endChar && line.endChar <= it.endChar }
                 ?: lines.lastOrNull { it.index == line.index && it.startChar < line.endChar }
 
-        val safeTopGap = ttsSafeTopGapPx()
-        val (ttsTopY, ttsBottomY) = getEffectiveTtsBounds()
         val effectiveTopOffsetPx = (ttsTopY - getTopY()).coerceAtLeast(0) + safeTopGap
 
         if (top == null || bottom == null) {
             val innerIndex = viewModel.innerCharToIndex(line.index, line.startChar) ?: return
-            val adapterPosition =
-                cachedChapter.indexOfFirst { display -> display.index == line.index && display.innerIndex == innerIndex }
+            val adapterPosition = findTargetAdapterPosition(
+                cachedChapter = cachedChapter,
+                desiredIndex = line.index,
+                desiredInnerIndex = innerIndex,
+                desiredChar = line.startChar,
+            )
 
             if (adapterPosition == -1) {
                 viewModel.scrollToDesired(
@@ -1076,6 +1251,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
 
             if (depth < 4) {
+                binding.realText.stopScroll()
                 textLayoutManager.scrollToPositionWithOffset(adapterPosition, effectiveTopOffsetPx)
                 binding.realText.post {
                     if (!isFinishing && !isDestroyed && viewModel.ttsLine.value == line) {
@@ -1265,10 +1441,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     private var topFrostedDrawable: FrostedPanelDrawable? = null
     private var bottomFrostedDrawable: FrostedPanelDrawable? = null
     private var ttsFollowFrostedDrawable: FrostedPanelDrawable? = null
+    private var returnParagraphFrostedDrawable: FrostedPanelDrawable? = null
     private var lastBackdropCaptureMs: Long = 0L
 
     private fun refreshLiquidGlassBackdrops(force: Boolean = false) {
-        if (!::binding.isInitialized || !isSystemUiVisible || !binding.readNormalLayout.isVisible) {
+        if (!::binding.isInitialized || !binding.readNormalLayout.isVisible) {
+            return
+        }
+        val anyReturnVisible = binding.readerReturnParagraphButton.isVisible
+        if (!isSystemUiVisible && !anyReturnVisible) {
             return
         }
         val now = SystemClock.uptimeMillis()
@@ -1276,10 +1457,19 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             return
         }
         lastBackdropCaptureMs = now
-        topFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readToolbarHolder)
-        bottomFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readerBottomViewHolder)
-        if (binding.ttsResumeFollowButton.isVisible) {
-            ttsFollowFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.ttsResumeFollowButton)
+        if (isSystemUiVisible) {
+            topFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readToolbarHolder)
+            bottomFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.readerBottomViewHolder)
+            if (binding.ttsResumeFollowButton.isVisible) {
+                ttsFollowFrostedDrawable?.captureFrom(binding.realText, binding.readerLinContainer, binding.ttsResumeFollowButton)
+            }
+        }
+        if (anyReturnVisible) {
+            returnParagraphFrostedDrawable?.captureFrom(
+                binding.realText,
+                binding.readerLinContainer,
+                binding.readerReturnParagraphButton,
+            )
         }
     }
 
@@ -1410,6 +1600,29 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             blurEnabled = blurEnabled,
         )
 
+        val returnParagraphDrawable = (returnParagraphFrostedDrawable ?: FrostedPanelDrawable(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = 20.toPx.toFloat(),
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        ).also { returnParagraphFrostedDrawable = it })
+        returnParagraphDrawable.updateStyle(
+            glassFill = glassFill,
+            topHighlightColor = topHighlightColor,
+            bottomTintColor = bottomTintColor,
+            borderColor = baseStrokeColor,
+            strokeWidthPx = strokeWidthPx,
+            cornerRadiusPx = 20.toPx.toFloat(),
+            bgColor = bgColor,
+            blurRadius = blurRadiusSteps,
+            blurEnabled = blurEnabled,
+        )
+
         binding.readToolbarHolder.apply {
             background = topDrawable
             elevation = 0f
@@ -1425,6 +1638,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         binding.ttsResumeFollowButton.apply {
             background = ttsFollowDrawable
+            elevation = 0f
+            clipToOutline = true
+            setTextColor(if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE)
+            iconTint = ColorStateList.valueOf(accentTint)
+        }
+
+        binding.readerReturnParagraphButton.apply {
+            background = returnParagraphDrawable
             elevation = 0f
             clipToOutline = true
             setTextColor(if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE)
@@ -1453,7 +1674,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         ).forEach { button ->
             button.imageTintList = tintList
         }
-        if (isSystemUiVisible) {
+        if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
             binding.readToolbarHolder.post { refreshLiquidGlassBackdrops(force = true) }
         }
     }
@@ -2116,6 +2337,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         topFrostedDrawable = null
         bottomFrostedDrawable?.release()
         bottomFrostedDrawable = null
+        ttsFollowFrostedDrawable?.release()
+        ttsFollowFrostedDrawable = null
+        returnParagraphFrostedDrawable?.release()
+        returnParagraphFrostedDrawable = null
         dictionaryTts?.stop()
         dictionaryTts?.shutdown()
         dictionaryTts = null
@@ -2429,6 +2654,13 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         textLayoutManager = LinearLayoutManager(binding.realText.context)
 
         binding.ttsResumeFollowButton.isVisible = false
+        binding.readerReturnParagraphButton.isVisible = false
+        binding.readerReturnParagraphButton.setOnClickListener {
+            returnAnchorDismissed = false
+            if (!viewModel.returnToSavedParagraph()) {
+                binding.readerReturnParagraphButton.isVisible = false
+            }
+        }
 
         binding.ttsActionPausePlay.setOnClickListener {
             lockTop = null
@@ -2855,9 +3087,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 lockTop = null
                 lockBottom = null
             }
-            if (isSystemUiVisible) {
+            if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
                 binding.readerBottomViewHolder.post { refreshLiquidGlassBackdrops(force = true) }
             }
+            updateReturnParagraphButtonVisibility()
         }
 
         binding.apply {
@@ -2906,7 +3139,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     // The reader can become visible without another RecyclerView scroll
                     // event (initial chapter load, restore, or retry). Initialize the
                     // position indicator after layout has measured the first visible item.
-                    binding.realText.post { updateChapterReadingProgress() }
+                    binding.realText.post {
+                        updateChapterReadingProgress()
+                        updateReturnParagraphButtonVisibility()
+                    }
 
                     if (different) {
                         binding.readNormalLayout.alpha = 0.01f
@@ -2971,10 +3207,93 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
         }
 
+        fun applyTtsClampDelta(recyclerView: RecyclerView): Int {
+            val clampDelta = computeUpstreamTtsClampDelta(
+                currentScroll = currentScroll,
+                dy = 0,
+                lockTop = lockTop,
+                lockBottom = lockBottom,
+            )
+            if (clampDelta == 0) return 0
+            if (recyclerView.scrollState == RecyclerView.SCROLL_STATE_SETTLING) {
+                recyclerView.stopScroll()
+            }
+            if (!recyclerView.isComputingLayout) {
+                isApplyingTtsClamp = true
+                try {
+                    recyclerView.scrollBy(0, clampDelta)
+                } finally {
+                    isApplyingTtsClamp = false
+                }
+            } else {
+                recyclerView.post {
+                    val liveDelta = computeUpstreamTtsClampDelta(
+                        currentScroll = currentScroll,
+                        dy = 0,
+                        lockTop = lockTop,
+                        lockBottom = lockBottom,
+                    )
+                    if (liveDelta != 0 && !isFinishing && !isDestroyed) {
+                        isApplyingTtsClamp = true
+                        try {
+                            recyclerView.scrollBy(0, liveDelta)
+                        } finally {
+                            isApplyingTtsClamp = false
+                        }
+                    }
+                }
+            }
+            return clampDelta
+        }
+
         binding.realText.apply {
             layoutManager = textLayoutManager
             adapter = textAdapter
             itemAnimator = null
+
+            // Monitor raw touch lifecycle before selectable TextView children can intercept it,
+            // so isUserTouchingReader never gets stuck or drops fast drag releases.
+            addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+                override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            isUserTouchingReader = true
+                            if (isTtsAutoScrolling) {
+                                rv.stopScroll()
+                                isTtsAutoScrolling = false
+                            }
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            isUserTouchingReader = false
+                            lastUserDragReleaseUptimeMs = SystemClock.uptimeMillis()
+                        }
+                    }
+                    return false
+                }
+            })
+
+            // Block high-velocity flings and outward flings when Top-Anchored Lock is active
+            // so flicking down cannot shoot across the chapter past lockTop.
+            onFlingListener = object : RecyclerView.OnFlingListener() {
+                override fun onFling(velocityX: Int, velocityY: Int): Boolean {
+                    if (shouldBlockFlingDuringTtsClamp(
+                            scrollMode = viewModel.ttsScrollMode,
+                            isTtsRunning = viewModel.isTTSRunning(),
+                            isTtsAutoScrolling = isTtsAutoScrolling,
+                            lockTop = lockTop,
+                            lockBottom = lockBottom,
+                            currentScroll = currentScroll,
+                            velocityY = velocityY,
+                        )
+                    ) {
+                        stopScroll()
+                        applyTtsClampDelta(this@apply)
+                        return true
+                    }
+                    return false
+                }
+            }
+
             // testing overscroll
             setOnTouchListener { _, event ->
                 when (event.action) {
@@ -3036,46 +3355,20 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     if (dy < 0) {
                         userScrolledUpInReader = true
                     }
-                    val clampDelta = if (!isTtsAutoScrolling &&
-                        !isApplyingTtsClamp &&
-                        shouldClampTtsDrag(viewModel.ttsScrollMode) &&
-                        dy != 0
-                    ) {
-                        computeUpstreamTtsClampDelta(
-                            currentScroll = currentScroll,
-                            dy = dy,
-                            lockTop = lockTop,
-                            lockBottom = lockBottom,
-                        )
-                    } else {
-                        0
-                    }
                     currentScroll += dy
 
-                    if (clampDelta != 0) {
-                        recyclerView.stopScroll()
-                        if (!recyclerView.isComputingLayout) {
-                            isApplyingTtsClamp = true
-                            try {
-                                recyclerView.scrollBy(0, clampDelta)
-                            } finally {
-                                isApplyingTtsClamp = false
-                            }
-                        } else {
-                            recyclerView.post {
-                                isApplyingTtsClamp = true
-                                try {
-                                    recyclerView.scrollBy(0, clampDelta)
-                                } finally {
-                                    isApplyingTtsClamp = false
-                                }
-                            }
-                        }
+                    if (!isTtsAutoScrolling &&
+                        !isApplyingTtsClamp &&
+                        shouldClampTtsDrag(viewModel.ttsScrollMode) &&
+                        viewModel.isTTSRunning() &&
+                        dy != 0
+                    ) {
+                        applyTtsClampDelta(recyclerView)
                     }
 
                     // Update chapter progress indicator smoothly on every scroll frame
                     updateChapterReadingProgress()
-                    if (isSystemUiVisible) {
+                    if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
                         refreshLiquidGlassBackdrops(force = false)
                     }
 
@@ -3091,21 +3384,28 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 // this is to reduce heavy postLines calls while still finalizing at idle
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                     super.onScrollStateChanged(recyclerView, newState)
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        isTtsAutoScrolling = false
+                    when (newState) {
+                        RecyclerView.SCROLL_STATE_DRAGGING -> {
+                            isUserTouchingReader = true
+                            isTtsAutoScrolling = false
+                        }
+                        RecyclerView.SCROLL_STATE_IDLE -> {
+                            isUserTouchingReader = false
+                            isTtsAutoScrolling = false
+                        }
                     }
                     if (newState == RecyclerView.SCROLL_STATE_SETTLING || newState == RecyclerView.SCROLL_STATE_IDLE) {
                         lastScrollUpdate = SystemClock.uptimeMillis()
-                        onScroll()
+                        onScroll(forceFlush = (newState == RecyclerView.SCROLL_STATE_IDLE))
                         if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                            if (isSystemUiVisible) {
+                            if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
                                 refreshLiquidGlassBackdrops(force = true)
                             }
-                            if (!isUserTouchingReader &&
-                                shouldClampTtsDrag(viewModel.ttsScrollMode) &&
-                                lockTop == null &&
+                            if (shouldClampTtsDrag(viewModel.ttsScrollMode) &&
+                                viewModel.isTTSRunning() &&
                                 viewModel.ttsLine.value != null
                             ) {
+                                applyTtsClampDelta(recyclerView)
                                 updateTTSLine(viewModel.ttsLine.value)
                             }
                         }
@@ -3136,19 +3436,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 textAdapter.submitIncomparableList(chapter.data) {
                     viewModel._loadingStatus.postValue(Resource.Success(true))
                     if (chapter.seekToDesired) {
-                        scrollToDesired()
-                        // Defer onScroll until RecyclerView finishes laying out at the target chapter
-                        // so a stale position-0 callback cannot overwrite currentIndex back to index - 1.
-                        binding.realText.post {
-                            viewModel.markSeekSettled()
-                            onScroll()
-                            if (isSystemUiVisible) {
-                                refreshLiquidGlassBackdrops(force = true)
-                            }
-                        }
+                        scrollToDesired(markSettledWhenDone = true)
                     } else {
-                        onScroll()
-                        if (isSystemUiVisible) {
+                        onScroll(forceFlush = true)
+                        if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
                             binding.realText.post { refreshLiquidGlassBackdrops(force = true) }
                         }
                     }
@@ -3167,13 +3458,20 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         }
                     }
                     binding.realText.post {
-                        onScroll()
-                        if (isSystemUiVisible) {
+                        if (!viewModel.hasPendingSeek()) {
+                            onScroll()
+                        }
+                        if (isSystemUiVisible || binding.readerReturnParagraphButton.isVisible) {
                             refreshLiquidGlassBackdrops(force = true)
                         }
                     }
                 }
             }
+        }
+
+        observeNullable(viewModel.savedParagraphAnchor) {
+            returnAnchorDismissed = false
+            updateReturnParagraphButtonVisibility()
         }
 
         observeNullable(viewModel.ttsTimeRemaining) { time ->
@@ -3294,17 +3592,38 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
 
             fun refreshEdgeGapLabel() {
+                val enabled = viewModel.edgeTtsSentenceGapEnabled
                 val baseMs = viewModel.edgeTtsSentenceGapMs
+                val autoScale = viewModel.edgeTtsGapAutoScaleSpeed
+                val refSpeed = viewModel.edgeTtsGapRefSpeed
                 val currentSpeed = viewModel.ttsSpeed
+                val effectiveMs = viewModel.effectiveEdgeGapMs()
                 val title = getString(R.string.edge_tts_sentence_gap)
-                binding.readSettingsEdgeGapText.text = if (baseMs == 0) {
-                    "$title: 0 ms (Continuous)"
-                } else if (kotlin.math.abs(currentSpeed - 1.0f) >= 0.05f) {
-                    val effectiveMs = EdgeTtsProtocol.computeSpeedSyncedGapMs(currentSpeed, baseMs.toLong())
-                    val speedStr = String.format(Locale.US, "%.1f", currentSpeed).removeSuffix(".0")
-                    "$title: $baseMs ms ($effectiveMs ms at ${speedStr}x)"
+                binding.readSettingsEdgeGapText.text = when {
+                    !enabled || baseMs == 0 -> "$title: Off (0 ms)"
+                    autoScale -> {
+                        val curStr = String.format(Locale.US, "%.1f", currentSpeed).removeSuffix(".0")
+                        val refStr = String.format(Locale.US, "%.1f", refSpeed).removeSuffix(".0")
+                        if (kotlin.math.abs(currentSpeed - refSpeed) >= 0.05f) {
+                            "$title: $baseMs ms (${effectiveMs} ms at ${curStr}x • ref ${refStr}x)"
+                        } else {
+                            "$title: $baseMs ms (Auto at ${refStr}x)"
+                        }
+                    }
+                    else -> "$title: $baseMs ms (Fixed)"
+                }
+
+                binding.readSettingsEdgeGap.isEnabled = enabled
+                binding.readSettingsEdgeGap.alpha = if (enabled) 1.0f else 0.45f
+                binding.readSettingsEdgeGapAutoScale.isEnabled = enabled
+                binding.readSettingsEdgeGapAutoScale.alpha = if (enabled) 1.0f else 0.45f
+                binding.readSettingsEdgeGapCalibrate.isEnabled = enabled
+                binding.readSettingsEdgeGapCalibrate.alpha = if (enabled) 1.0f else 0.45f
+                binding.readSettingsEdgeGapCalibrate.text = if (autoScale) {
+                    val refStr = String.format(Locale.US, "%.1f", refSpeed).removeSuffix(".0")
+                    "${getString(R.string.edge_tts_sentence_gap_calibrate)} (Locked at ${refStr}x)"
                 } else {
-                    "$title: $baseMs ms"
+                    getString(R.string.edge_tts_sentence_gap_calibrate)
                 }
             }
 
@@ -3328,7 +3647,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 ) {
                     if (itemId == 1) {
                         val defaultGap = EdgeTtsProtocol.DEFAULT_SENTENCE_GAP_MS.toInt()
+                        viewModel.edgeTtsSentenceGapEnabled = true
                         viewModel.edgeTtsSentenceGapMs = defaultGap
+                        binding.readSettingsEdgeGapEnabled.isChecked = true
                         binding.readSettingsEdgeGap.setValueRounded(defaultGap.toFloat())
                         refreshEdgeGapLabel()
                     }
@@ -3360,6 +3681,31 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     viewModel.ttsSpeed = value
                     refreshEdgeGapLabel()
                 }
+            }
+
+            binding.readSettingsEdgeGapEnabled.apply {
+                isChecked = viewModel.edgeTtsSentenceGapEnabled
+                setOnCheckedChangeListener { _, isChecked ->
+                    viewModel.edgeTtsSentenceGapEnabled = isChecked
+                    refreshEdgeGapLabel()
+                }
+            }
+
+            binding.readSettingsEdgeGapAutoScale.apply {
+                isChecked = viewModel.edgeTtsGapAutoScaleSpeed
+                setOnCheckedChangeListener { _, isChecked ->
+                    viewModel.edgeTtsGapAutoScaleSpeed = isChecked
+                    refreshEdgeGapLabel()
+                }
+            }
+
+            binding.readSettingsEdgeGapCalibrate.setOnClickListener {
+                viewModel.calibrateEdgeGapToCurrentSpeed()
+                binding.readSettingsEdgeGapEnabled.isChecked = true
+                binding.readSettingsEdgeGapAutoScale.isChecked = true
+                val speedStr = String.format(Locale.US, "%.1f", viewModel.ttsSpeed).removeSuffix(".0")
+                showToast("Delay ${viewModel.edgeTtsSentenceGapMs} ms calibrated at ${speedStr}x")
+                refreshEdgeGapLabel()
             }
 
             binding.readSettingsEdgeGap.apply {
@@ -3870,6 +4216,22 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 readSettingsExactResume.isChecked = viewModel.exactParagraphResume
                 readSettingsExactResume.setOnCheckedChangeListener { _, isChecked ->
                     viewModel.exactParagraphResume = isChecked
+                }
+
+                val savedAnchor = viewModel.savedParagraphAnchor.value
+                readSettingsReturnParagraph.isEnabled = savedAnchor != null
+                readSettingsReturnParagraph.alpha = if (savedAnchor != null) 1.0f else 0.45f
+                readSettingsReturnParagraph.text = if (savedAnchor != null) {
+                    "${getString(R.string.return_to_saved_paragraph)} (Ch ${savedAnchor.index + 1})"
+                } else {
+                    getString(R.string.return_to_saved_paragraph)
+                }
+                readSettingsReturnParagraph.setOnClickListener {
+                    bottomSheetDialog.dismiss()
+                    returnAnchorDismissed = false
+                    if (!viewModel.returnToSavedParagraph()) {
+                        showToast("No saved paragraph position for this book yet")
+                    }
                 }
 
                 val appSettings = com.lagradost.cloudstream4.AppSettings(this@ReadActivity2)

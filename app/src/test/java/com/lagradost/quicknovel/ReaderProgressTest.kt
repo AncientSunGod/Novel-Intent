@@ -471,4 +471,107 @@ class ReaderProgressTest {
             ),
         )
     }
+
+    @Test
+    fun blockFlingDuringTtsClamp_blocksFastAndOutwardFlingsOnly() {
+        // Outward downward fling while at/above lockTop is blocked
+        assertEquals(
+            true,
+            shouldBlockFlingDuringTtsClamp(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isTtsRunning = true,
+                isTtsAutoScrolling = false,
+                lockTop = 1000,
+                lockBottom = 200,
+                currentScroll = 1000,
+                velocityY = 600,
+            ),
+        )
+
+        // Fast downward/upward fling inside bounds is blocked so momentum doesn't jump past chapter
+        assertEquals(
+            true,
+            shouldBlockFlingDuringTtsClamp(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isTtsRunning = true,
+                isTtsAutoScrolling = false,
+                lockTop = 1000,
+                lockBottom = 200,
+                currentScroll = 600,
+                velocityY = 2200,
+            ),
+        )
+
+        // Gentle inward scroll stays smooth
+        assertEquals(
+            false,
+            shouldBlockFlingDuringTtsClamp(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isTtsRunning = true,
+                isTtsAutoScrolling = false,
+                lockTop = 1000,
+                lockBottom = 200,
+                currentScroll = 600,
+                velocityY = 400,
+            ),
+        )
+
+        // Never blocks in STICKY_LOCK / MANUAL or during TTS auto-scroll
+        assertEquals(
+            false,
+            shouldBlockFlingDuringTtsClamp(
+                scrollMode = TtsScrollMode.STICKY_LOCK,
+                isTtsRunning = true,
+                isTtsAutoScrolling = false,
+                lockTop = 1000,
+                lockBottom = 200,
+                currentScroll = 1000,
+                velocityY = 3000,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldBlockFlingDuringTtsClamp(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isTtsRunning = true,
+                isTtsAutoScrolling = true,
+                lockTop = 1000,
+                lockBottom = 200,
+                currentScroll = 1000,
+                velocityY = 3000,
+            ),
+        )
+    }
+
+    @Test
+    fun findTargetAdapterPosition_prefersTextSpanOverChapterStartAtInnerZero() {
+        val dummySpanned = object : android.text.Spanned {
+            override val length: Int = 0
+            override fun get(index: Int): Char = throw IndexOutOfBoundsException()
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = ""
+            override fun <T : Any?> getSpans(start: Int, end: Int, type: Class<T>?): Array<T> {
+                @Suppress("UNCHECKED_CAST")
+                return java.lang.reflect.Array.newInstance(type ?: Any::class.java, 0) as Array<T>
+            }
+            override fun getSpanStart(tag: Any?): Int = -1
+            override fun getSpanEnd(tag: Any?): Int = -1
+            override fun getSpanFlags(tag: Any?): Int = 0
+            override fun nextSpanTransition(start: Int, limit: Int, type: Class<*>?): Int = limit
+        }
+
+        val items = listOf(
+            ChapterStartSpanned(index = 5, innerIndex = 0, name = com.lagradost.quicknovel.ui.txt("Ch 6"), canReload = false),
+            TextSpan(text = dummySpanned, start = 0, end = 400, index = 5, innerIndex = 0),
+            TextSpan(text = dummySpanned, start = 400, end = 950, index = 5, innerIndex = 1),
+        )
+
+        // Exact chapter start (0, 0, 0) maps to ChapterStartSpanned at index 0
+        assertEquals(0, findTargetAdapterPosition(items, desiredIndex = 5, desiredInnerIndex = 0, desiredChar = 0))
+
+        // Character offset within paragraph 0 selects TextSpan at index 1 instead of header at 0
+        assertEquals(1, findTargetAdapterPosition(items, desiredIndex = 5, desiredInnerIndex = 0, desiredChar = 120))
+
+        // Character offset in paragraph 1 selects TextSpan at index 2
+        assertEquals(2, findTargetAdapterPosition(items, desiredIndex = 5, desiredInnerIndex = 0, desiredChar = 650))
+    }
 }

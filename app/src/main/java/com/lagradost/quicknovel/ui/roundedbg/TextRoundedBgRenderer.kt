@@ -101,6 +101,7 @@ internal class SingleLineRenderer(
         // the language direction
         val left = min(startOffset, endOffset)
         val right = max(startOffset, endOffset)
+        if (right <= left) return
         drawable.setBounds(left, lineTop, right, lineBottom)
         drawable.draw(canvas)
     }
@@ -147,13 +148,12 @@ internal class MultiLineRenderer(
         for (line in startLine + 1 until endLine) {
             lineTop = getLineTop(layout, line)
             lineBottom = getLineBottom(layout, line)
-            drawableMid.setBounds(
-                (layout.getLineLeft(line).toInt() - horizontalPadding),
-                lineTop,
-                (layout.getLineRight(line).toInt() + horizontalPadding),
-                lineBottom
-            )
-            drawableMid.draw(canvas)
+            val midLeft = layout.getLineLeft(line).toInt() - horizontalPadding
+            val midRight = layout.getLineRight(line).toInt() + horizontalPadding
+            if (midRight > midLeft) {
+                drawableMid.setBounds(midLeft, lineTop, midRight, lineBottom)
+                drawableMid.draw(canvas)
+            }
         }
 
         val endParagDir = layout.getParagraphDirection(endLine)
@@ -183,7 +183,7 @@ internal class MultiLineRenderer(
         if (start > end) {
             drawableRight.setBounds(end, top, start, bottom)
             drawableRight.draw(canvas)
-        } else {
+        } else if (end > start) {
             drawableLeft.setBounds(start, top, end, bottom)
             drawableLeft.draw(canvas)
         }
@@ -202,7 +202,7 @@ internal class MultiLineRenderer(
         if (start > end) {
             drawableLeft.setBounds(end, top, start, bottom)
             drawableLeft.draw(canvas)
-        } else {
+        } else if (end > start) {
             drawableRight.setBounds(start, top, end, bottom)
             drawableRight.draw(canvas)
         }

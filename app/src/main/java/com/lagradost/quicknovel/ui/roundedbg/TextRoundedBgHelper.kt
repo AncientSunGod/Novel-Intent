@@ -76,53 +76,119 @@ class TextRoundedBgHelper(
      * @param text
      * @param layout Layout that contains the text
      */
+    private fun isInvisibleHighlightChar(c: Char): Boolean {
+        return c.isWhitespace() || c == '\u00A0' || c == '\u200B' || c == '\uFEFF' || c == '\u200C'
+    }
+
+    private fun hasOnlyInvisibleChars(text: CharSequence, start: Int, end: Int): Boolean {
+        if (end <= start) return true
+        for (i in start until end) {
+            if (!isInvisibleHighlightChar(text[i])) return false
+        }
+        return true
+    }
+
     fun draw(canvas: Canvas, text: Spanned, layout: Layout) {
-        val spans = text.getSpans(0, text.length, Annotation::class.java)
-        spans.forEach { span ->
-            if (span.value == "rounded") {
-                val rawStart = text.getSpanStart(span)
-                val rawEnd = text.getSpanEnd(span)
-                if (rawStart < 0 || rawEnd <= rawStart || rawEnd > text.length) {
-                    return@forEach
+        val activeSpan = text.getSpans(0, text.length, Annotation::class.java)
+            .lastOrNull { it.value == "rounded" }
+            ?: return
+        val rawStart = text.getSpanStart(activeSpan)
+        val rawEnd = text.getSpanEnd(activeSpan)
+        drawRange(canvas, text, layout, rawStart, rawEnd)
+    }
+
+    fun drawRange(canvas: Canvas, text: CharSequence, layout: Layout, rawStart: Int, rawEnd: Int) {
+        val lineCount = layout.lineCount
+        if (lineCount <= 0 || text.isEmpty()) return
+
+        val safeStart = rawStart.coerceIn(0, text.length)
+        val safeEnd = rawEnd.coerceIn(0, text.length)
+        if (safeEnd <= safeStart) return
+
+        val initialStartLine = layout.getLineForOffset(safeStart).coerceIn(0, lineCount - 1)
+        val initialEndLine = layout.getLineForOffset(safeEnd).coerceIn(initialStartLine, lineCount - 1)
+        var startLine = initialStartLine
+        var endLine = initialEndLine
+
+        while (startLine < endLine) {
+            val lineEnd = layout.getLineEnd(startLine)
+            val lineVisibleEnd = layout.getLineVisibleEnd(startLine).coerceAtMost(safeEnd)
+            val onLineOnlyInvisible = safeStart >= lineEnd ||
+                safeStart >= lineVisibleEnd ||
+                hasOnlyInvisibleChars(text, safeStart, lineVisibleEnd)
+            if (onLineOnlyInvisible) {
+                startLine++
+            } else if (startLine == initialStartLine) {
+                val startX = layout.getPrimaryHorizontal(safeStart)
+                val isRtl = layout.getParagraphDirection(startLine) == Layout.DIR_RIGHT_TO_LEFT
+                val atWrappedEdge = if (isRtl) {
+                    startX <= layout.getLineLeft(startLine) + 1.5f
+                } else {
+                    startX >= layout.getLineRight(startLine) - 1.5f
                 }
-
-                val initialStartLine = layout.getLineForOffset(rawStart)
-                val initialEndLine = layout.getLineForOffset(rawEnd)
-                var startLine = initialStartLine
-                var endLine = initialEndLine
-
-                while (startLine < endLine && rawStart >= layout.getLineVisibleEnd(startLine)) {
+                if (atWrappedEdge) {
                     startLine++
-                }
-                while (endLine > startLine && rawEnd <= layout.getLineStart(endLine)) {
-                    endLine--
-                }
-
-                val startOffset = if (startLine > initialStartLine) {
-                    if (layout.getParagraphDirection(startLine) == Layout.DIR_RIGHT_TO_LEFT) {
-                        (layout.getLineRight(startLine) + horizontalPadding).toInt()
-                    } else {
-                        (layout.getLineLeft(startLine) - horizontalPadding).toInt()
-                    }
                 } else {
-                    (layout.getPrimaryHorizontal(rawStart) +
-                        -1 * layout.getParagraphDirection(startLine) * horizontalPadding).toInt()
+                    break
                 }
-
-                val endOffset = if (endLine < initialEndLine) {
-                    if (layout.getParagraphDirection(endLine) == Layout.DIR_RIGHT_TO_LEFT) {
-                        (layout.getLineLeft(endLine) - horizontalPadding).toInt()
-                    } else {
-                        (layout.getLineRight(endLine) + horizontalPadding).toInt()
-                    }
-                } else {
-                    (layout.getPrimaryHorizontal(rawEnd) +
-                        layout.getParagraphDirection(endLine) * horizontalPadding).toInt()
-                }
-
-                val renderer = if (startLine == endLine) singleLineRenderer else multiLineRenderer
-                renderer.draw(canvas, layout, startLine, endLine, startOffset, endOffset)
+            } else {
+                break
             }
         }
+
+        while (endLine > startLine) {
+            val lineStart = layout.getLineStart(endLine)
+            val beforeEndOnlyInvisible = safeEnd <= lineStart ||
+                hasOnlyInvisibleChars(text, lineStart, safeEnd)
+            if (beforeEndOnlyInvisible) {
+                endLine--
+            } else if (endLine == initialEndLine) {
+                val endX = layout.getPrimaryHorizontal(safeEnd)
+                val isRtl = layout.getParagraphDirection(endLine) == Layout.DIR_RIGHT_TO_LEFT
+                val atWrappedEdge = if (isRtl) {
+                    endX >= layout.getLineRight(endLine) - 1.5f
+                } else {
+                    endX <= layout.getLineLeft(endLine) + 1.5f
+                }
+                if (atWrappedEdge) {
+                    endLine--
+                } else {
+                    break
+                }
+            } else {
+                break
+            }
+        }
+
+        val startMinX = (layout.getLineLeft(startLine) - horizontalPadding).toInt()
+        val startMaxX = (layout.getLineRight(startLine) + horizontalPadding).toInt()
+        val rawStartOffset = if (startLine > initialStartLine) {
+            if (layout.getParagraphDirection(startLine) == Layout.DIR_RIGHT_TO_LEFT) {
+                (layout.getLineRight(startLine) + horizontalPadding).toInt()
+            } else {
+                (layout.getLineLeft(startLine) - horizontalPadding).toInt()
+            }
+        } else {
+            (layout.getPrimaryHorizontal(safeStart) +
+                -1 * layout.getParagraphDirection(startLine) * horizontalPadding).toInt()
+        }
+        val startOffset = rawStartOffset.coerceIn(startMinX, startMaxX)
+
+        val endMinX = (layout.getLineLeft(endLine) - horizontalPadding).toInt()
+        val endMaxX = (layout.getLineRight(endLine) + horizontalPadding).toInt()
+        val rawEndOffset = if (endLine < initialEndLine) {
+            if (layout.getParagraphDirection(endLine) == Layout.DIR_RIGHT_TO_LEFT) {
+                (layout.getLineLeft(endLine) - horizontalPadding).toInt()
+            } else {
+                (layout.getLineRight(endLine) + horizontalPadding).toInt()
+            }
+        } else {
+            (layout.getPrimaryHorizontal(safeEnd) +
+                layout.getParagraphDirection(endLine) * horizontalPadding).toInt()
+        }
+        val endOffset = rawEndOffset.coerceIn(endMinX, endMaxX)
+
+        val renderer = if (startLine == endLine) singleLineRenderer else multiLineRenderer
+        renderer.draw(canvas, layout, startLine, endLine, startOffset, endOffset)
     }
 }

@@ -402,4 +402,8 @@
     <string name="updates_channel_desc">Notifications when followed novels release new chapters</string>
     <string name="exact_paragraph_resume">Exact paragraph &amp; sentence resume</string>
     <string name="exact_paragraph_resume_desc">Return to the exact paragraph and sentence where you stopped reading or listening</string>
+    <string name="return_to_saved_paragraph">Return to saved paragraph</string>
+    <string name="edge_tts_sentence_gap_enabled">Enable Edge TTS sentence delay</string>
+    <string name="edge_tts_sentence_gap_auto_scale">Auto-adjust delay with speed</string>
+    <string name="edge_tts_sentence_gap_calibrate">Set delay for current speed</string>
 </resources>

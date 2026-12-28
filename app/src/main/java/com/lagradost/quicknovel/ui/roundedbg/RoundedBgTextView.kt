@@ -37,6 +37,8 @@ class RoundedBgTextView// PREVENT OVERLAP, SUE ME
 ) : AppCompatTextView(context, attrs, defStyleAttr) {
 
     private val textRoundedBgHelper: TextRoundedBgHelper
+    private var highlightStart: Int = -1
+    private var highlightEnd: Int = -1
 
     init {
         val attributeReader = TextRoundedBgAttributeReader(context, attrs)
@@ -50,11 +52,31 @@ class RoundedBgTextView// PREVENT OVERLAP, SUE ME
         )
     }
 
+    fun setHighlightRange(start: Int, end: Int) {
+        if (highlightStart == start && highlightEnd == end) return
+        highlightStart = start
+        highlightEnd = end
+        invalidate()
+        postInvalidateOnAnimation()
+    }
+
+    fun clearHighlightRange() {
+        setHighlightRange(-1, -1)
+    }
+
     override fun onDraw(canvas: Canvas) {
         // need to draw bg first so that text can be on top during super.onDraw()
-        if (text is Spanned && layout != null) {
-            canvas.withTranslation(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat()) {
-                textRoundedBgHelper.draw(canvas, text as Spanned, layout)
+        val currentLayout = layout
+        val currentText = text
+        if (currentLayout != null && currentText != null) {
+            if (highlightStart >= 0 && highlightEnd > highlightStart) {
+                canvas.withTranslation(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat()) {
+                    textRoundedBgHelper.drawRange(canvas, currentText, currentLayout, highlightStart, highlightEnd)
+                }
+            } else if (currentText is Spanned) {
+                canvas.withTranslation(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat()) {
+                    textRoundedBgHelper.draw(canvas, currentText, currentLayout)
+                }
             }
         }
         super.onDraw(canvas)

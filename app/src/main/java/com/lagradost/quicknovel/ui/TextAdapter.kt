@@ -127,6 +127,7 @@ fun TextVisualLine.toScroll(): ScrollIndex {
 }
 
 fun removeHighLightedText(tv: TextView) {
+    (tv as? com.lagradost.quicknovel.ui.roundedbg.RoundedBgTextView)?.clearHighlightRange()
     val existing = tv.text as? Spannable
     if (existing != null) {
         val spans = existing.getSpans<android.text.Annotation>(0, existing.length)
@@ -139,6 +140,7 @@ fun removeHighLightedText(tv: TextView) {
         }
         if (removed) {
             tv.invalidate()
+            tv.postInvalidateOnAnimation()
         }
         return
     }
@@ -156,6 +158,7 @@ fun removeHighLightedText(tv: TextView) {
     }
     tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
     tv.invalidate()
+    tv.postInvalidateOnAnimation()
 }
 
 fun setHighLightedText(tv: TextView, start: Int, end: Int) {
@@ -163,6 +166,13 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
         val length = tv.text.length
         val safeStart = minOf(maxOf(start, 0), length)
         val safeEnd = minOf(maxOf(end, safeStart), length)
+        val roundedView = tv as? com.lagradost.quicknovel.ui.roundedbg.RoundedBgTextView
+        if (safeEnd > safeStart) {
+            roundedView?.setHighlightRange(safeStart, safeEnd)
+        } else {
+            roundedView?.clearHighlightRange()
+        }
+
         val existingSpanned = tv.text as? android.text.Spanned
         val existingAnnotations = existingSpanned?.getSpans<android.text.Annotation>(0, length)
             ?.filter { it.value == "rounded" }
@@ -194,6 +204,7 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
                 )
             }
             tv.invalidate()
+            tv.postInvalidateOnAnimation()
             return
         }
 
@@ -213,6 +224,7 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
         }
         tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
         tv.invalidate()
+        tv.postInvalidateOnAnimation()
     } catch (t: Throwable) {
         logError(t)
     }
@@ -846,6 +858,7 @@ class TextAdapter(
                             }
                         }
                     }
+                    clearHighlightRange()
                     setText(cleanText, TextView.BufferType.SPANNABLE)
 
                     setTextIsSelectable(false) // this is so retarded
@@ -857,7 +870,7 @@ class TextAdapter(
                         setOnTouchListener(null)
                         setOnLongClickListener(null)
                         post {
-                            if (tag !== obj) return@post
+                            if (!isAttachedToWindow || tag !== obj) return@post
                             setTextIsSelectable(true)
                             // Do NOT overwrite ArrowKeyMovementMethod with LinkMovementMethod here,
                             // otherwise long-press selection handles stop working on many Android versions.

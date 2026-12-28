@@ -115,6 +115,15 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         ?.toLong()
         ?.coerceIn(0L, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS)
         ?: EdgeTtsProtocol.DEFAULT_SENTENCE_GAP_MS
+    @Volatile
+    private var edgeGapEnabled: Boolean = BaseApplication.getKey<Boolean>(EPUB_EDGE_SENTENCE_GAP_ENABLED) ?: true
+    @Volatile
+    private var edgeGapAutoScale: Boolean = BaseApplication.getKey<Boolean>(EPUB_EDGE_GAP_AUTO_SCALE_SPEED) ?: false
+    @Volatile
+    private var edgeGapRefSpeed: Float = BaseApplication.getKey<Float>(EPUB_EDGE_GAP_REF_SPEED)
+        ?.takeIf { it.isFinite() }
+        ?.coerceIn(0.25f, 5.0f)
+        ?: 1.0f
 
     private data class PreparedAudioKey(
         val voice: String,
@@ -390,10 +399,29 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     }
 
     private fun currentEdgeSentenceGapMs(): Long {
-        val stored = runCatching { BaseApplication.getKey<Int>(EPUB_EDGE_SENTENCE_GAP_MS)?.toLong() }.getOrNull()
-        val resolved = (stored ?: edgeSentenceGapMs).coerceIn(0L, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS)
-        edgeSentenceGapMs = resolved
-        return resolved
+        val storedBase = runCatching { BaseApplication.getKey<Int>(EPUB_EDGE_SENTENCE_GAP_MS)?.toLong() }.getOrNull()
+        val resolvedBase = (storedBase ?: edgeSentenceGapMs).coerceIn(0L, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS)
+        edgeSentenceGapMs = resolvedBase
+
+        val enabled = runCatching { BaseApplication.getKey<Boolean>(EPUB_EDGE_SENTENCE_GAP_ENABLED) }.getOrNull() ?: edgeGapEnabled
+        edgeGapEnabled = enabled
+
+        val autoScale = runCatching { BaseApplication.getKey<Boolean>(EPUB_EDGE_GAP_AUTO_SCALE_SPEED) }.getOrNull() ?: edgeGapAutoScale
+        edgeGapAutoScale = autoScale
+
+        val refSpeed = runCatching { BaseApplication.getKey<Float>(EPUB_EDGE_GAP_REF_SPEED) }.getOrNull()
+            ?.takeIf { it.isFinite() }
+            ?.coerceIn(0.25f, 5.0f)
+            ?: edgeGapRefSpeed
+        edgeGapRefSpeed = refSpeed
+
+        return EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+            basePauseMs = resolvedBase,
+            gapEnabled = enabled,
+            requestedSpeed = speed,
+            autoScaleWithSpeed = autoScale,
+            referenceSpeed = refSpeed,
+        )
     }
 
     fun setEdgeSentenceGapMs(gapMs: Int) {
@@ -403,6 +431,31 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             clearPreparedNext()
         }
         setKey(EPUB_EDGE_SENTENCE_GAP_MS, clamped.toInt())
+    }
+
+    fun setEdgeGapEnabled(enabled: Boolean) {
+        if (this.edgeGapEnabled != enabled) {
+            this.edgeGapEnabled = enabled
+            clearPreparedNext()
+        }
+        setKey(EPUB_EDGE_SENTENCE_GAP_ENABLED, enabled)
+    }
+
+    fun setEdgeGapAutoScale(enabled: Boolean, refSpeed: Float? = null) {
+        var changed = this.edgeGapAutoScale != enabled
+        this.edgeGapAutoScale = enabled
+        setKey(EPUB_EDGE_GAP_AUTO_SCALE_SPEED, enabled)
+        if (refSpeed != null && refSpeed.isFinite()) {
+            val safeRef = refSpeed.coerceIn(0.25f, 5.0f)
+            if (this.edgeGapRefSpeed != safeRef) {
+                this.edgeGapRefSpeed = safeRef
+                changed = true
+            }
+            setKey(EPUB_EDGE_GAP_REF_SPEED, safeRef)
+        }
+        if (changed) {
+            clearPreparedNext()
+        }
     }
 
     fun setLanguage(locale: Locale?) {
@@ -676,6 +729,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 requestedSpeed = requestedSpeed,
                 playbackSpeed = playbackSpeed,
                 basePauseMs = sentenceGapMs,
+                wallClockGapMsOverride = sentenceGapMs,
             )
             val finalPcm = if (trimmedAndPadded.isNotEmpty()) {
                 trimmedAndPadded
@@ -685,7 +739,8 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                     playbackSpeed = playbackSpeed,
                     sampleRate = decoded.sampleRate,
                     channelCount = decoded.channelCount,
-                    basePauseMs = sentenceGapMs.coerceAtLeast(30L),
+                    basePauseMs = sentenceGapMs,
+                    wallClockGapMsOverride = sentenceGapMs,
                 ).coerceAtLeast(decoded.channelCount)
                 ShortArray(minSilence)
             }
@@ -869,10 +924,10 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             TTSStartSpeakId = maxOf(TTSStartSpeakId, playId)
         }
 
-        val handoffMarginFrames = ((clip.sampleRate.toDouble() * 0.012).toLong())
-            .coerceAtMost((clipFrames / 4L).coerceAtLeast(0L))
+        val handoffMarginFrames = ((clip.sampleRate.toDouble() * 0.003).toLong())
+            .coerceAtMost((clipFrames / 8L).coerceAtLeast(0L))
         val thresholdFrame = (targetEndFrame - handoffMarginFrames).coerceAtLeast(0L)
-        val tailToleranceFrames = (clip.sampleRate / 10L).coerceAtLeast(512L)
+        val tailToleranceFrames = (clip.sampleRate / 100L).coerceAtLeast(128L)
 
         edgeWriteJob = ttsIoScope.launch {
             try {
@@ -902,7 +957,8 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 }
 
                 val postWriteStartMs = System.currentTimeMillis()
-                val safetyDeadlineMs = postWriteStartMs + expectedClipMs + 2_000L
+                val minExpectedWaitMs = (expectedClipMs * 0.85).toLong()
+                val safetyDeadlineMs = postWriteStartMs + expectedClipMs + 900L
                 var lastHead = -1L
                 var lastHeadAdvanceMs = postWriteStartMs
 
@@ -921,7 +977,11 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                     if (head > lastHead) {
                         lastHead = head
                         lastHeadAdvanceMs = now
-                    } else if ((targetEndFrame - head) <= tailToleranceFrames && (now - lastHeadAdvanceMs) >= 120L) {
+                    } else if (
+                        (targetEndFrame - head) <= tailToleranceFrames &&
+                        (now - lastHeadAdvanceMs) >= 220L &&
+                        (now - postWriteStartMs) >= minExpectedWaitMs
+                    ) {
                         break
                     }
                     if (now >= safetyDeadlineMs) {

@@ -757,8 +757,14 @@ class ReadActivityViewModel : ViewModel() {
      * Guards against stale RecyclerView scroll callbacks overwriting currentIndex /
      * saved progress back to an earlier chapter while an explicit open or seek is settling.
      */
+    private val _savedParagraphAnchor: MutableLiveData<ScrollIndex?> =
+        MutableLiveData<ScrollIndex?>(null)
+    val savedParagraphAnchor: LiveData<ScrollIndex?> = _savedParagraphAnchor
+
     @Volatile
     private var pendingSeekChapterIndex: Int? = null
+
+    fun hasPendingSeek(): Boolean = pendingSeekChapterIndex != null
 
     fun markSeekSettled(index: Int? = null) {
         if (index == null || pendingSeekChapterIndex == index) {
@@ -870,7 +876,11 @@ class ReadActivityViewModel : ViewModel() {
             }
     }
 
-    fun onScroll(visibility: ScrollVisibilityIndex?, allowPreviousPreload: Boolean = false) {
+    fun onScroll(
+        visibility: ScrollVisibilityIndex?,
+        allowPreviousPreload: Boolean = false,
+        forceFlush: Boolean = false,
+    ) {
         if (visibility == null) return
         // dynamically increase padding in case of very small chapters with a maximum of 10 chapters
         val first = visibility.firstInMemory.index
@@ -890,7 +900,7 @@ class ReadActivityViewModel : ViewModel() {
         }
 
         desiredTTSIndex = visibility.firstFullyVisibleUnderLine?.toScroll()
-        changeIndex(save.toScroll(), isUserScroll = true)
+        changeIndex(save.toScroll(), isUserScroll = true, forceFlush = forceFlush)
 
         // update the read area if changed index
         if (current != save.index)
@@ -1666,6 +1676,28 @@ class ReadActivityViewModel : ViewModel() {
                     val char = resumeTarget.charOffset
                     val innerIndex = if (char > 0) innerCharToIndex(currentIndex, char) ?: 0 else 0
                     val initialTarget = ScrollIndex(currentIndex, innerIndex, char)
+
+                    val exactAnchorResolution = ReaderProgressEngine.resolveResumeTarget(
+                        savedChapterIndex = savedChapterIndex,
+                        savedManualChar = savedManualChar,
+                        savedManualReadAtMs = savedManualReadAt,
+                        ttsResume = ttsResume,
+                        totalChapters = book.size(),
+                        exactResumeEnabled = true,
+                    )
+                    if (exactAnchorResolution.chapterIndex > 0 || exactAnchorResolution.charOffset > 0) {
+                        val anchorChapter = exactAnchorResolution.chapterIndex
+                        val anchorChar = exactAnchorResolution.charOffset
+                        val anchorInner = if (anchorChapter == currentIndex && anchorChar > 0) {
+                            innerCharToIndex(anchorChapter, anchorChar) ?: 0
+                        } else {
+                            0
+                        }
+                        _savedParagraphAnchor.postValue(ScrollIndex(anchorChapter, anchorInner, anchorChar))
+                    } else {
+                        _savedParagraphAnchor.postValue(null)
+                    }
+
                     sessionReadAnchorChapter = currentIndex
                     pendingSeekChapterIndex = currentIndex
                     desiredIndex = initialTarget
@@ -2038,6 +2070,8 @@ class ReadActivityViewModel : ViewModel() {
                 ttsSession.setSpeed(ttsSpeed)
                 ttsSession.setPitch(ttsPitch)
                 ttsSession.setEdgeSentenceGapMs(edgeTtsSentenceGapMs)
+                ttsSession.setEdgeGapEnabled(edgeTtsSentenceGapEnabled)
+                ttsSession.setEdgeGapAutoScale(edgeTtsGapAutoScaleSpeed, edgeTtsGapRefSpeed)
 
                 var ttsInnerIndex = 0 // this inner index is different from what is set
                 var index = dIndex.index
@@ -2127,7 +2161,7 @@ class ReadActivityViewModel : ViewModel() {
 
                         val line = lines[ttsInnerIndex]
                         val lookaheadLines = if (ttsInnerIndex + 1 < lines.size) {
-                            lines.subList(ttsInnerIndex + 1, minOf(lines.size, ttsInnerIndex + 5))
+                            lines.subList(ttsInnerIndex + 1, minOf(lines.size, ttsInnerIndex + 7))
                         } else {
                             emptyList()
                         }
@@ -2309,6 +2343,7 @@ class ReadActivityViewModel : ViewModel() {
         scrollIndex: ScrollIndex,
         alsoTitle: Boolean = true,
         isUserScroll: Boolean = false,
+        forceFlush: Boolean = false,
     ) {
         if (alsoTitle) {
             _chapterTile.postValue(chaptersTitlesInternal[scrollIndex.index])
@@ -2324,7 +2359,7 @@ class ReadActivityViewModel : ViewModel() {
         // this fixes lag
         lastChangeIndex = scrollIndex
         val now = System.currentTimeMillis()
-        if (now > lastScrollMs + 200L) {
+        if (forceFlush || now > lastScrollMs + 200L) {
             lastScrollMs = now
             setScrollKeys(scrollIndex, fromTts = false, timestampMs = now)
         }
@@ -2366,6 +2401,14 @@ class ReadActivityViewModel : ViewModel() {
     fun scrollToDesired(scrollIndex: ScrollIndex) {
         changeIndex(scrollIndex, isUserScroll = true)
         updateReadArea(seekToDesired = true)
+    }
+
+    fun returnToSavedParagraph(): Boolean {
+        val anchor = savedParagraphAnchor.value ?: return false
+        if (!::book.isInitialized || book.size() <= 0) return false
+        val safeChapter = anchor.index.coerceIn(0, book.size() - 1)
+        seekToChapterAndChar(safeChapter, anchor.char.coerceAtLeast(0), startTtsAfter = false)
+        return true
     }
 
     fun seekToChapterAndChar(
@@ -2582,6 +2625,65 @@ class ReadActivityViewModel : ViewModel() {
             ttsSession?.setEdgeSentenceGapMs(clamped)
             edgeTtsGapMsKey = clamped
         }
+
+    private var edgeTtsGapEnabledKey by PreferenceDelegate(
+        EPUB_EDGE_SENTENCE_GAP_ENABLED,
+        true,
+        Boolean::class,
+    )
+
+    var edgeTtsSentenceGapEnabled: Boolean
+        get() = edgeTtsGapEnabledKey
+        set(value) {
+            edgeTtsGapEnabledKey = value
+            ttsSession?.setEdgeGapEnabled(value)
+        }
+
+    private var edgeTtsGapAutoScaleKey by PreferenceDelegate(
+        EPUB_EDGE_GAP_AUTO_SCALE_SPEED,
+        false,
+        Boolean::class,
+    )
+
+    var edgeTtsGapAutoScaleSpeed: Boolean
+        get() = edgeTtsGapAutoScaleKey
+        set(value) {
+            edgeTtsGapAutoScaleKey = value
+            ttsSession?.setEdgeGapAutoScale(value, edgeTtsGapRefSpeed)
+        }
+
+    private var edgeTtsGapRefSpeedKey by PreferenceDelegate(
+        EPUB_EDGE_GAP_REF_SPEED,
+        1.0f,
+        Float::class,
+    )
+
+    var edgeTtsGapRefSpeed: Float
+        get() = edgeTtsGapRefSpeedKey.takeIf { it.isFinite() }?.coerceIn(0.25f, 5.0f) ?: 1.0f
+        set(value) {
+            val clamped = value.takeIf { it.isFinite() }?.coerceIn(0.25f, 5.0f) ?: 1.0f
+            edgeTtsGapRefSpeedKey = clamped
+            ttsSession?.setEdgeGapAutoScale(edgeTtsGapAutoScaleSpeed, clamped)
+        }
+
+    fun calibrateEdgeGapToCurrentSpeed() {
+        val current = ttsSpeed.takeIf { it.isFinite() }?.coerceIn(0.25f, 5.0f) ?: 1.0f
+        edgeTtsGapEnabledKey = true
+        edgeTtsGapRefSpeedKey = current
+        edgeTtsGapAutoScaleKey = true
+        ttsSession?.setEdgeGapEnabled(true)
+        ttsSession?.setEdgeGapAutoScale(true, current)
+    }
+
+    fun effectiveEdgeGapMs(): Long {
+        return EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+            basePauseMs = edgeTtsSentenceGapMs.toLong(),
+            gapEnabled = edgeTtsSentenceGapEnabled,
+            requestedSpeed = ttsSpeed,
+            autoScaleWithSpeed = edgeTtsGapAutoScaleSpeed,
+            referenceSpeed = edgeTtsGapRefSpeed,
+        )
+    }
 
 
     val textFontLive: MutableLiveData<String> = MutableLiveData(null)

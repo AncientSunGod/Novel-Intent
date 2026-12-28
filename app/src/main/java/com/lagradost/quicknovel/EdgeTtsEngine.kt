@@ -17,6 +17,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -640,15 +642,43 @@ object EdgeTtsProtocol {
         return (safeBase / safeSpeed).roundToInt().toLong().coerceIn(0L, MAX_SENTENCE_GAP_MS * 4L)
     }
 
+    /**
+     * Computes effective wall-clock pause (ms) between Edge TTS sentences:
+     * - If [gapEnabled] is false, returns 0ms (continuous playback without erasing user's base setting).
+     * - If [autoScaleWithSpeed] is false, preserves the exact [basePauseMs] chosen by the user.
+     * - If [autoScaleWithSpeed] is true, scales proportionally from [referenceSpeed] to [requestedSpeed].
+     */
+    fun computeConfiguredEdgeGapMs(
+        basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
+        gapEnabled: Boolean = true,
+        requestedSpeed: Float = 1.0f,
+        autoScaleWithSpeed: Boolean = false,
+        referenceSpeed: Float = 1.0f,
+    ): Long {
+        if (!gapEnabled) return 0L
+        val safeBase = basePauseMs.coerceIn(0L, MAX_SENTENCE_GAP_MS)
+        if (safeBase == 0L) return 0L
+        if (!autoScaleWithSpeed) return safeBase
+        val safeReq = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.25f, 5.0f) ?: 1.0f
+        val safeRef = referenceSpeed.takeIf { it.isFinite() }?.coerceIn(0.25f, 5.0f) ?: 1.0f
+        return (safeBase.toDouble() * (safeRef.toDouble() / safeReq.toDouble()))
+            .roundToInt()
+            .toLong()
+            .coerceIn(20L, MAX_SENTENCE_GAP_MS * 4L)
+    }
+
     fun computePcmSilenceSampleCount(
         requestedSpeed: Float,
         playbackSpeed: Float,
         sampleRate: Int,
         channelCount: Int,
         basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
+        wallClockGapMsOverride: Long? = null,
     ): Int {
         if (sampleRate <= 0 || channelCount <= 0) return 0
-        val wallClockGapMs = computeSpeedSyncedGapMs(requestedSpeed, basePauseMs)
+        val wallClockGapMs = wallClockGapMsOverride?.coerceAtLeast(0L)
+            ?: computeSpeedSyncedGapMs(requestedSpeed, basePauseMs)
+        if (wallClockGapMs <= 0L) return 0
         val safePlayback = playbackSpeed.takeIf { it.isFinite() && it > 0f } ?: 1.0f
         val pcmGapMs = wallClockGapMs.toDouble() * safePlayback.toDouble()
         val frames = ((pcmGapMs * sampleRate.toDouble()) / 1000.0).roundToInt().coerceAtLeast(0)
@@ -666,7 +696,8 @@ object EdgeTtsProtocol {
         requestedSpeed: Float,
         playbackSpeed: Float,
         basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
-        silenceThreshold: Int = 280,
+        silenceThreshold: Int = 160,
+        wallClockGapMsOverride: Long? = null,
     ): ShortArray {
         val channels = channelCount.coerceAtLeast(1)
         val totalFrames = samples.size / channels
@@ -705,6 +736,7 @@ object EdgeTtsProtocol {
             sampleRate = sampleRate,
             channelCount = channels,
             basePauseMs = basePauseMs,
+            wallClockGapMsOverride = wallClockGapMsOverride,
         )
 
         val out = ShortArray(activeSampleCount + padSamples)
@@ -1023,10 +1055,17 @@ class EdgeTtsSynthesizer {
     )
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .pingInterval(20, TimeUnit.SECONDS)
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = 24
+                maxRequestsPerHost = 12
+            }
+        )
+        .connectionPool(ConnectionPool(8, 60, TimeUnit.SECONDS))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .pingInterval(15, TimeUnit.SECONDS)
         .build()
 
     private val maxCacheEntries = 32
@@ -1041,7 +1080,7 @@ class EdgeTtsSynthesizer {
     private val inFlight = ConcurrentHashMap<CacheKey, CompletableDeferred<ByteArray>>()
     private val preferredModeByVoice = ConcurrentHashMap<String, EdgeTtsProtocol.SsmlMode>()
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefetchSemaphore = Semaphore(3)
+    private val prefetchSemaphore = Semaphore(5)
 
     fun clearCache() {
         audioCache.clear()
@@ -1384,7 +1423,7 @@ class EdgeTtsSynthesizer {
         deferred: CompletableDeferred<ByteArray>,
         shouldAbort: () -> Boolean,
         wsRef: AtomicReference<WebSocket?>? = null,
-    ): ByteArray = withTimeout(30_000L) {
+    ): ByteArray = withTimeout(12_000L) {
         coroutineScope {
             val watcher = launch {
                 while (isActive) {

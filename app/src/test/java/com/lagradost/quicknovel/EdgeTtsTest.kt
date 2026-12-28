@@ -306,4 +306,73 @@ class EdgeTtsTest {
         assertEquals("Pi is 3.14 today.", numberText.substring(numberLines[0].startChar, numberLines[0].endChar))
         assertEquals("Next.", numberText.substring(numberLines[1].startChar, numberLines[1].endChar))
     }
+
+    @Test
+    fun computeConfiguredEdgeGapMs_respectsEnabledFixedAndCalibratedAutoScale() {
+        // Off toggle disables inter-sentence padding completely without altering saved ms
+        assertEquals(
+            0L,
+            EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+                basePauseMs = 450L,
+                gapEnabled = false,
+                requestedSpeed = 2.0f,
+                autoScaleWithSpeed = true,
+                referenceSpeed = 2.0f,
+            ),
+        )
+
+        // Fixed mode keeps exact configured ms regardless of playback speed
+        assertEquals(
+            450L,
+            EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+                basePauseMs = 450L,
+                gapEnabled = true,
+                requestedSpeed = 1.0f,
+                autoScaleWithSpeed = false,
+                referenceSpeed = 2.0f,
+            ),
+        )
+        assertEquals(
+            450L,
+            EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+                basePauseMs = 450L,
+                gapEnabled = true,
+                requestedSpeed = 3.0f,
+                autoScaleWithSpeed = false,
+                referenceSpeed = 1.0f,
+            ),
+        )
+
+        // Calibrated mode preserves basePauseMs at referenceSpeed and scales proportionally at other speeds
+        assertEquals(
+            400L,
+            EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+                basePauseMs = 400L,
+                gapEnabled = true,
+                requestedSpeed = 2.0f,
+                autoScaleWithSpeed = true,
+                referenceSpeed = 2.0f,
+            ),
+        )
+        assertEquals(
+            200L,
+            EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+                basePauseMs = 400L,
+                gapEnabled = true,
+                requestedSpeed = 4.0f,
+                autoScaleWithSpeed = true,
+                referenceSpeed = 2.0f,
+            ),
+        )
+        assertEquals(
+            800L,
+            EdgeTtsProtocol.computeConfiguredEdgeGapMs(
+                basePauseMs = 400L,
+                gapEnabled = true,
+                requestedSpeed = 1.0f,
+                autoScaleWithSpeed = true,
+                referenceSpeed = 2.0f,
+            ),
+        )
+    }
 }
