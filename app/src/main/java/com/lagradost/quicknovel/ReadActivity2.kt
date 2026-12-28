@@ -155,6 +155,34 @@ internal fun computeUpstreamTtsEdgeScrollDelta(
     }
 }
 
+/**
+ * Matches QuickNovel / NeoQN Top-Anchored Lock (`CLASSIC_TOP`):
+ * - When a new sentence starts, smoothly scroll its top to `safeTopGapPx` (even if the user had
+ *   dragged the previous sentence down toward the bottom to peek at earlier lines).
+ * - While staying on the same sentence, preserve the user's manual peek position as long as it
+ *   remains inside `[safeTopGapPx, viewportBottom]`.
+ */
+internal fun computeTtsFollowScrollDelta(
+    scrollMode: TtsScrollMode,
+    isNewSentence: Boolean,
+    topScroll: Int,
+    bottomScroll: Int,
+    safeTopGapPx: Int = 0,
+): Int {
+    if (scrollMode == TtsScrollMode.CLASSIC_TOP && isNewSentence) {
+        return if (topScroll >= safeTopGapPx || bottomScroll <= 0) {
+            topScroll - safeTopGapPx
+        } else {
+            0
+        }
+    }
+    return computeUpstreamTtsEdgeScrollDelta(
+        topScroll = topScroll,
+        bottomScroll = bottomScroll,
+        safeTopGapPx = safeTopGapPx,
+    )
+}
+
 internal fun computeUpstreamTtsClampDelta(
     currentScroll: Int,
     dy: Int,
@@ -1224,6 +1252,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     var lockTop: Int? = null
     var lockBottom: Int? = null
     private var lastLockBoundsLine: TTSHelper.TTSLine? = null
+    private var lastAutoScrolledLine: TTSHelper.TTSLine? = null
     private var isApplyingTtsClamp: Boolean = false
     var currentScroll: Int = 0
 
@@ -1296,6 +1325,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 lockTop = null
                 lockBottom = null
                 lastLockBoundsLine = null
+                lastAutoScrolledLine = null
             } else if (shouldClampTtsDrag(scrollMode)) {
                 // Keep live clamp bounds synchronized during finger drags so fast swipes
                 // cannot break out of Top-Anchored Lock when a sentence advances.
@@ -1391,11 +1421,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             return
         }
 
-        val edgeDelta = computeUpstreamTtsEdgeScrollDelta(
+        val isNewSentence = line != lastAutoScrolledLine
+        val edgeDelta = computeTtsFollowScrollDelta(
+            scrollMode = scrollMode,
+            isNewSentence = isNewSentence,
             topScroll = topScroll,
             bottomScroll = bottomScroll,
             safeTopGapPx = safeTopGap,
         )
+        lastAutoScrolledLine = line
         if ((edgeDelta > 0 && binding.realText.canScrollVertically(1)) ||
             (edgeDelta < 0 && binding.realText.canScrollVertically(-1))
         ) {

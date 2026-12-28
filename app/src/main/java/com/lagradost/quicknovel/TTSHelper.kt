@@ -7,6 +7,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaDataSource
@@ -178,6 +179,10 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     private var mediaPlayer: MediaPlayer? = null
     private var currentTempAudioFile: File? = null
     private val edgeTrackLock = Any()
+    private val edgeAudioTimestamp = AudioTimestamp()
+    private val audioTrackGetLatencyMethod by lazy {
+        runCatching { AudioTrack::class.java.getMethod("getLatency") }.getOrNull()
+    }
     private var edgeAudioTrack: AudioTrack? = null
     private var edgeTrackSampleRate: Int = 0
     private var edgeTrackChannelCount: Int = 0
@@ -861,7 +866,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 channelMask,
                 AudioFormat.ENCODING_PCM_16BIT,
             ).coerceAtLeast(4096)
-            val bufferBytes = maxOf(minBuffer * 2, sampleRate * channelCount * 2 * 2)
+            val bufferBytes = maxOf(minBuffer * 2, sampleRate * channelCount * 2)
             val created = AudioTrack(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -909,11 +914,38 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         return track
     }
 
+    private fun presentedSpeakerFrame(
+        track: AudioTrack,
+        rawHead: Long,
+        sampleRate: Int,
+        actualSpeed: Float,
+    ): Long {
+        if (sampleRate <= 0 || rawHead <= 0L) return rawHead.coerceAtLeast(0L)
+        val safeSpeed = actualSpeed.takeIf { it.isFinite() && it > 0f } ?: 1.0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            val hasTs = runCatching { track.getTimestamp(edgeAudioTimestamp) }.getOrDefault(false)
+            if (hasTs && edgeAudioTimestamp.framePosition >= 0L && edgeAudioTimestamp.nanoTime > 0L) {
+                val tsFrame = edgeAudioTimestamp.framePosition
+                if (tsFrame <= rawHead && (rawHead - tsFrame) <= (sampleRate * 2L)) {
+                    val ageNs = (System.nanoTime() - edgeAudioTimestamp.nanoTime).coerceIn(0L, 1_500_000_000L)
+                    val extFrames = ((ageNs.toDouble() / 1_000_000_000.0) * sampleRate.toDouble() * safeSpeed.toDouble()).toLong()
+                    return (tsFrame + extFrames).coerceIn(0L, rawHead)
+                }
+            }
+        }
+        val latencyMs = audioTrackGetLatencyMethod?.let { method ->
+            runCatching { (method.invoke(track) as? Int)?.toLong() }.getOrNull()
+        }?.coerceIn(0L, 1_500L) ?: 0L
+        if (latencyMs <= 0L) return rawHead
+        val latencyFrames = ((latencyMs.toDouble() / 1000.0) * sampleRate.toDouble() * safeSpeed.toDouble()).toLong()
+        return (rawHead - latencyFrames).coerceAtLeast(0L)
+    }
+
     private fun ensureEdgeDispatcherRunningLocked(myGen: Long, track: AudioTrack) {
         if (edgeWriteJob?.isActive == true) return
         edgeWriteJob = ttsIoScope.launch {
-            var lastHead = -1L
-            var lastHeadAdvanceMs = System.currentTimeMillis()
+            var lastPresented = -1L
+            var lastPresentedAdvanceMs = System.currentTimeMillis()
             while (isActive && !isSessionReleased && edgePlayGeneration.get() == myGen) {
                 var finishedPlayId: Int? = null
                 var wroteSome = false
@@ -930,7 +962,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                     }
                     hasMoreWork = true
 
-                    // Keep the 2s AudioTrack ring buffer continuously topped up across queued utterances (QUEUE_ADD)
+                    // Keep the 1s AudioTrack ring buffer continuously topped up across queued utterances (QUEUE_ADD)
                     // so the hardware stream NEVER runs dry between sentences.
                     for (entry in edgeFifoQueue) {
                         val samples = entry.clip.pcmSamples
@@ -958,29 +990,42 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                     if (headEntry.startedWallMs == 0L) {
                         headEntry.startedWallMs = now
                         TTSStartSpeakId = maxOf(TTSStartSpeakId, headEntry.playId)
-                        lastHeadAdvanceMs = now
+                        lastPresentedAdvanceMs = now
                     }
 
-                    val headFrame = playbackHeadFrames(track)
-                    if (headFrame > lastHead) {
-                        lastHead = headFrame
-                        lastHeadAdvanceMs = now
+                    val rawHead = playbackHeadFrames(track)
+                    val presentedFrame = presentedSpeakerFrame(
+                        track = track,
+                        rawHead = rawHead,
+                        sampleRate = headEntry.sampleRate,
+                        actualSpeed = headEntry.actualSpeed,
+                    )
+                    if (presentedFrame > lastPresented) {
+                        lastPresented = presentedFrame
+                        lastPresentedAdvanceMs = now
                     }
 
                     val clipFrames = (headEntry.endFrame - headEntry.startFrame).coerceAtLeast(1L)
-                    val handoffMarginFrames = ((headEntry.sampleRate.toDouble() * 0.003).toLong())
+                    val handoffMarginFrames = ((headEntry.sampleRate.toDouble() * 0.005).toLong())
                         .coerceAtMost((clipFrames / 8L).coerceAtLeast(0L))
                     val thresholdFrame = (headEntry.endFrame - handoffMarginFrames).coerceAtLeast(0L)
                     val tailToleranceFrames = (headEntry.sampleRate / 100L).coerceAtLeast(128L)
-                    val wallEndMs = headEntry.startedWallMs + headEntry.durationMs
+                    val pipelineLatencyMs = ((rawHead - presentedFrame).coerceAtLeast(0L).toDouble() /
+                        (headEntry.sampleRate.toDouble() * headEntry.actualSpeed.toDouble()) * 1000.0)
+                        .roundToInt()
+                        .toLong()
+                        .coerceIn(0L, 1_500L)
+                    val wallEndMs = headEntry.startedWallMs + headEntry.durationMs + pipelineLatencyMs
 
                     val allWritten = headEntry.samplesWritten >= headEntry.clip.pcmSamples.size
-                    val reachedByFrame = allWritten && headFrame >= thresholdFrame
+                    val reachedByFrame = allWritten && presentedFrame >= thresholdFrame
                     val reachedByTailStall = allWritten &&
-                        (headEntry.endFrame - headFrame) <= tailToleranceFrames &&
-                        (now - lastHeadAdvanceMs) >= 80L &&
+                        (headEntry.endFrame - presentedFrame) <= tailToleranceFrames &&
+                        (now - lastPresentedAdvanceMs) >= 120L &&
                         now >= wallEndMs - 20L
-                    val reachedByWallDeadline = allWritten && now >= wallEndMs + 100L
+                    val reachedByWallDeadline = allWritten &&
+                        (now - lastPresentedAdvanceMs) >= 250L &&
+                        now >= wallEndMs + 250L
 
                     if (reachedByFrame || reachedByTailStall || reachedByWallDeadline) {
                         edgeFifoQueue.removeFirst()
@@ -988,12 +1033,12 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                             edgeQueuedByKey.remove(headEntry.key)
                         }
                         finishedPlayId = headEntry.playId
-                        // Anchor the next pre-queued utterance cleanly right at the boundary
+                        // Anchor the next pre-queued utterance cleanly right at the speaker boundary
                         edgeFifoQueue.firstOrNull()?.let { nextEntry ->
                             if (nextEntry.startedWallMs == 0L) {
                                 nextEntry.startedWallMs = now
                                 TTSStartSpeakId = maxOf(TTSStartSpeakId, nextEntry.playId)
-                                lastHeadAdvanceMs = now
+                                lastPresentedAdvanceMs = now
                             }
                         }
                     }

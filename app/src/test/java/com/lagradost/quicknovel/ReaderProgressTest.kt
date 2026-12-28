@@ -662,4 +662,63 @@ class ReaderProgressTest {
             ),
         )
     }
+
+    @Test
+    fun computeTtsFollowScrollDelta_anchorsNewSentencesAtTopAndPreservesPeekPosition() {
+        // New sentence in CLASSIC_TOP scrolls smoothly up to safeTopGap even if visible below top
+        assertEquals(
+            378,
+            computeTtsFollowScrollDelta(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isNewSentence = true,
+                topScroll = 420,
+                bottomScroll = -980,
+                safeTopGapPx = 42,
+            ),
+        )
+        // New sentence after peeking at the bottom edge jumps cleanly back up to top
+        assertEquals(
+            1358,
+            computeTtsFollowScrollDelta(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isNewSentence = true,
+                topScroll = 1400,
+                bottomScroll = -20,
+                safeTopGapPx = 42,
+            ),
+        )
+        // Same sentence after user drags it down to peek stays hung right where they left it
+        assertEquals(
+            0,
+            computeTtsFollowScrollDelta(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isNewSentence = false,
+                topScroll = 1100,
+                bottomScroll = -200,
+                safeTopGapPx = 42,
+            ),
+        )
+        // Tall sentence already spanning past top/bottom stays put without ping-ponging
+        assertEquals(
+            0,
+            computeTtsFollowScrollDelta(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isNewSentence = true,
+                topScroll = -80,
+                bottomScroll = 400,
+                safeTopGapPx = 42,
+            ),
+        )
+        // STICKY_LOCK keeps edge-only gentle follow even on new sentences
+        assertEquals(
+            0,
+            computeTtsFollowScrollDelta(
+                scrollMode = TtsScrollMode.STICKY_LOCK,
+                isNewSentence = true,
+                topScroll = 420,
+                bottomScroll = -980,
+                safeTopGapPx = 42,
+            ),
+        )
+    }
 }
