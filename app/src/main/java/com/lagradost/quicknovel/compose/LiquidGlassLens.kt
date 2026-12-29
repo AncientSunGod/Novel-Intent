@@ -63,10 +63,11 @@ class LiquidGlassBackdropState(
     private val sourceViewProvider: (() -> View?)?,
 ) {
     companion object {
-        // Crisp 1/2 downscale keeps wet-glass silhouettes and colors vibrant without gray fog.
-        private const val CAPTURE_DOWNSCALE = 2
+        private const val CAPTURE_DOWNSCALE = 4f
         private const val PADDING_TOP_DP = 22f
         private const val PADDING_BOTTOM_DP = 14f
+        private const val LIVE_THROTTLE_MS = 38L
+        private const val SETTLE_DELAY_MS = 95L
     }
 
     var version by mutableIntStateOf(0)
@@ -99,16 +100,95 @@ class LiquidGlassBackdropState(
     private var pixelBuffer: IntArray = IntArray(0)
     private var scratchBuffer: IntArray = IntArray(0)
     private var isCapturing: Boolean = false
+    private var isInternalCapture: Boolean = false
     private var observedSourceView: View? = null
+    private var attachedAnchorView: View? = null
+    private var pendingBgColorArgb: Int = AndroidColor.BLACK
+    private var pendingBlurRadiusDp: Float = 4f
+    private var capturesPaused: Boolean = false
+    private var liveScheduled: Boolean = false
+    private var lastCaptureAtMs: Long = 0L
+    private var lastRawSignature: Long = Long.MIN_VALUE
+    private var lastCapturedBgArgb: Int = 0
+    private var lastCapturedBlurDp: Float = -1f
     private val sourceLoc = IntArray(2)
     private val anchorLoc = IntArray(2)
     private val vibrancyFilter = createVibrancyColorFilter()
     private val vibrancyPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         colorFilter = vibrancyFilter
     }
+
+    private val liveCaptureRunnable = Runnable {
+        liveScheduled = false
+        val anchor = attachedAnchorView ?: return@Runnable
+        if (!capturesPaused) {
+            captureNow(anchor, pendingBgColorArgb, pendingBlurRadiusDp)
+        }
+    }
+
+    private val settleCaptureRunnable = Runnable {
+        val anchor = attachedAnchorView ?: return@Runnable
+        if (!capturesPaused) {
+            captureNow(anchor, pendingBgColorArgb, pendingBlurRadiusDp)
+        }
+    }
+
+    private fun scheduleLiveRefresh(forceImmediate: Boolean = false) {
+        if (isInternalCapture || capturesPaused) return
+        val src = observedSourceView ?: sourceViewProvider?.invoke() ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (forceImmediate) {
+            lastCaptureAtMs = 0L
+            lastRawSignature = Long.MIN_VALUE
+            src.removeCallbacks(liveCaptureRunnable)
+            liveScheduled = false
+        }
+        if (!liveScheduled) {
+            val elapsed = now - lastCaptureAtMs
+            if (elapsed >= LIVE_THROTTLE_MS) {
+                liveScheduled = true
+                src.post(liveCaptureRunnable)
+            } else {
+                liveScheduled = true
+                src.postDelayed(liveCaptureRunnable, (LIVE_THROTTLE_MS - elapsed).coerceAtLeast(16L))
+            }
+        }
+        src.removeCallbacks(settleCaptureRunnable)
+        src.postDelayed(settleCaptureRunnable, SETTLE_DELAY_MS)
+    }
+
     private val scrollChangedListener = ViewTreeObserver.OnScrollChangedListener {
-        // Lightweight counter bump for debounced post-scroll refresh (no draw on scroll frame!)
         scrollTick++
+        scheduleLiveRefresh()
+    }
+
+    private val drawListener = ViewTreeObserver.OnDrawListener {
+        if (!isInternalCapture) {
+            scheduleLiveRefresh()
+        }
+    }
+
+    fun updateCaptureParams(
+        anchorView: View,
+        backgroundColorArgb: Int,
+        blurRadiusDp: Float,
+        paused: Boolean,
+    ) {
+        val needsRefresh = attachedAnchorView !== anchorView ||
+            pendingBgColorArgb != backgroundColorArgb ||
+            abs(pendingBlurRadiusDp - blurRadiusDp) > 0.25f
+        attachedAnchorView = anchorView
+        pendingBgColorArgb = backgroundColorArgb
+        pendingBlurRadiusDp = blurRadiusDp
+        val wasPaused = capturesPaused
+        capturesPaused = paused
+        if (!paused && (needsRefresh || wasPaused)) {
+            scheduleLiveRefresh(forceImmediate = needsRefresh)
+        }
+    }
+
+    fun requestImmediateRefresh() {
+        scheduleLiveRefresh(forceImmediate = true)
     }
 
     fun attachObserver() {
@@ -118,112 +198,56 @@ class LiquidGlassBackdropState(
         observedSourceView = src
         runCatching {
             src.viewTreeObserver.addOnScrollChangedListener(scrollChangedListener)
+            src.viewTreeObserver.addOnDrawListener(drawListener)
         }
     }
 
     fun detachObserver() {
         val src = observedSourceView
         if (src != null) {
+            src.removeCallbacks(liveCaptureRunnable)
+            src.removeCallbacks(settleCaptureRunnable)
             runCatching {
                 if (src.viewTreeObserver.isAlive) {
                     src.viewTreeObserver.removeOnScrollChangedListener(scrollChangedListener)
+                    src.viewTreeObserver.removeOnDrawListener(drawListener)
                 }
             }
         }
+        liveScheduled = false
         observedSourceView = null
     }
 
-    /**
-     * Captures the thin horizontal strip behind [anchorView] ONCE (called only when settled
-     * after destination change or after scrolling stops — never during active scroll or drag).
-     * Runs pixel blur on [Dispatchers.Default] when called via [captureAsync].
-     */
     suspend fun captureAsync(
         anchorView: View,
         backgroundColorArgb: Int,
         blurRadiusDp: Float,
     ) {
-        if (isCapturing) return
-        val sourceView = sourceViewProvider?.invoke() ?: return
-        if (sourceView.width <= 0 || sourceView.height <= 0 || !sourceView.isShown) return
-        if (anchorView.width <= 0 || anchorView.height <= 0 || !anchorView.isShown) return
-
-        val density = anchorView.resources.displayMetrics.density.coerceAtLeast(1f)
-        anchorView.getLocationInWindow(anchorLoc)
-        sourceView.getLocationInWindow(sourceLoc)
-
-        val padTopPx = (PADDING_TOP_DP * density).roundToInt()
-        val padBotPx = (PADDING_BOTTOM_DP * density).roundToInt()
-        val winLeft = anchorLoc[0].toFloat()
-        val winTop = (anchorLoc[1] - padTopPx).coerceAtLeast(sourceLoc[1]).toFloat()
-        val winRight = (anchorLoc[0] + anchorView.width).toFloat()
-        val winBottom = (anchorLoc[1] + anchorView.height + padBotPx)
-            .coerceAtMost(sourceLoc[1] + sourceView.height)
-            .toFloat()
-        val winWidth = (winRight - winLeft).coerceAtLeast(16f)
-        val winHeight = (winBottom - winTop).coerceAtLeast(16f)
-        val cropLeft = winLeft - sourceLoc[0].toFloat()
-        val cropTop = winTop - sourceLoc[1].toFloat()
-
-        val downscale = 3f
-        val targetW = (winWidth / downscale).roundToInt().coerceIn(96, 360)
-        val targetH = (winHeight / downscale).roundToInt().coerceIn(36, 120)
-
-        val rBmp = ensureRawBitmap(targetW, targetH) ?: return
-        val rCanvas = rawCanvas ?: Canvas(rBmp).also { rawCanvas = it }
-
-        isCapturing = true
-        try {
-            rCanvas.drawColor(backgroundColorArgb)
-            val saveCount = rCanvas.save()
-            rCanvas.scale(targetW.toFloat() / winWidth, targetH.toFloat() / winHeight)
-            rCanvas.translate(-cropLeft, -cropTop)
-            sourceView.draw(rCanvas)
-            rCanvas.restoreToCount(saveCount)
-
-            val needed = targetW * targetH
-            if (pixelBuffer.size < needed) {
-                pixelBuffer = IntArray(needed)
-                scratchBuffer = IntArray(needed)
-            }
-            val bBmp = ensureBlurBitmap(targetW, targetH) ?: return
-            val bCanvas = blurCanvas ?: Canvas(bBmp).also { blurCanvas = it }
-            bCanvas.drawColor(backgroundColorArgb)
-            bCanvas.drawBitmap(rBmp, 0f, 0f, vibrancyPaint)
-
-            val r = if (blurRadiusDp <= 0.5f) 0 else (blurRadiusDp * 0.14f).roundToInt().coerceIn(1, 2)
-            if (r > 0) {
-                val workPixels = IntArray(needed)
-                bBmp.getPixels(workPixels, 0, targetW, 0, 0, targetW, targetH)
-                val workScratch = IntArray(needed)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    boxBlurPass(workPixels, workScratch, targetW, targetH, r)
-                }
-                if (!anchorView.isAttachedToWindow) return
-                val finalBmp = ensureBlurBitmap(targetW, targetH) ?: return
-                finalBmp.setPixels(workPixels, 0, targetW, 0, 0, targetW, targetH)
-            }
-
-            captureWindowLeft = winLeft
-            captureWindowTop = winTop
-            captureWindowWidth = winWidth
-            captureWindowHeight = winHeight
-            version++
-        } catch (_: Throwable) {
-            // Keep prior cached frame quietly
-        } finally {
-            isCapturing = false
-        }
+        attachedAnchorView = anchorView
+        pendingBgColorArgb = backgroundColorArgb
+        pendingBlurRadiusDp = blurRadiusDp
+        captureNow(anchorView, backgroundColorArgb, blurRadiusDp)
     }
 
     /**
-     * Synchronous capture helper kept for callers outside coroutine scope.
+     * Captures the thin downscaled horizontal strip behind [anchorView] synchronously on UI thread.
+     * Downscaled to 1/4 (~250x28px ≈ 7,000 px) with explicit clipRect + quick pixel-sample signature
+     * so unchanged redraws exit in <0.1ms without triggering a Compose recomposition or redraw loop,
+     * while active Compose LazyGrid / View scrolls update smoothly in real time (~26 FPS).
      */
     fun captureOnce(
         anchorView: View,
         backgroundColorArgb: Int,
         blurRadiusDp: Float,
     ) {
+        captureNow(anchorView, backgroundColorArgb, blurRadiusDp)
+    }
+
+    private fun captureNow(
+        anchorView: View,
+        backgroundColorArgb: Int,
+        blurRadiusDp: Float,
+    ) {
         if (isCapturing) return
         val sourceView = sourceViewProvider?.invoke() ?: return
         if (sourceView.width <= 0 || sourceView.height <= 0 || !sourceView.isShown) return
@@ -246,9 +270,8 @@ class LiquidGlassBackdropState(
         val cropLeft = winLeft - sourceLoc[0].toFloat()
         val cropTop = winTop - sourceLoc[1].toFloat()
 
-        val downscale = 3f
-        val targetW = (winWidth / downscale).roundToInt().coerceIn(96, 360)
-        val targetH = (winHeight / downscale).roundToInt().coerceIn(36, 120)
+        val targetW = (winWidth / CAPTURE_DOWNSCALE).roundToInt().coerceIn(84, 270)
+        val targetH = (winHeight / CAPTURE_DOWNSCALE).roundToInt().coerceIn(28, 84)
 
         val rBmp = ensureRawBitmap(targetW, targetH) ?: return
         val bBmp = ensureBlurBitmap(targetW, targetH) ?: return
@@ -256,13 +279,31 @@ class LiquidGlassBackdropState(
         val bCanvas = blurCanvas ?: Canvas(bBmp).also { blurCanvas = it }
 
         isCapturing = true
+        lastCaptureAtMs = android.os.SystemClock.uptimeMillis()
         try {
             rCanvas.drawColor(backgroundColorArgb)
             val saveCount = rCanvas.save()
             rCanvas.scale(targetW.toFloat() / winWidth, targetH.toFloat() / winHeight)
             rCanvas.translate(-cropLeft, -cropTop)
-            sourceView.draw(rCanvas)
-            rCanvas.restoreToCount(saveCount)
+            rCanvas.clipRect(cropLeft, cropTop, cropLeft + winWidth, cropTop + winHeight)
+            isInternalCapture = true
+            try {
+                sourceView.draw(rCanvas)
+            } finally {
+                isInternalCapture = false
+                rCanvas.restoreToCount(saveCount)
+            }
+
+            val sig = computeQuickSignature(rBmp)
+            if (hasValidBackdrop &&
+                sig == lastRawSignature &&
+                lastCapturedBgArgb == backgroundColorArgb &&
+                abs(lastCapturedBlurDp - blurRadiusDp) < 0.25f &&
+                abs(captureWindowWidth - winWidth) < 2f &&
+                abs(captureWindowHeight - winHeight) < 2f
+            ) {
+                return
+            }
 
             bCanvas.drawColor(backgroundColorArgb)
             bCanvas.drawBitmap(rBmp, 0f, 0f, vibrancyPaint)
@@ -279,6 +320,9 @@ class LiquidGlassBackdropState(
                 bBmp.setPixels(pixelBuffer, 0, targetW, 0, 0, targetW, targetH)
             }
 
+            lastRawSignature = sig
+            lastCapturedBgArgb = backgroundColorArgb
+            lastCapturedBlurDp = blurRadiusDp
             captureWindowLeft = winLeft
             captureWindowTop = winTop
             captureWindowWidth = winWidth
@@ -289,6 +333,24 @@ class LiquidGlassBackdropState(
         } finally {
             isCapturing = false
         }
+    }
+
+    private fun computeQuickSignature(bmp: Bitmap): Long {
+        val w = bmp.width
+        val h = bmp.height
+        if (w <= 0 || h <= 0) return 0L
+        var hash = 1469598103934665603L
+        val cols = 10
+        val rows = 4
+        for (ry in 0 until rows) {
+            val py = ((ry + 0.5f) / rows * h).toInt().coerceIn(0, h - 1)
+            for (rx in 0 until cols) {
+                val px = ((rx + 0.5f) / cols * w).toInt().coerceIn(0, w - 1)
+                val pixel = bmp.getPixel(px, py)
+                hash = (hash xor pixel.toLong()) * 1099511628211L
+            }
+        }
+        return hash
     }
 
     /**
@@ -442,6 +504,7 @@ class LiquidDropletRenderer {
         unreadUpdatesCount: Int,
         updatesTabIndex: Int,
         errorColorArgb: Int,
+        cornerRadius: Float = -1f,
     ) {
         val p = progress.coerceIn(0f, 1f)
         if (p <= 0.01f) return
@@ -450,7 +513,11 @@ class LiquidDropletRenderer {
         if (w <= 4f || h <= 4f) return
         val pillW = leftPillWindowRect.width.coerceAtLeast(1f)
         val pillH = leftPillWindowRect.height.coerceAtLeast(1f)
-        val corner = h * 0.5f
+        val corner = if (cornerRadius > 0f) {
+            cornerRadius.coerceAtMost(minOf(w, h) * 0.5f)
+        } else {
+            minOf(w, h) * 0.32f
+        }
         val density = drawScope.density
 
         val overhang = 8f * density

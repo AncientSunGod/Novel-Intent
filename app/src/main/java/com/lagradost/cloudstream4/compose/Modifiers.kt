@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,8 +40,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -102,8 +99,8 @@ fun Modifier.glassPressScale(
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 780f,
         ),
         label = "GlassPressScale",
     )
@@ -114,127 +111,15 @@ fun Modifier.glassPressScale(
 }
 
 /**
- * Passive optical frosted-glass touch spotlight that tracks press and drag coordinates
- * on PointerEventPass.Initial without consuming events — so HorizontalPager tab swipes
- * and LazyColumn/LazyVerticalGrid scrolling remain completely unobstructed while every
- * crystal-glass row shimmers dynamically beneath the user's finger.
+ * Kept as a binary/API-compatible no-op pass-through so scrolling lists, cards, and chips
+ * never spawn 40+ per-element PointerEventPass.Initial coroutines or radial overdraw passes.
  */
 @Composable
 fun Modifier.interactiveFrostTouch(
     enabled: Boolean = true,
     spotlightColor: Color = Color.Unspecified,
     shape: Shape? = null,
-): Modifier {
-    val style = LocalGlassStyle.current
-    if (!enabled || style.performanceMode) return this
-
-    val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val resolvedTint = when {
-        spotlightColor != Color.Unspecified -> spotlightColor
-        isLightSurface -> Color.White
-        else -> MaterialTheme.colorScheme.primary
-    }
-
-    var touchActive by remember { mutableStateOf(false) }
-    var touchOffset by remember { mutableStateOf(Offset.Unspecified) }
-
-    val glowAlpha by animateFloatAsState(
-        targetValue = if (touchActive) {
-            when {
-                ExperimentalCrystalGlass.ENABLED && isLightSurface -> 0.30f
-                ExperimentalCrystalGlass.ENABLED -> 0.24f
-                isLightSurface -> 0.24f
-                else -> 0.18f
-            }
-        } else {
-            0f
-        },
-        animationSpec = spring(
-            dampingRatio = if (ExperimentalCrystalGlass.ENABLED) 0.72f else Spring.DampingRatioNoBouncy,
-            stiffness = if (touchActive) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
-        ),
-        label = "FrostTouchGlowAlpha",
-    )
-
-    return this
-        .pointerInput(enabled) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val firstActive = event.changes.firstOrNull { it.pressed }
-                    if (firstActive != null) {
-                        touchOffset = firstActive.position
-                        if (!touchActive) touchActive = true
-                    } else if (touchActive) {
-                        touchActive = false
-                    }
-                }
-            }
-        }
-        .drawWithContent {
-            drawContent()
-            if (glowAlpha > 0.004f && touchOffset != Offset.Unspecified) {
-                val wideRadius = (maxOf(size.width, size.height) * 0.62f).coerceAtLeast(72f)
-                if (ExperimentalCrystalGlass.ENABLED) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = glowAlpha * 0.52f),
-                                Color.White.copy(alpha = glowAlpha * 0.22f),
-                                resolvedTint.copy(alpha = glowAlpha * 0.16f),
-                                Color.Transparent,
-                            ),
-                            center = touchOffset,
-                            radius = wideRadius * 0.92f,
-                        )
-                    )
-                    val bandWidth = (size.width * 0.42f).coerceIn(72f, 220f)
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = glowAlpha * 0.16f),
-                                Color.White.copy(alpha = glowAlpha * 0.32f),
-                                resolvedTint.copy(alpha = glowAlpha * 0.14f),
-                                Color.Transparent,
-                            ),
-                            start = Offset(touchOffset.x - bandWidth, 0f),
-                            end = Offset(touchOffset.x + bandWidth, size.height),
-                        )
-                    )
-                    val resolvedShape = shape ?: RoundedCornerShape(16.dp)
-                    val rimOutline = resolvedShape.createOutline(size, layoutDirection, this)
-                    val rimRadius = (maxOf(size.width, size.height) * 0.56f).coerceIn(84f, 260f)
-                    drawOutline(
-                        outline = rimOutline,
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = (glowAlpha * 2.2f).coerceAtMost(0.86f)),
-                                Color.White.copy(alpha = (glowAlpha * 1.15f).coerceAtMost(0.46f)),
-                                resolvedTint.copy(alpha = (glowAlpha * 0.95f).coerceAtMost(0.38f)),
-                                Color.Transparent,
-                            ),
-                            center = touchOffset,
-                            radius = rimRadius,
-                        ),
-                        style = Stroke(width = 1.5.dp.toPx()),
-                    )
-                } else {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = glowAlpha * 0.55f),
-                                resolvedTint.copy(alpha = glowAlpha * 0.34f),
-                                Color.Transparent,
-                            ),
-                            center = touchOffset,
-                            radius = wideRadius,
-                        )
-                    )
-                }
-            }
-        }
-}
+): Modifier = this
 
 @Composable
 fun Modifier.liquidGlass(
@@ -423,21 +308,6 @@ fun Modifier.liquidGlass(
                 Color.White.copy(alpha = (0.028f + blurFactor * 0.042f).coerceAtMost(0.085f))
             }
 
-            // Soft recessed optical inner bevel outline for curved crystal depth
-            val innerBevelInset = if (exp) (strokeWidthPx * 1.65f) else 0f
-            val innerBevelOutline = if (
-                exp && drawBorder && effectiveBorderStyle != "none" &&
-                size.width > innerBevelInset * 4f && size.height > innerBevelInset * 4f
-            ) {
-                shape.createOutline(
-                    Size(size.width - innerBevelInset * 2f, size.height - innerBevelInset * 2f),
-                    layoutDirection,
-                    this,
-                )
-            } else {
-                null
-            }
-
             val borderBrush: Brush? = when {
                 !drawBorder -> null
                 effectiveBorderStyle == "none" -> null
@@ -512,32 +382,6 @@ fun Modifier.liquidGlass(
                 else -> null
             }
 
-            val waterySpecularArc = if (exp && isLightSurface) {
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.08f),
-                        Color.Transparent,
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height),
-                )
-            } else {
-                null
-            }
-            val innerBevelBrush = if (innerBevelOutline != null) {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (isLightSurface) 0.38f else 0.10f),
-                        Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = (size.height * 0.45f).coerceAtLeast(12f),
-                )
-            } else {
-                null
-            }
-            val innerBevelStroke = if (innerBevelOutline != null) Stroke(width = 0.7.dp.toPx()) else null
             val outerStroke = if (borderBrush != null) Stroke(width = strokeWidthPx) else null
 
             onDrawBehind {
@@ -545,21 +389,8 @@ fun Modifier.liquidGlass(
                 if (refractionBrush != null) {
                     drawOutline(outline = outline, brush = refractionBrush)
                 }
-                if (waterySpecularArc != null) {
-                    drawOutline(outline = outline, brush = waterySpecularArc)
-                }
                 if (sheenBrush != null) {
                     drawOutline(outline = outline, brush = sheenBrush)
-                }
-                if (innerBevelOutline != null && innerBevelBrush != null && innerBevelStroke != null) {
-                    drawContext.canvas.save()
-                    drawContext.canvas.translate(innerBevelInset, innerBevelInset)
-                    drawOutline(
-                        outline = innerBevelOutline,
-                        brush = innerBevelBrush,
-                        style = innerBevelStroke,
-                    )
-                    drawContext.canvas.restore()
                 }
                 if (borderBrush != null && outerStroke != null) {
                     if (outerStrokeOutline != null) {

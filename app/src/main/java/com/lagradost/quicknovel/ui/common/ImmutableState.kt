@@ -348,7 +348,7 @@ data class ImmutableSearchResponse(
                             precision(coil3.size.Precision.INEXACT)
                         }
                     }
-                    .crossfade(true).transformations(transformations)
+                    .crossfade(fullResolution).transformations(transformations)
                     .build()
             } else {
                 ImageRequest.Builder(context)
@@ -359,7 +359,7 @@ data class ImmutableSearchResponse(
                             precision(coil3.size.Precision.INEXACT)
                         }
                     }
-                    .crossfade(true).transformations(transformations)
+                    .crossfade(fullResolution).transformations(transformations)
                     .build()
             }
         } else {
@@ -376,7 +376,7 @@ data class ImmutableSearchResponse(
                         headerBuilder[key] = value
                     }
                 }.build())
-                .crossfade(true).transformations(transformations)
+                .crossfade(fullResolution).transformations(transformations)
                 .build()
         }
     }

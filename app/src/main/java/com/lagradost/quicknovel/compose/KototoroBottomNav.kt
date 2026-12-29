@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,7 +76,6 @@ import androidx.compose.ui.unit.sp
 import com.lagradost.cloudstream4.compose.ExperimentalCrystalGlass
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.quicknovel.R
@@ -279,6 +279,12 @@ private fun NeoQnCrystalBottomNav(
 
     var isHeld by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            isHeld = false
+            isDragging = false
+        }
+    }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragFraction by remember { mutableFloatStateOf(settledMainSlot.coerceAtLeast(0).toFloat()) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
@@ -297,41 +303,41 @@ private fun NeoQnCrystalBottomNav(
     val collapseExpandingTabs = when {
         isLensOnlyMode -> true
         isPillOnlyMode -> pillSliding
-        else -> gestureActive
+        else -> isDragging
     }
-    val showGlassLens = when {
-        isPillOnlyMode -> false
-        isLensOnlyMode -> gestureActive || settledMainSlot >= 0
-        else -> gestureActive
-    }
+    // Floating squircle lens appears strictly while actively moving — never parked statically at rest.
+    val showGlassLens = !isPillOnlyMode && isDragging
 
-    // Event-driven backdrop capture: deferred past tab transitions and executed with off-thread blur.
-    LaunchedEffect(activeDestinationId, backdropState, blurPercent, bgColorArgb) {
-        if (!hasBackdropProvider || glassStyle.performanceMode) return@LaunchedEffect
-        delay(420L)
-        if (!gestureActive) {
-            backdropState.captureAsync(hostView, bgColorArgb, captureBlurRadiusDp)
+    // Real-time backdrop synchronization (Compose LazyVerticalGrid & RecyclerView draws trigger throttled captures).
+    if (hasBackdropProvider && !glassStyle.performanceMode) {
+        SideEffect {
+            backdropState.updateCaptureParams(
+                anchorView = hostView,
+                backgroundColorArgb = bgColorArgb,
+                blurRadiusDp = captureBlurRadiusDp,
+                paused = gestureActive,
+            )
+        }
+        LaunchedEffect(activeDestinationId, blurPercent, bgColorArgb) {
+            backdropState.requestImmediateRefresh()
+            delay(85L)
+            if (!gestureActive) {
+                backdropState.requestImmediateRefresh()
+            }
         }
     }
 
-    LaunchedEffect(backdropState.scrollTick, gestureActive, glassStyle.performanceMode) {
-        if (!hasBackdropProvider || glassStyle.performanceMode || gestureActive) return@LaunchedEffect
-        if (backdropState.scrollTick == 0) return@LaunchedEffect
-        delay(240L)
-        backdropState.captureAsync(hostView, bgColorArgb, captureBlurRadiusDp)
-    }
-
     val animatedFraction by animateFloatAsState(
-        targetValue = if (gestureActive) dragFraction else settledMainSlot.coerceAtLeast(0).toFloat(),
-        animationSpec = if (gestureActive || glassStyle.performanceMode) {
+        targetValue = if (isDragging) dragFraction else settledMainSlot.coerceAtLeast(0).toFloat(),
+        animationSpec = if (isDragging || glassStyle.performanceMode) {
             spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
                 stiffness = Spring.StiffnessHigh,
             )
         } else {
             spring(
-                dampingRatio = 0.78f,
-                stiffness = Spring.StiffnessMediumLow,
+                dampingRatio = 0.84f,
+                stiffness = 620f,
             )
         },
         label = "NeoQnNavDragFraction",
@@ -340,39 +346,30 @@ private fun NeoQnCrystalBottomNav(
     val lensProgress by animateFloatAsState(
         targetValue = if (showGlassLens) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = if (showGlassLens) 0.68f else 0.80f,
-            stiffness = if (showGlassLens) 420f else 340f,
+            dampingRatio = if (showGlassLens) 0.78f else 0.88f,
+            stiffness = if (showGlassLens) 720f else 640f,
         ),
         label = "KototoroLiquidDropletProgress",
-    )
-
-    val lensGrabProgress by animateFloatAsState(
-        targetValue = if (useGlassLens && gestureActive) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = if (gestureActive) 0.68f else 0.80f,
-            stiffness = if (gestureActive) 420f else 340f,
-        ),
-        label = "KototoroLiquidDropletGrab",
     )
 
     val pillDragProgress by animateFloatAsState(
         targetValue = if (pillSliding) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = if (pillSliding) 0.74f else 0.82f,
-            stiffness = if (pillSliding) 440f else 340f,
+            dampingRatio = if (pillSliding) 0.80f else 0.88f,
+            stiffness = if (pillSliding) 680f else 540f,
         ),
         label = "NeoQnSlidingPillProgress",
     )
 
     val stretchFactor by animateFloatAsState(
         targetValue = if (isDragging && !glassStyle.performanceMode) {
-            (abs(dragVelocity) / 28f).coerceIn(0f, 0.13f)
+            (abs(dragVelocity) / 30f).coerceIn(0f, 0.11f)
         } else {
             0f
         },
         animationSpec = spring(
-            dampingRatio = 0.64f,
-            stiffness = 380f,
+            dampingRatio = 0.72f,
+            stiffness = 480f,
         ),
         label = "KototoroLiquidDropletStretch",
     )
@@ -383,8 +380,7 @@ private fun NeoQnCrystalBottomNav(
         label = "NeoQnDockPressScale",
     )
 
-    // Pre-read backdrop version so Compose invalidates the dock/droplet layers smoothly.
-    val backdropVersion = backdropState.version
+    // Note: backdropState.version is read strictly inside drawBehind below (zero recompositions during scroll).
 
     // Generous top headroom so the oversized 76dp floating droplet pops cleanly above the 60dp dock.
     Box(
@@ -449,7 +445,7 @@ private fun NeoQnCrystalBottomNav(
                         .clip(CircleShape)
                         .drawBehind {
                             @Suppress("UNUSED_EXPRESSION")
-                            backdropVersion
+                            backdropState.version
                             val corner = size.height / 2f
                             if (backdropState.hasValidBackdrop && !glassStyle.performanceMode) {
                                 drawLiveFrostedBackdropSlice(
@@ -524,18 +520,19 @@ private fun NeoQnCrystalBottomNav(
                             idx == settledMainSlot -> 3.05f
                             else -> 0.72f
                         }
-                        val animated by animateFloatAsState(
-                            targetValue = targetWeight,
-                            animationSpec = if (glassStyle.performanceMode) {
-                                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-                            } else if (collapseExpandingTabs) {
-                                spring(dampingRatio = 0.86f, stiffness = 620f)
-                            } else {
-                                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
-                            },
-                            label = "NeoQnTabWeight_$idx",
-                        )
-                        animated
+                        if (isLensOnlyMode || glassStyle.performanceMode) {
+                            targetWeight
+                        } else {
+                            val animated by animateFloatAsState(
+                                targetValue = targetWeight,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = if (collapseExpandingTabs) 1400f else 920f,
+                                ),
+                                label = "NeoQnTabWeight_$idx",
+                            )
+                            animated
+                        }
                     }
 
                     Box(
@@ -684,13 +681,13 @@ private fun NeoQnCrystalBottomNav(
                                 val isSelected = when {
                                     isLensOnlyMode -> false
                                     isPillOnlyMode -> !pillSliding && index == settledMainSlot
-                                    else -> !gestureActive && index == settledMainSlot
+                                    else -> !isDragging && index == settledMainSlot
                                 }
                                 val activePillProgress by animateFloatAsState(
                                     targetValue = if (isSelected) 1f else 0f,
                                     animationSpec = spring(
-                                        dampingRatio = 0.80f,
-                                        stiffness = Spring.StiffnessMediumLow,
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = 780f,
                                     ),
                                     label = "NeoQnActivePill_$index",
                                 )
@@ -703,7 +700,7 @@ private fun NeoQnCrystalBottomNav(
                                     isSelected -> activeContentColor
                                     isPillOnlyMode && pillSliding -> lerp(inactiveColor, activeContentColor, pillProximity)
                                     isLensOnlyMode && index == settledMainSlot -> activeColor
-                                    useGlassLens && gestureActive -> inactiveColor.copy(alpha = 0.62f)
+                                    useGlassLens && isDragging -> inactiveColor.copy(alpha = 0.62f)
                                     else -> inactiveColor
                                 }
 
@@ -733,6 +730,13 @@ private fun NeoQnCrystalBottomNav(
                                         }
                                         .clip(CircleShape)
                                         .drawBehind {
+                                            if (isLensOnlyMode && !isDragging && index == settledMainSlot) {
+                                                val corner = 15.dp.toPx()
+                                                drawRoundRect(
+                                                    color = activeColor.copy(alpha = if (isLightSurface) 0.14f else 0.18f),
+                                                    cornerRadius = CornerRadius(corner, corner),
+                                                )
+                                            }
                                             if (activePillProgress > 0.02f) {
                                                 val corner = size.height / 2f
                                                 drawRoundRect(
@@ -862,7 +866,7 @@ private fun NeoQnCrystalBottomNav(
                         .clip(CircleShape)
                         .drawBehind {
                             @Suppress("UNUSED_EXPRESSION")
-                            backdropVersion
+                            backdropState.version
                             val r = size.minDimension / 2f
                             if (backdropState.hasValidBackdrop && !glassStyle.performanceMode) {
                                 drawLiveFrostedBackdropSlice(
@@ -962,17 +966,16 @@ private fun NeoQnCrystalBottomNav(
                 }
             }
 
-            // Flat zero-lag GPU glass lens (`circleMap` SDF refraction): moved strictly via
-            // graphicsLayer translationX so dragging never triggers measure/layout passes!
-            // Shown on hold/drag in Combined mode, and always around active/dragged tab in Lens mode.
+            // Bold rounded-square ("squircle") floating GPU glass lens: appears strictly while dragging.
             if (useGlassLens && lensProgress > 0.01f && leftPillWindowRect.width > 16f && dockRowWindowRect.width > 16f) {
                 val leftWidthPx = leftPillWindowRect.width
                 val slotWidthPx = leftWidthPx / primaryItems.size.toFloat()
-                val dropletWidthPx = (slotWidthPx + with(density) { 22.dp.toPx() }).coerceAtLeast(with(density) { 82.dp.toPx() })
-                val dropletHeightPx = with(density) { 74.dp.toPx() }
+                val dropletWidthPx = with(density) { 64.dp.toPx() }
+                val dropletHeightPx = with(density) { 58.dp.toPx() }
+                val dropletCornerRadiusPx = with(density) { 17.dp.toPx() }
                 val dropletWidthDp = with(density) { dropletWidthPx.toDp() }
                 val dropletHeightDp = with(density) { dropletHeightPx.toDp() }
-                val overhangPx = with(density) { 6.dp.toPx() }
+                val overhangPx = with(density) { 4.dp.toPx() }
                 val dropletTopInDockPx = (dockRowWindowRect.height - dropletHeightPx) * 0.5f
                 val glassTintArgb = (if (backdropState.hasValidBackdrop) {
                     glassBaseColor.copy(alpha = liveGlassTintAlpha * 0.65f)
@@ -990,16 +993,14 @@ private fun NeoQnCrystalBottomNav(
                                 .coerceIn(-overhangPx, leftWidthPx - dropletWidthPx + overhangPx)
                             translationY = dropletTopInDockPx
                             val p = lensProgress
-                            val grab = lensGrabProgress
                             val sf = stretchFactor
-                            val baseScaleX = if (isLensOnlyMode) (0.93f + 0.09f * grab) else (0.90f + 0.10f * p)
-                            val baseScaleY = if (isLensOnlyMode) (0.86f + 0.16f * grab) else (0.88f + 0.12f * p)
-                            scaleX = baseScaleX * (1f + sf)
-                            scaleY = baseScaleY * (1f - sf * 0.42f).coerceAtLeast(0.90f)
+                            val baseScale = 0.90f + 0.12f * p
+                            scaleX = baseScale * (1f + sf * 0.65f)
+                            scaleY = baseScale * (1f - sf * 0.30f).coerceAtLeast(0.92f)
                         }
                         .drawBehind {
                             @Suppress("UNUSED_EXPRESSION")
-                            backdropVersion
+                            backdropState.version
                             val slotCenterX = (animatedFraction + 0.5f) * slotWidthPx
                             val leftInDock = (slotCenterX - dropletWidthPx * 0.5f)
                                 .coerceIn(-overhangPx, leftWidthPx - dropletWidthPx + overhangPx)
@@ -1026,6 +1027,7 @@ private fun NeoQnCrystalBottomNav(
                                 unreadUpdatesCount = unreadUpdatesCount,
                                 updatesTabIndex = 3,
                                 errorColorArgb = errorColorArgb,
+                                cornerRadius = dropletCornerRadiusPx,
                             )
                         },
                 )
@@ -1098,8 +1100,7 @@ private fun KototoroBottomNavLegacy(
                     tint = activeColor.copy(alpha = 0.07f),
                     borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
                     accentGlow = true,
-                )
-                .interactiveFrostTouch(shape = dockShape),
+                ),
         ) {
             val totalWidthPx = with(density) { maxWidth.toPx() }
             val slotWidthDp = maxWidth / items.size

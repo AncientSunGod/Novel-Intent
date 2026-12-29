@@ -201,7 +201,7 @@ fun SearchListRow(
                 item.randomUuid
             }) { item ->
             SearchResponseRow(
-                response = item, action = searchAction, modifier = Modifier.animateItem()
+                response = item, action = searchAction, modifier = Modifier
             )
         }
     }
@@ -223,7 +223,6 @@ fun SearchListRow(
     onSwipeDelete: ((ImmutableSearchResponse) -> Unit)? = null,
     bottomContentPadding: androidx.compose.ui.unit.Dp = 104.dp,
 ) {
-    val perfMode = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.performanceMode
     var activeDragKey by remember { mutableStateOf<Any?>(null) }
     var activeDragProgress by remember { mutableFloatStateOf(0f) }
 
@@ -247,8 +246,7 @@ fun SearchListRow(
             SearchResponseRow(
                 response = item,
                 action = searchAction,
-                modifier = (if (perfMode) Modifier else Modifier.animateItem())
-                    .crystalSiblingDepth(siblingBlur),
+                modifier = Modifier.crystalSiblingDepth(siblingBlur),
                 selectionMode = selectionMode,
                 isSelected = item.id != null && item.id in selectedIds,
                 onToggleSelect = onToggleSelect,
@@ -1391,7 +1389,6 @@ fun SearchResponseGrid(
         else -> 3
     }
     val spacing = if (compactGrid) 6.dp else 8.dp
-    val perfMode = com.lagradost.cloudstream4.compose.LocalGlassStyle.current.performanceMode
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = listState,
@@ -1419,7 +1416,6 @@ fun SearchResponseGrid(
                 onToggleSelect = onToggleSelect,
                 onLongPressSelect = onLongPressSelect,
                 modifier = Modifier
-                    .let { if (perfMode) it else it.animateItem() }
                     .fillMaxWidth()
                     .wrapContentHeight()
             )
@@ -1456,7 +1452,6 @@ fun SearchResponseGrid(
                 response = response,
                 action = searchAction,
                 modifier = Modifier
-                    .animateItem()
                     .fillMaxWidth()
                     .wrapContentHeight()
             )

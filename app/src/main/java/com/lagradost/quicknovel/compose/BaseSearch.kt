@@ -62,7 +62,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.quicknovel.R
 import kotlin.math.abs
@@ -163,7 +162,6 @@ fun RootBaseSearchBar(
                 containerAlpha = glassAlpha,
                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
             )
-            .interactiveFrostTouch(shape = searchShape)
             .semantics { traversalIndex = 0f },
         colors = SearchBarColors(
             containerColor = if (containerColor == Color.Transparent) {
@@ -218,7 +216,6 @@ fun RootBaseSearchBar(
                                         .size(32.dp)
                                         .glassPressScale(clearInteraction, pressedScale = 0.90f)
                                         .liquidGlass(shape = CircleShape)
-                                        .interactiveFrostTouch(shape = CircleShape)
                                         .clickable(
                                             interactionSource = clearInteraction,
                                             indication = ripple(bounded = true),

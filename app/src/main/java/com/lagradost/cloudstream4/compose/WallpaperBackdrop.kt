@@ -256,7 +256,7 @@ fun AmbientCrystalBackdrop(
     if (performanceMode || blurPercent <= 0) return
     val factor = (blurPercent.coerceIn(0, 100)) / 100f
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val intensity = if (isLight) 0.13f else 0.21f
+    val intensity = if (isLight) 0.11f else 0.16f
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -264,56 +264,15 @@ fun AmbientCrystalBackdrop(
     Canvas(
         modifier = modifier.fillMaxSize(),
     ) {
-        val w = size.width
-        val h = size.height
-        val radiusMain = maxOf(w, h) * 0.58f
-        drawCircle(
-            brush = Brush.radialGradient(
+        drawRect(
+            brush = Brush.linearGradient(
                 colors = listOf(
-                    primary.copy(alpha = (intensity * factor).coerceAtMost(0.24f)),
+                    primary.copy(alpha = (intensity * factor).coerceAtMost(0.18f)),
+                    secondary.copy(alpha = (intensity * 0.55f * factor).coerceAtMost(0.10f)),
                     Color.Transparent,
+                    tertiary.copy(alpha = (intensity * 0.45f * factor).coerceAtMost(0.08f)),
                 ),
-                center = Offset(w * 0.14f, h * 0.10f),
-                radius = radiusMain,
             ),
-            radius = radiusMain,
-            center = Offset(w * 0.14f, h * 0.10f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    secondary.copy(alpha = (intensity * 0.78f * factor).coerceAtMost(0.18f)),
-                    Color.Transparent,
-                ),
-                center = Offset(w * 0.90f, h * 0.34f),
-                radius = radiusMain * 0.88f,
-            ),
-            radius = radiusMain * 0.88f,
-            center = Offset(w * 0.90f, h * 0.34f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    tertiary.copy(alpha = (intensity * 0.65f * factor).coerceAtMost(0.15f)),
-                    Color.Transparent,
-                ),
-                center = Offset(w * 0.24f, h * 0.86f),
-                radius = radiusMain * 0.82f,
-            ),
-            radius = radiusMain * 0.82f,
-            center = Offset(w * 0.24f, h * 0.86f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    primary.copy(alpha = (intensity * 0.52f * factor).coerceAtMost(0.12f)),
-                    Color.Transparent,
-                ),
-                center = Offset(w * 0.82f, h * 0.92f),
-                radius = radiusMain * 0.66f,
-            ),
-            radius = radiusMain * 0.66f,
-            center = Offset(w * 0.82f, h * 0.92f),
         )
     }
 }

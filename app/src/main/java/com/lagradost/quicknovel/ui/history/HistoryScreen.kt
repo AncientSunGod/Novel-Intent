@@ -64,9 +64,7 @@ import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
-import com.lagradost.cloudstream4.compose.applyBlurCompat
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -141,7 +139,6 @@ fun HistoryScreen(
                         accentGlow = true,
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
                     )
-                    .interactiveFrostTouch(shape = CircleShape)
                     .clickable(
                         interactionSource = sortInteraction,
                         indication = androidx.compose.material3.ripple(),
@@ -194,7 +191,6 @@ fun HistoryScreen(
                                     .size(34.dp)
                                     .glassPressScale(clearAllInteraction, pressedScale = 0.90f)
                                     .liquidGlass(shape = CircleShape)
-                                    .interactiveFrostTouch(shape = CircleShape)
                                     .clickable(
                                         interactionSource = clearAllInteraction,
                                         indication = ripple(bounded = true),
@@ -219,7 +215,6 @@ fun HistoryScreen(
                                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                         borderAlpha = 0.28f,
                                     )
-                                    .interactiveFrostTouch(shape = CircleShape)
                                     .clickable(
                                         interactionSource = layoutInteraction,
                                         indication = ripple(bounded = true),
@@ -283,7 +278,6 @@ fun HistoryScreen(
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .liquidGlass(shape = RoundedCornerShape(26.dp), accentGlow = true)
-                        .interactiveFrostTouch(shape = RoundedCornerShape(26.dp))
                         .padding(horizontal = 32.dp, vertical = 28.dp),
                 ) {
                     Box(
@@ -454,7 +448,6 @@ private fun HistoryJumpBackSpotlight(
                 accentGlow = true,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
             )
-            .interactiveFrostTouch(shape = cardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -462,14 +455,13 @@ private fun HistoryJumpBackSpotlight(
             ),
     ) {
         AsyncImage(
-            model = item.imageRequest(),
+            model = item.blurImageRequest(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alpha = if (glassStyle.performanceMode) 0.08f else 0.22f,
             modifier = Modifier
                 .matchParentSize()
-                .clip(cardShape)
-                .applyBlurCompat(radiusDp = 24.dp),
+                .clip(cardShape),
         )
         Box(
             modifier = Modifier

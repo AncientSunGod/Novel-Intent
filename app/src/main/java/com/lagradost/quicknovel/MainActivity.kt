@@ -334,10 +334,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun onNavDestinationSelected(item: MenuItem, navController: NavController): Boolean {
         val builder = NavOptions.Builder().setLaunchSingleTop(true).setRestoreState(true)
-            .setEnterAnim(R.anim.nav_enter_anim)
-            .setExitAnim(R.anim.nav_exit_anim)
-            .setPopEnterAnim(R.anim.nav_pop_enter)
-            .setPopExitAnim(R.anim.nav_pop_exit)
+            .setEnterAnim(0)
+            .setExitAnim(0)
+            .setPopEnterAnim(0)
+            .setPopExitAnim(0)
         if (item.order and Menu.CATEGORY_SECONDARY == 0) {
             builder.setPopUpTo(
                 navController.graph.findStartDestination().id,
@@ -664,6 +664,23 @@ class MainActivity : AppCompatActivity() {
                     val backdropProvider = remember {
                         { mainBinding.homeRoot.findViewById<android.view.View>(R.id.nav_host_fragment) }
                     }
+                    val bottomTabNavOptions = remember(navController) {
+                        navController?.let { controller ->
+                            NavOptions.Builder()
+                                .setLaunchSingleTop(true)
+                                .setRestoreState(true)
+                                .setEnterAnim(0)
+                                .setExitAnim(0)
+                                .setPopEnterAnim(0)
+                                .setPopExitAnim(0)
+                                .setPopUpTo(
+                                    controller.graph.findStartDestination().id,
+                                    inclusive = false,
+                                    saveState = true,
+                                )
+                                .build()
+                        }
+                    }
                     KototoroBottomNav(
                         activeDestinationId = activeNavDestinationId,
                         unreadUpdatesCount = unreadUpdatesCount,
@@ -673,13 +690,13 @@ class MainActivity : AppCompatActivity() {
                             if (controller.currentDestination?.id == destinationId) {
                                 return@KototoroBottomNav
                             }
-                            val options = NavOptions.Builder()
+                            val options = bottomTabNavOptions ?: NavOptions.Builder()
                                 .setLaunchSingleTop(true)
                                 .setRestoreState(true)
-                                .setEnterAnim(R.anim.nav_enter_anim)
-                                .setExitAnim(R.anim.nav_exit_anim)
-                                .setPopEnterAnim(R.anim.nav_pop_enter)
-                                .setPopExitAnim(R.anim.nav_pop_exit)
+                                .setEnterAnim(0)
+                                .setExitAnim(0)
+                                .setPopEnterAnim(0)
+                                .setPopExitAnim(0)
                                 .setPopUpTo(
                                     controller.graph.findStartDestination().id,
                                     inclusive = false,
@@ -730,10 +747,10 @@ class MainActivity : AppCompatActivity() {
         //window.navigationBarColor = colorFromAttribute(R.attr.darkBackground)
         navOptions = NavOptions.Builder()
             .setLaunchSingleTop(true)
-            .setEnterAnim(R.anim.nav_enter_anim)
-            .setExitAnim(R.anim.nav_exit_anim)
-            .setPopEnterAnim(R.anim.nav_pop_enter)
-            .setPopExitAnim(R.anim.nav_pop_exit)
+            .setEnterAnim(0)
+            .setExitAnim(0)
+            .setPopEnterAnim(0)
+            .setPopExitAnim(0)
             .apply {
                 navController?.graph?.startDestinationId?.let { startId ->
                     setPopUpTo(startId, false)

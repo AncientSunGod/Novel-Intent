@@ -147,7 +147,6 @@ import com.lagradost.cloudstream4.compose.WhiteFilterChip
 import com.lagradost.cloudstream4.compose.circle
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.lagradost.cloudstream4.compose.liquidGlass
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
@@ -374,10 +373,6 @@ object ResultScreen {
                                 },
                                 accentGlow = accent,
                                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.18f),
-                            )
-                            .interactiveFrostTouch(
-                                spotlightColor = if (accent) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                                shape = CircleShape,
                             )
                             .clickable(
                                 interactionSource = itemInteraction,
@@ -1059,7 +1054,6 @@ object ResultScreen {
                                                     .glassPressScale(clearInteraction, pressedScale = 0.88f)
                                                     .clip(CircleShape)
                                                     .liquidGlass(shape = CircleShape)
-                                                    .interactiveFrostTouch(shape = CircleShape)
                                                     .clickable(
                                                         interactionSource = clearInteraction,
                                                         indication = ripple(),
@@ -1471,10 +1465,6 @@ object ResultScreen {
                                         Color.White.copy(alpha = 0.12f),
                                     )
                                 ),
-                                shape = heroPosterShape,
-                            )
-                            .interactiveFrostTouch(
-                                spotlightColor = auraTint,
                                 shape = heroPosterShape,
                             )
                             .indication(
@@ -2328,12 +2318,7 @@ object ResultScreen {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp)
-                .clip(PillShape())
-                .liquidGlass(
-                    shape = PillShape(),
-                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
-                ),
+                .padding(vertical = 4.dp),
         ) {
             RootBaseSearchBar(
                 windowInsets = WindowInsets(),
@@ -2378,7 +2363,7 @@ object ResultScreen {
                         )
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+                containerColor = Color.Transparent,
                 placeholder = stringResource(R.string.search_chapters_hint)
             )
         }
@@ -3955,7 +3940,6 @@ object ResultScreen {
                             containerAlpha = (glassStyle.containerAlpha * 0.78f).coerceAtLeast(0.32f),
                             borderAlpha = maxOf(glassStyle.borderAlpha, 0.14f),
                         )
-                        .interactiveFrostTouch(shape = CircleShape)
                         .clickable(
                             interactionSource = expandInteraction,
                             indication = ripple(),
