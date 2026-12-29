@@ -948,7 +948,6 @@ private fun UpdateEntryCard(
                     shape = cardShape,
                     dragDirection = if (offsetX.value >= 0f) 1f else -1f,
                 )
-                .interactiveFrostTouch(shape = cardShape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = ripple(),

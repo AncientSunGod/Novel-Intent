@@ -390,6 +390,8 @@
     <string name="tts_scroll_classic_top">Top-Anchored Lock</string>
     <string name="tts_scroll_sticky_lock">Free Drag (Smooth Follow)</string>
     <string name="tts_scroll_manual">Manual (No Auto-Scroll)</string>
+    <string name="tts_drag_clamp">Clamp finger drag in TTS follow</string>
+    <string name="tts_drag_clamp_desc">Prevent swiping away from the active sentence in Top-Anchored Lock; turn off to allow free dragging while keeping top-anchored auto-follow</string>
     <string name="tts_sync_follow">Sync to TTS</string>
     <string name="glass_blur_percent">Crystal Glass blur (%)</string>
     <string name="clear_cache">Clear image &amp; temp cache</string>

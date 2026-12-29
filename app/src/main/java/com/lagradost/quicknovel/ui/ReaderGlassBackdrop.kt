@@ -47,7 +47,7 @@ class FrostedPanelDrawable(
 
     private companion object {
         const val LEGACY_DOWNSCALE = 6
-        const val EXPERIMENTAL_DOWNSCALE = 4
+        const val EXPERIMENTAL_DOWNSCALE = 5
         const val TOUCH_ANIM_IN_MS = 110f
         const val TOUCH_ANIM_OUT_MS = 280f
     }
@@ -165,11 +165,9 @@ class FrostedPanelDrawable(
             }
             bmp.getPixels(pixelBuffer, 0, bw, 0, 0, bw, bh)
             if (exp) {
-                // 3-pass sliding-window box blur approximates a lush Zangetsu Gaussian frost.
-                val r = blurRadius.coerceIn(3, 14)
+                val r = blurRadius.coerceIn(3, 12)
                 boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, r)
-                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.8f).roundToInt().coerceAtLeast(2))
-                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.6f).roundToInt().coerceAtLeast(2))
+                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.72f).roundToInt().coerceAtLeast(2))
             } else {
                 // Legacy 2-pass blur
                 val r = blurRadius.coerceIn(2, 12)
@@ -235,14 +233,14 @@ class FrostedPanelDrawable(
                 h,
                 intArrayOf(
                     ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 78 else 36),
-                    ColorUtils.setAlphaComponent(0xFFA8ECFF.toInt(), if (isSurfaceLight) 34 else 20),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 34 else 18),
                     Color.TRANSPARENT,
                     ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 20 else 24),
                 ),
                 floatArrayOf(0f, 0.28f, 0.62f, 1f),
                 Shader.TileMode.CLAMP,
             )
-            // Luminous crystal rim replacing flat dull amber/gray outline
+            // Luminous crystal rim replacing flat dull outline
             outerRimShader = LinearGradient(
                 0f,
                 0f,
@@ -250,9 +248,9 @@ class FrostedPanelDrawable(
                 h,
                 intArrayOf(
                     ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 220 else 150),
-                    ColorUtils.setAlphaComponent(0xFFCCF2FF.toInt(), if (isSurfaceLight) 128 else 78),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 128 else 78),
                     ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 72 else 68),
-                    ColorUtils.setAlphaComponent(0xFFB8ECFF.toInt(), if (isSurfaceLight) 96 else 56),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 96 else 56),
                 ),
                 floatArrayOf(0f, 0.30f, 0.68f, 1f),
                 Shader.TileMode.CLAMP,
@@ -341,7 +339,7 @@ class FrostedPanelDrawable(
                 glowRadius,
                 intArrayOf(
                     ColorUtils.setAlphaComponent(Color.WHITE, aCenter),
-                    ColorUtils.setAlphaComponent(0xFFA8ECFF.toInt(), aCyan),
+                    ColorUtils.setAlphaComponent(Color.WHITE, aCyan),
                     ColorUtils.setAlphaComponent(accentColor, aAccent),
                     Color.TRANSPARENT,
                 ),
@@ -359,7 +357,7 @@ class FrostedPanelDrawable(
                 boundsF.bottom,
                 intArrayOf(
                     Color.TRANSPARENT,
-                    ColorUtils.setAlphaComponent(0xFFB5ECFF.toInt(), (touchStrength * 38f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 38f).roundToInt().coerceIn(0, 255)),
                     ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * (if (isSurfaceLight) 96f else 62f)).roundToInt().coerceIn(0, 255)),
                     ColorUtils.setAlphaComponent(accentColor, (touchStrength * 34f).roundToInt().coerceIn(0, 255)),
                     Color.TRANSPARENT,
@@ -378,7 +376,7 @@ class FrostedPanelDrawable(
                 rimRadius,
                 intArrayOf(
                     ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 220f).roundToInt().coerceIn(0, 255)),
-                    ColorUtils.setAlphaComponent(0xFF9BE7FF.toInt(), (touchStrength * 145f).roundToInt().coerceIn(0, 255)),
+                    ColorUtils.setAlphaComponent(Color.WHITE, (touchStrength * 145f).roundToInt().coerceIn(0, 255)),
                     ColorUtils.setAlphaComponent(accentColor, (touchStrength * 105f).roundToInt().coerceIn(0, 255)),
                     Color.TRANSPARENT,
                 ),

@@ -110,9 +110,9 @@ fun HorizontalTextTab(
     }
     val tabShape = CircleShape
     val glassAlpha = if (containerColor == Color.Transparent || glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.46f).coerceIn(0.20f, 0.48f)
+        (glassStyle.containerAlpha * 0.32f).coerceIn(0.14f, 0.36f)
     } else {
-        (glassStyle.containerAlpha * 0.80f).coerceIn(0.44f, 0.84f)
+        (glassStyle.containerAlpha * 0.58f).coerceIn(0.30f, 0.64f)
     }
 
     // Track each tab's rendered (leftPx, widthPx) relative to the fixed-order Row

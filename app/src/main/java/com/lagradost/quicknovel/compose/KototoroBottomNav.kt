@@ -221,25 +221,30 @@ private fun NeoQnCrystalBottomNav(
         Color.White
     }
     val inactiveColor = if (isLightSurface) {
-        Color(0xFF0F172A).copy(alpha = 0.82f)
+        Color(0xFF18181B).copy(alpha = 0.82f)
     } else {
         Color.White.copy(alpha = 0.84f)
     }
 
+    val navBarStyle = glassStyle.navBarStyle
+    val isPillOnlyMode = navBarStyle == "pill"
+    val isLensOnlyMode = navBarStyle == "lens"
+    val useGlassLens = !isPillOnlyMode
+
     val blurPercent = glassStyle.glassBlurPercent.coerceIn(0, 100)
-    // Light, silky Gaussian blur (~5–13dp) paired with 1.55x vibrancy so underlying colors stay vivid
-    val captureBlurRadiusDp = ((blurPercent / 100f) * 8f + 5f).coerceIn(4f, 13f)
-    // Crystal-clear Zangetsu / Kototoro obsidian tint (never a smoky gray screen!)
-    val liveGlassTintAlpha = if (isLightSurface) 0.18f else 0.14f
+    // Light wet-glass blur (~2–7dp) paired with 1.55x vibrancy so underlying colors stay vivid & clear
+    val captureBlurRadiusDp = if (blurPercent <= 0) 0f else ((blurPercent / 100f) * 5.0f + 2.0f).coerceIn(1.5f, 7.0f)
+    // Transparent wet neutral crystal glass (never a milky/blue smokescreen)
+    val liveGlassTintAlpha = if (isLightSurface) 0.10f else 0.045f
     val fallbackDockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.24f).coerceIn(0.14f, 0.28f)
+        (glassStyle.containerAlpha * 0.18f).coerceIn(0.08f, 0.22f)
     } else {
-        (glassStyle.containerAlpha * 0.34f).coerceIn(0.18f, 0.38f)
+        (glassStyle.containerAlpha * 0.24f).coerceIn(0.10f, 0.26f)
     }
     val glassBaseColor = if (isLightSurface) {
         Color(0xFFFFFFFF)
     } else {
-        Color(0xFF06080C)
+        Color(0xFF09090B)
     }
     val context = LocalContext.current
     val errorColorArgb = MaterialTheme.colorScheme.error.toArgb()
@@ -287,28 +292,38 @@ private fun NeoQnCrystalBottomNav(
     val tabBoundsLeft = remember { FloatArray(4) }
     val tabBoundsRight = remember { FloatArray(4) }
 
-    val lensActive = isHeld || isDragging
+    val gestureActive = isHeld || isDragging
+    val pillSliding = isPillOnlyMode && isDragging
+    val collapseExpandingTabs = when {
+        isLensOnlyMode -> true
+        isPillOnlyMode -> pillSliding
+        else -> gestureActive
+    }
+    val showGlassLens = when {
+        isPillOnlyMode -> false
+        isLensOnlyMode -> gestureActive || settledMainSlot >= 0
+        else -> gestureActive
+    }
 
-    // Event-driven backdrop capture: runs ONCE after destination change settles, and ONCE
-    // after scrolling stops. ZERO polling loop, ZERO capture work during scroll or drag!
+    // Event-driven backdrop capture: deferred past tab transitions and executed with off-thread blur.
     LaunchedEffect(activeDestinationId, backdropState, blurPercent, bgColorArgb) {
         if (!hasBackdropProvider || glassStyle.performanceMode) return@LaunchedEffect
-        delay(260L)
-        if (!lensActive) {
-            backdropState.captureOnce(hostView, bgColorArgb, captureBlurRadiusDp)
+        delay(420L)
+        if (!gestureActive) {
+            backdropState.captureAsync(hostView, bgColorArgb, captureBlurRadiusDp)
         }
     }
 
-    LaunchedEffect(backdropState.scrollTick, lensActive, glassStyle.performanceMode) {
-        if (!hasBackdropProvider || glassStyle.performanceMode || lensActive) return@LaunchedEffect
+    LaunchedEffect(backdropState.scrollTick, gestureActive, glassStyle.performanceMode) {
+        if (!hasBackdropProvider || glassStyle.performanceMode || gestureActive) return@LaunchedEffect
         if (backdropState.scrollTick == 0) return@LaunchedEffect
-        delay(160L)
-        backdropState.captureOnce(hostView, bgColorArgb, captureBlurRadiusDp)
+        delay(240L)
+        backdropState.captureAsync(hostView, bgColorArgb, captureBlurRadiusDp)
     }
 
     val animatedFraction by animateFloatAsState(
-        targetValue = if (lensActive) dragFraction else settledMainSlot.coerceAtLeast(0).toFloat(),
-        animationSpec = if (lensActive || glassStyle.performanceMode) {
+        targetValue = if (gestureActive) dragFraction else settledMainSlot.coerceAtLeast(0).toFloat(),
+        animationSpec = if (gestureActive || glassStyle.performanceMode) {
             spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
                 stiffness = Spring.StiffnessHigh,
@@ -323,12 +338,30 @@ private fun NeoQnCrystalBottomNav(
     )
 
     val lensProgress by animateFloatAsState(
-        targetValue = if (lensActive) 1f else 0f,
+        targetValue = if (showGlassLens) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = if (lensActive) 0.68f else 0.80f,
-            stiffness = if (lensActive) 420f else 340f,
+            dampingRatio = if (showGlassLens) 0.68f else 0.80f,
+            stiffness = if (showGlassLens) 420f else 340f,
         ),
         label = "KototoroLiquidDropletProgress",
+    )
+
+    val lensGrabProgress by animateFloatAsState(
+        targetValue = if (useGlassLens && gestureActive) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = if (gestureActive) 0.68f else 0.80f,
+            stiffness = if (gestureActive) 420f else 340f,
+        ),
+        label = "KototoroLiquidDropletGrab",
+    )
+
+    val pillDragProgress by animateFloatAsState(
+        targetValue = if (pillSliding) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = if (pillSliding) 0.74f else 0.82f,
+            stiffness = if (pillSliding) 440f else 340f,
+        ),
+        label = "NeoQnSlidingPillProgress",
     )
 
     val stretchFactor by animateFloatAsState(
@@ -353,7 +386,7 @@ private fun NeoQnCrystalBottomNav(
     // Pre-read backdrop version so Compose invalidates the dock/droplet layers smoothly.
     val backdropVersion = backdropState.version
 
-    // Generous top headroom so the oversized 80dp floating droplet pops cleanly above the 60dp dock.
+    // Generous top headroom so the oversized 76dp floating droplet pops cleanly above the 60dp dock.
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -393,7 +426,7 @@ private fun NeoQnCrystalBottomNav(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Left floating Zangetsu frosted-glass pill containing Library / Search / History / Updates
+                // Left floating wet-glass crystal pill containing Library / Search / History / Updates
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -436,39 +469,38 @@ private fun NeoQnCrystalBottomNav(
                                     cornerRadius = CornerRadius(corner, corner),
                                 )
                             }
-                            // Whisper-light Zangetsu glass reflection (no milky gray smokescreen!)
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.24f else 0.055f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.18f else 0.030f),
                                         Color.Transparent,
-                                        Color(0xFFA8ECFF).copy(alpha = if (isLightSurface) 0.08f else 0.03f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.06f else 0.015f),
                                     ),
                                     start = Offset(0f, 0f),
                                     end = Offset(size.width, size.height),
                                 ),
                                 cornerRadius = CornerRadius(corner, corner),
                             )
-                            // Thin crisp top glass specular edge sheen
+                            // Thin crisp wet top rim specular highlight
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.10f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.26f else 0.065f),
                                         Color.Transparent,
                                     ),
                                     startY = 0f,
-                                    endY = size.height * 0.28f,
+                                    endY = size.height * 0.20f,
                                 ),
                                 cornerRadius = CornerRadius(corner, corner),
                             )
-                            // Razor-sharp outer crystal specular rim (exact Zangetsu look)
+                            // Razor-sharp outer crystal specular rim
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.88f else 0.56f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.36f else 0.16f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.26f else 0.10f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.68f else 0.40f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.85f else 0.50f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.32f else 0.14f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.22f else 0.09f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.64f else 0.36f),
                                     ),
                                     start = Offset(0f, 0f),
                                     end = Offset(size.width, size.height),
@@ -484,11 +516,11 @@ private fun NeoQnCrystalBottomNav(
                     val slotWidthPx = totalWidthPx / tabCount
                     val touchSlopPx = with(density) { 6.dp.toPx() }
 
-                    // Active tab expands generously (3.05f vs 0.72f) so full "Library"/"Updates"
-                    // labels never clip even on narrow screens with enlarged system font scales.
+                    // In Pill / Combined modes, settled active tab expands (3.05f vs 0.72f);
+                    // in Lens mode all 4 icons stay evenly spaced (1f) just like Kototoro.
                     val weightList = primaryItems.indices.map { idx ->
                         val targetWeight = when {
-                            lensActive || settledMainSlot < 0 -> 1f
+                            collapseExpandingTabs || settledMainSlot < 0 -> 1f
                             idx == settledMainSlot -> 3.05f
                             else -> 0.72f
                         }
@@ -496,7 +528,7 @@ private fun NeoQnCrystalBottomNav(
                             targetValue = targetWeight,
                             animationSpec = if (glassStyle.performanceMode) {
                                 spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-                            } else if (lensActive) {
+                            } else if (collapseExpandingTabs) {
                                 spring(dampingRatio = 0.86f, stiffness = 620f)
                             } else {
                                 spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
@@ -585,7 +617,63 @@ private fun NeoQnCrystalBottomNav(
                                 }
                             },
                     ) {
-                        // Tab row (NeoQN expanding active pill + compact inactive icons)
+                        // Option 1 ("pill"): Continuous gliding accent pill behind icons while dragging
+                        if (isPillOnlyMode && pillDragProgress > 0.01f) {
+                            val insetPx = with(density) { 4.dp.toPx() }
+                            val pillW = (slotWidthDp - 8.dp).coerceAtLeast(48.dp)
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .width(pillW)
+                                    .height(48.dp)
+                                    .graphicsLayer {
+                                        translationX = (animatedFraction * slotWidthPx + insetPx)
+                                            .coerceIn(insetPx, (totalWidthPx - slotWidthPx + insetPx).coerceAtLeast(insetPx))
+                                        val s = 1f + 0.045f * pillDragProgress
+                                        scaleX = s + stretchFactor * 0.5f
+                                        scaleY = s - stretchFactor * 0.25f
+                                        alpha = pillDragProgress
+                                    }
+                                    .clip(CircleShape)
+                                    .drawBehind {
+                                        val corner = size.height / 2f
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    activeColor.copy(alpha = 0.96f),
+                                                    lerp(activeColor, Color(0xFF121214), 0.16f).copy(alpha = 0.92f),
+                                                )
+                                            ),
+                                            cornerRadius = CornerRadius(corner, corner),
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.44f),
+                                                    Color.White.copy(alpha = 0.06f),
+                                                    Color.Transparent,
+                                                ),
+                                                startY = 0f,
+                                                endY = size.height * 0.54f,
+                                            ),
+                                            cornerRadius = CornerRadius(corner, corner),
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.72f),
+                                                    Color.White.copy(alpha = 0.32f),
+                                                    Color.White.copy(alpha = 0.18f),
+                                                )
+                                            ),
+                                            cornerRadius = CornerRadius(corner, corner),
+                                            style = Stroke(width = 1.dp.toPx()),
+                                        )
+                                    },
+                            )
+                        }
+
+                        // Tab row
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -593,7 +681,11 @@ private fun NeoQnCrystalBottomNav(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             primaryItems.forEachIndexed { index, item ->
-                                val isSelected = !lensActive && index == settledMainSlot
+                                val isSelected = when {
+                                    isLensOnlyMode -> false
+                                    isPillOnlyMode -> !pillSliding && index == settledMainSlot
+                                    else -> !gestureActive && index == settledMainSlot
+                                }
                                 val activePillProgress by animateFloatAsState(
                                     targetValue = if (isSelected) 1f else 0f,
                                     animationSpec = spring(
@@ -602,9 +694,16 @@ private fun NeoQnCrystalBottomNav(
                                     ),
                                     label = "NeoQnActivePill_$index",
                                 )
+                                val pillProximity = if (isPillOnlyMode && pillSliding) {
+                                    (1f - abs(dragFraction - index)).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
                                 val tint = when {
                                     isSelected -> activeContentColor
-                                    lensActive -> inactiveColor.copy(alpha = 0.62f)
+                                    isPillOnlyMode && pillSliding -> lerp(inactiveColor, activeContentColor, pillProximity)
+                                    isLensOnlyMode && index == settledMainSlot -> activeColor
+                                    useGlassLens && gestureActive -> inactiveColor.copy(alpha = 0.62f)
                                     else -> inactiveColor
                                 }
 
@@ -620,13 +719,13 @@ private fun NeoQnCrystalBottomNav(
                                         }
                                         .graphicsLayer {
                                             // Read animatedFraction strictly in GPU layer phase (zero recomposition!)
-                                            if (isSelected) {
+                                            if (isSelected || !useGlassLens) {
                                                 alpha = 1f
                                             } else {
                                                 val p = lensProgress
                                                 if (p > 0.05f) {
                                                     val prox = (1f - abs(animatedFraction - index)).coerceIn(0f, 1f)
-                                                    alpha = (1f - prox * p * 0.78f).coerceIn(0.22f, 1f)
+                                                    alpha = (1f - prox * p * 0.96f).coerceIn(0.03f, 1f)
                                                 } else {
                                                     alpha = 1f
                                                 }
@@ -636,12 +735,11 @@ private fun NeoQnCrystalBottomNav(
                                         .drawBehind {
                                             if (activePillProgress > 0.02f) {
                                                 val corner = size.height / 2f
-                                                // NeoQN vivid crystal pill behind active icon + label
                                                 drawRoundRect(
                                                     brush = Brush.verticalGradient(
                                                         colors = listOf(
                                                             activeColor.copy(alpha = 0.96f * activePillProgress),
-                                                            lerp(activeColor, Color(0xFF0B1220), 0.16f)
+                                                            lerp(activeColor, Color(0xFF121214), 0.16f)
                                                                 .copy(alpha = 0.92f * activePillProgress),
                                                         )
                                                     ),
@@ -665,7 +763,7 @@ private fun NeoQnCrystalBottomNav(
                                                     brush = Brush.linearGradient(
                                                         colors = listOf(
                                                             Color.White.copy(alpha = 0.72f * activePillProgress),
-                                                            Color(0xFFB8ECFF).copy(alpha = 0.34f * activePillProgress),
+                                                            Color.White.copy(alpha = 0.32f * activePillProgress),
                                                             Color.White.copy(alpha = 0.18f * activePillProgress),
                                                         )
                                                     ),
@@ -739,7 +837,7 @@ private fun NeoQnCrystalBottomNav(
                     }
                 }
 
-                // Right detached circular floating Settings button (NeoQN style + Zangetsu live blur glass)
+                // Right detached circular floating Settings button (NeoQN style + wet clear crystal glass)
                 val settingsInteraction = remember { MutableInteractionSource() }
                 val settingsGlow by animateFloatAsState(
                     targetValue = if (isSettingsActive) 1f else 0f,
@@ -784,15 +882,15 @@ private fun NeoQnCrystalBottomNav(
                                     radius = r,
                                 )
                             }
-                            // Crisp thin upper crystal sheen (no smoky haze)
+                            // Crisp thin upper wet crystal highlight (no smoky haze)
                             drawCircle(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.11f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.26f else 0.068f),
                                         Color.Transparent,
                                     ),
                                     startY = 0f,
-                                    endY = size.height * 0.34f,
+                                    endY = size.height * 0.24f,
                                 ),
                                 radius = r,
                             )
@@ -804,7 +902,7 @@ private fun NeoQnCrystalBottomNav(
                                     brush = Brush.verticalGradient(
                                         colors = listOf(
                                             activeColor.copy(alpha = 0.96f * settingsGlow),
-                                            lerp(activeColor, Color(0xFF0B1220), 0.16f)
+                                            lerp(activeColor, Color(0xFF121214), 0.16f)
                                                 .copy(alpha = 0.90f * settingsGlow),
                                         )
                                     ),
@@ -826,10 +924,10 @@ private fun NeoQnCrystalBottomNav(
                             drawCircle(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (isLightSurface) 0.90f else 0.58f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.34f else 0.16f),
-                                        if (isSettingsActive) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.12f),
-                                        Color.White.copy(alpha = if (isLightSurface) 0.68f else 0.42f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.85f else 0.52f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.30f else 0.14f),
+                                        if (isSettingsActive) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.10f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.64f else 0.38f),
                                     ),
                                     start = Offset(0f, 0f),
                                     end = Offset(size.width, size.height),
@@ -866,19 +964,20 @@ private fun NeoQnCrystalBottomNav(
 
             // Flat zero-lag GPU glass lens (`circleMap` SDF refraction): moved strictly via
             // graphicsLayer translationX so dragging never triggers measure/layout passes!
-            if (lensProgress > 0.01f && leftPillWindowRect.width > 16f && dockRowWindowRect.width > 16f) {
+            // Shown on hold/drag in Combined mode, and always around active/dragged tab in Lens mode.
+            if (useGlassLens && lensProgress > 0.01f && leftPillWindowRect.width > 16f && dockRowWindowRect.width > 16f) {
                 val leftWidthPx = leftPillWindowRect.width
                 val slotWidthPx = leftWidthPx / primaryItems.size.toFloat()
                 val dropletWidthPx = (slotWidthPx + with(density) { 22.dp.toPx() }).coerceAtLeast(with(density) { 82.dp.toPx() })
-                val dropletHeightPx = with(density) { 76.dp.toPx() }
+                val dropletHeightPx = with(density) { 74.dp.toPx() }
                 val dropletWidthDp = with(density) { dropletWidthPx.toDp() }
                 val dropletHeightDp = with(density) { dropletHeightPx.toDp() }
                 val overhangPx = with(density) { 6.dp.toPx() }
                 val dropletTopInDockPx = (dockRowWindowRect.height - dropletHeightPx) * 0.5f
                 val glassTintArgb = (if (backdropState.hasValidBackdrop) {
-                    glassBaseColor.copy(alpha = liveGlassTintAlpha)
+                    glassBaseColor.copy(alpha = liveGlassTintAlpha * 0.65f)
                 } else {
-                    glassBaseColor.copy(alpha = fallbackDockAlpha)
+                    glassBaseColor.copy(alpha = fallbackDockAlpha * 0.72f)
                 }).toArgb()
 
                 Box(
@@ -891,9 +990,12 @@ private fun NeoQnCrystalBottomNav(
                                 .coerceIn(-overhangPx, leftWidthPx - dropletWidthPx + overhangPx)
                             translationY = dropletTopInDockPx
                             val p = lensProgress
+                            val grab = lensGrabProgress
                             val sf = stretchFactor
-                            scaleX = (0.90f + 0.10f * p) * (1f + sf)
-                            scaleY = (0.88f + 0.12f * p) * (1f - sf * 0.42f).coerceAtLeast(0.90f)
+                            val baseScaleX = if (isLensOnlyMode) (0.93f + 0.09f * grab) else (0.90f + 0.10f * p)
+                            val baseScaleY = if (isLensOnlyMode) (0.86f + 0.16f * grab) else (0.88f + 0.12f * p)
+                            scaleX = baseScaleX * (1f + sf)
+                            scaleY = baseScaleY * (1f - sf * 0.42f).coerceAtLeast(0.90f)
                         }
                         .drawBehind {
                             @Suppress("UNUSED_EXPRESSION")

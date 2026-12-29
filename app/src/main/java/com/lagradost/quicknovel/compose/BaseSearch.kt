@@ -84,11 +84,11 @@ fun BaseSearchBar(
 
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
     val hasWallpaper = glassStyle.hasWallpaper
-    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.05f
     val headerWashAlpha = if (hasWallpaper) {
-        (glassStyle.containerAlpha * 0.22f + blurBoost).coerceIn(0.10f, 0.34f)
+        (glassStyle.containerAlpha * 0.16f + blurBoost).coerceIn(0.08f, 0.24f)
     } else {
-        (glassStyle.containerAlpha * 0.70f + blurBoost * 0.5f).coerceIn(0.45f, 0.80f)
+        (glassStyle.containerAlpha * 0.56f + blurBoost * 0.5f).coerceIn(0.32f, 0.68f)
     }
     CustomFlexibleTopAppBar(scrollBehavior = scrollBehavior) {
         Column(
@@ -146,11 +146,11 @@ fun RootBaseSearchBar(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val glassStyle = com.lagradost.cloudstream4.compose.LocalGlassStyle.current
     val searchShape = CircleShape
-    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.04f
     val glassAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.56f + blurBoost).coerceIn(0.28f, 0.64f)
+        (glassStyle.containerAlpha * 0.34f + blurBoost).coerceIn(0.16f, 0.42f)
     } else {
-        (glassStyle.containerAlpha * 0.88f + blurBoost * 0.6f).coerceIn(0.58f, 0.90f)
+        (glassStyle.containerAlpha * 0.52f + blurBoost * 0.5f).coerceIn(0.28f, 0.62f)
     }
     SearchBar(
         windowInsets = windowInsets,

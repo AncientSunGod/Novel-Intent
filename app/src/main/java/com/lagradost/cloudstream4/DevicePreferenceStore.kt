@@ -215,6 +215,7 @@ class UIPreferences(preferences: PreferenceStore) {
     val wallpaperGrain = preferences.getInt("noise_texture_intensity", 0)
 
     val navbarWidthDp = preferences.getInt("navbar_width", 420)
+    val navBarStyle = preferences.getString("nav_bar_style", "combined")
     val appFontScalePercent = preferences.getInt("app_font_scale", 100)
     val compactDensity = preferences.getBoolean("compact_layout_density", false)
     val performanceMode = preferences.getBoolean("performance_mode_enabled", false)
@@ -520,6 +521,7 @@ class UIPreferences(preferences: PreferenceStore) {
     fun resetLayoutToDefaults() {
         compactDensity.delete()
         navbarWidthDp.delete()
+        navBarStyle.delete()
         appFontScalePercent.delete()
         tactileResponse.delete()
     }

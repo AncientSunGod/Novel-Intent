@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.sp
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.focusOutline
 import com.lagradost.cloudstream4.compose.glassPressScale
-import com.lagradost.cloudstream4.compose.interactiveFrostTouch
 import com.mihon.presentation.settings.LocalPreferenceHighlighted
 import com.mihon.presentation.settings.LocalPreferenceMinHeight
 import kotlinx.coroutines.delay
@@ -65,7 +64,6 @@ internal fun BasePreferenceWidget(
             .clip(rowShape)
             .highlightBackground(highlighted)
             .focusOutline(shape = rowShape)
-            .interactiveFrostTouch(shape = rowShape)
             .sizeIn(minHeight = minHeight)
             .clickable(
                 enabled = onClick != null,

@@ -63,8 +63,8 @@ class LiquidGlassBackdropState(
     private val sourceViewProvider: (() -> View?)?,
 ) {
     companion object {
-        // Balanced 1/3 downscale (~360×110px max) keeps vivid colors intact without gray mud.
-        private const val CAPTURE_DOWNSCALE = 3
+        // Crisp 1/2 downscale keeps wet-glass silhouettes and colors vibrant without gray fog.
+        private const val CAPTURE_DOWNSCALE = 2
         private const val PADDING_TOP_DP = 22f
         private const val PADDING_BOTTOM_DP = 14f
     }
@@ -136,6 +136,88 @@ class LiquidGlassBackdropState(
     /**
      * Captures the thin horizontal strip behind [anchorView] ONCE (called only when settled
      * after destination change or after scrolling stops — never during active scroll or drag).
+     * Runs pixel blur on [Dispatchers.Default] when called via [captureAsync].
+     */
+    suspend fun captureAsync(
+        anchorView: View,
+        backgroundColorArgb: Int,
+        blurRadiusDp: Float,
+    ) {
+        if (isCapturing) return
+        val sourceView = sourceViewProvider?.invoke() ?: return
+        if (sourceView.width <= 0 || sourceView.height <= 0 || !sourceView.isShown) return
+        if (anchorView.width <= 0 || anchorView.height <= 0 || !anchorView.isShown) return
+
+        val density = anchorView.resources.displayMetrics.density.coerceAtLeast(1f)
+        anchorView.getLocationInWindow(anchorLoc)
+        sourceView.getLocationInWindow(sourceLoc)
+
+        val padTopPx = (PADDING_TOP_DP * density).roundToInt()
+        val padBotPx = (PADDING_BOTTOM_DP * density).roundToInt()
+        val winLeft = anchorLoc[0].toFloat()
+        val winTop = (anchorLoc[1] - padTopPx).coerceAtLeast(sourceLoc[1]).toFloat()
+        val winRight = (anchorLoc[0] + anchorView.width).toFloat()
+        val winBottom = (anchorLoc[1] + anchorView.height + padBotPx)
+            .coerceAtMost(sourceLoc[1] + sourceView.height)
+            .toFloat()
+        val winWidth = (winRight - winLeft).coerceAtLeast(16f)
+        val winHeight = (winBottom - winTop).coerceAtLeast(16f)
+        val cropLeft = winLeft - sourceLoc[0].toFloat()
+        val cropTop = winTop - sourceLoc[1].toFloat()
+
+        val downscale = 3f
+        val targetW = (winWidth / downscale).roundToInt().coerceIn(96, 360)
+        val targetH = (winHeight / downscale).roundToInt().coerceIn(36, 120)
+
+        val rBmp = ensureRawBitmap(targetW, targetH) ?: return
+        val rCanvas = rawCanvas ?: Canvas(rBmp).also { rawCanvas = it }
+
+        isCapturing = true
+        try {
+            rCanvas.drawColor(backgroundColorArgb)
+            val saveCount = rCanvas.save()
+            rCanvas.scale(targetW.toFloat() / winWidth, targetH.toFloat() / winHeight)
+            rCanvas.translate(-cropLeft, -cropTop)
+            sourceView.draw(rCanvas)
+            rCanvas.restoreToCount(saveCount)
+
+            val needed = targetW * targetH
+            if (pixelBuffer.size < needed) {
+                pixelBuffer = IntArray(needed)
+                scratchBuffer = IntArray(needed)
+            }
+            val bBmp = ensureBlurBitmap(targetW, targetH) ?: return
+            val bCanvas = blurCanvas ?: Canvas(bBmp).also { blurCanvas = it }
+            bCanvas.drawColor(backgroundColorArgb)
+            bCanvas.drawBitmap(rBmp, 0f, 0f, vibrancyPaint)
+
+            val r = if (blurRadiusDp <= 0.5f) 0 else (blurRadiusDp * 0.14f).roundToInt().coerceIn(1, 2)
+            if (r > 0) {
+                val workPixels = IntArray(needed)
+                bBmp.getPixels(workPixels, 0, targetW, 0, 0, targetW, targetH)
+                val workScratch = IntArray(needed)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    boxBlurPass(workPixels, workScratch, targetW, targetH, r)
+                }
+                if (!anchorView.isAttachedToWindow) return
+                val finalBmp = ensureBlurBitmap(targetW, targetH) ?: return
+                finalBmp.setPixels(workPixels, 0, targetW, 0, 0, targetW, targetH)
+            }
+
+            captureWindowLeft = winLeft
+            captureWindowTop = winTop
+            captureWindowWidth = winWidth
+            captureWindowHeight = winHeight
+            version++
+        } catch (_: Throwable) {
+            // Keep prior cached frame quietly
+        } finally {
+            isCapturing = false
+        }
+    }
+
+    /**
+     * Synchronous capture helper kept for callers outside coroutine scope.
      */
     fun captureOnce(
         anchorView: View,
@@ -164,8 +246,9 @@ class LiquidGlassBackdropState(
         val cropLeft = winLeft - sourceLoc[0].toFloat()
         val cropTop = winTop - sourceLoc[1].toFloat()
 
-        val targetW = (winWidth / CAPTURE_DOWNSCALE).roundToInt().coerceIn(96, 360)
-        val targetH = (winHeight / CAPTURE_DOWNSCALE).roundToInt().coerceIn(32, 112)
+        val downscale = 3f
+        val targetW = (winWidth / downscale).roundToInt().coerceIn(96, 360)
+        val targetH = (winHeight / downscale).roundToInt().coerceIn(36, 120)
 
         val rBmp = ensureRawBitmap(targetW, targetH) ?: return
         val bBmp = ensureBlurBitmap(targetW, targetH) ?: return
@@ -174,7 +257,6 @@ class LiquidGlassBackdropState(
 
         isCapturing = true
         try {
-            // Capture downscaled strip directly onto rBmp (zero full-res intermediate!)
             rCanvas.drawColor(backgroundColorArgb)
             val saveCount = rCanvas.save()
             rCanvas.scale(targetW.toFloat() / winWidth, targetH.toFloat() / winHeight)
@@ -182,20 +264,20 @@ class LiquidGlassBackdropState(
             sourceView.draw(rCanvas)
             rCanvas.restoreToCount(saveCount)
 
-            // Apply 1.55× vibrancy boost so colors stay rich and vivid behind frosted glass
             bCanvas.drawColor(backgroundColorArgb)
             bCanvas.drawBitmap(rBmp, 0f, 0f, vibrancyPaint)
 
-            val needed = targetW * targetH
-            if (pixelBuffer.size < needed) {
-                pixelBuffer = IntArray(needed)
-                scratchBuffer = IntArray(needed)
+            val r = if (blurRadiusDp <= 0.5f) 0 else (blurRadiusDp * 0.14f).roundToInt().coerceIn(1, 2)
+            if (r > 0) {
+                val needed = targetW * targetH
+                if (pixelBuffer.size < needed) {
+                    pixelBuffer = IntArray(needed)
+                    scratchBuffer = IntArray(needed)
+                }
+                bBmp.getPixels(pixelBuffer, 0, targetW, 0, 0, targetW, targetH)
+                boxBlurPass(pixelBuffer, scratchBuffer, targetW, targetH, r)
+                bBmp.setPixels(pixelBuffer, 0, targetW, 0, 0, targetW, targetH)
             }
-            bBmp.getPixels(pixelBuffer, 0, targetW, 0, 0, targetW, targetH)
-            // Single gentle pass (r = 2..3) preserves vivid colors & silhouettes cleanly.
-            val r = (blurRadiusDp * 0.28f).roundToInt().coerceIn(1, 3)
-            boxBlurPass(pixelBuffer, scratchBuffer, targetW, targetH, r)
-            bBmp.setPixels(pixelBuffer, 0, targetW, 0, 0, targetW, targetH)
 
             captureWindowLeft = winLeft
             captureWindowTop = winTop
@@ -305,11 +387,10 @@ internal fun DrawScope.drawLiveFrostedBackdropSlice(
 /**
  * Flat, zero-lag renderer for the Kototoro / Zangetsu sliding glass capsule.
  *
- * Renders the tiny local dock slice (cached vibrant blurred backdrop + crisp white dock border
- * + the 4 real vector icons) into a single small reusable bitmap (`0.65×` scale ≈ 180×150px,
- * `<0.15ms`), then draws it through a **flat** Android 13+ AGSL `RuntimeShader` (`circleMap`
- * meniscus bending + hairline chromatic edge + directional Fresnel rim) with ZERO nested
- * `RenderNode`s and ZERO `RenderEffect` allocations.
+ * Pre-renders the dock pill + 4 icons into ONE cached dock-wide bitmap + [BitmapShader]
+ * rebuilt ONLY when layout/backdrop/active-slot crosses a tab midpoint. Every intermediate
+ * drag frame updates only GPU shader uniforms (`uSceneOrigin`, `uVelocityX`, `uProgress`)
+ * and draws one quad — zero CPU bitmap clears, zero icon redraws, zero texture uploads!
  */
 class LiquidDropletRenderer {
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -327,12 +408,18 @@ class LiquidDropletRenderer {
     private var cachedGlowRadius: Float = -1f
     private var sceneBitmap: Bitmap? = null
     private var sceneCanvas: Canvas? = null
+    private var sceneShader: BitmapShader? = null
+    private var lastSceneKey: Long = Long.MIN_VALUE
+    private var cachedSceneW: Float = 1f
+    private var cachedSceneH: Float = 1f
     private var lensHolder: Any? = null
 
     fun release() {
         sceneBitmap?.recycle()
         sceneBitmap = null
         sceneCanvas = null
+        sceneShader = null
+        lastSceneKey = Long.MIN_VALUE
         drawableCache.clear()
         cachedGlowShader = null
         lensHolder = null
@@ -361,58 +448,102 @@ class LiquidDropletRenderer {
         val w = drawScope.size.width
         val h = drawScope.size.height
         if (w <= 4f || h <= 4f) return
+        val pillW = leftPillWindowRect.width.coerceAtLeast(1f)
+        val pillH = leftPillWindowRect.height.coerceAtLeast(1f)
         val corner = h * 0.5f
         val density = drawScope.density
 
-        // Tiny reusable local scene bitmap (~180×150px) — super fast (<0.15ms) and crisp
+        val overhang = 8f * density
+        val logicalSceneW = pillW + overhang * 2f
+        val logicalSceneH = h
         val snapScale = 0.65f
-        val snapW = (w * snapScale).roundToInt().coerceIn(56, 260)
-        val snapH = (h * snapScale).roundToInt().coerceIn(48, 190)
-        val bmp = ensureSceneBitmap(snapW, snapH) ?: return
-        val sc = sceneCanvas ?: Canvas(bmp).also { sceneCanvas = it }
+        val bmpW = (logicalSceneW * snapScale).roundToInt().coerceIn(120, 760)
+        val bmpH = (logicalSceneH * snapScale).roundToInt().coerceIn(48, 190)
 
-        sc.drawColor(AndroidColor.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        val save = sc.save()
-        sc.scale(snapScale, snapScale)
-        drawLensScene(
-            sc = sc,
-            context = context,
-            backdrop = backdrop,
-            leftPillWindowRect = leftPillWindowRect,
-            dropletWindowRect = dropletWindowRect,
-            width = w,
-            height = h,
-            iconResIds = iconResIds,
-            animatedFraction = animatedFraction,
-            accentColor = accentColor,
-            inactiveColor = inactiveColor,
-            isLightSurface = isLightSurface,
-            glassTintArgb = glassTintArgb,
-            unreadUpdatesCount = unreadUpdatesCount,
-            updatesTabIndex = updatesTabIndex,
-            errorColorArgb = errorColorArgb,
-            density = density,
-        )
-        sc.restoreToCount(save)
+        val hoveredSlot = animatedFraction.roundToInt().coerceIn(0, (iconResIds.size - 1).coerceAtLeast(0))
+        val dropletTopInPill = dropletWindowRect.top - leftPillWindowRect.top
+        val dropletLeftInPill = dropletWindowRect.left - leftPillWindowRect.left
 
-        // 1. Flat single-pass AGSL circleMap glass lens (NO nested RenderNode, NO RenderEffect!)
+        val activeArgb = accentColor.toArgb()
+        val inactiveArgb = inactiveColor.toArgb()
+        var sceneKey = 17L
+        sceneKey = sceneKey * 31L + backdrop.version
+        sceneKey = sceneKey * 31L + bmpW
+        sceneKey = sceneKey * 31L + bmpH
+        sceneKey = sceneKey * 31L + pillW.roundToInt()
+        sceneKey = sceneKey * 31L + pillH.roundToInt()
+        sceneKey = sceneKey * 31L + dropletTopInPill.roundToInt()
+        sceneKey = sceneKey * 31L + hoveredSlot
+        sceneKey = sceneKey * 31L + unreadUpdatesCount
+        sceneKey = sceneKey * 31L + if (isLightSurface) 1 else 0
+        sceneKey = sceneKey * 31L + glassTintArgb
+        sceneKey = sceneKey * 31L + activeArgb
+        sceneKey = sceneKey * 31L + inactiveArgb
+
+        val bmp = ensureSceneBitmap(bmpW, bmpH) ?: return
+        if (sceneKey != lastSceneKey || sceneShader == null) {
+            lastSceneKey = sceneKey
+            cachedSceneW = logicalSceneW
+            cachedSceneH = logicalSceneH
+            val sc = sceneCanvas ?: Canvas(bmp).also { sceneCanvas = it }
+            sc.drawColor(AndroidColor.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            val save = sc.save()
+            sc.scale(snapScale, snapScale)
+            drawPillScene(
+                sc = sc,
+                context = context,
+                backdrop = backdrop,
+                leftPillWindowRect = leftPillWindowRect,
+                dropletWindowTop = dropletWindowRect.top,
+                overhang = overhang,
+                sceneWidth = logicalSceneW,
+                sceneHeight = logicalSceneH,
+                dropletTopInPill = dropletTopInPill,
+                iconResIds = iconResIds,
+                highlightedSlot = hoveredSlot,
+                activeArgb = activeArgb,
+                inactiveArgb = inactiveArgb,
+                isLightSurface = isLightSurface,
+                glassTintArgb = glassTintArgb,
+                unreadUpdatesCount = unreadUpdatesCount,
+                updatesTabIndex = updatesTabIndex,
+                errorColorArgb = errorColorArgb,
+                density = density,
+            )
+            sc.restoreToCount(save)
+            sceneShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+
+        val originX = (dropletLeftInPill + overhang).coerceIn(0f, (logicalSceneW - w).coerceAtLeast(0f))
+        val originY = 0f
+
+        // 1. Flat single-pass AGSL circleMap glass lens (NO nested RenderNode, NO per-frame texture upload!)
         var renderedWithAgsl = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val api33 = (lensHolder as? FlatGlassLensApi33)
                 ?: FlatGlassLensApi33().also { lensHolder = it }
-            drawScope.drawIntoCanvas { canvas ->
-                renderedWithAgsl = api33.render(
-                    nativeCanvas = canvas.nativeCanvas,
-                    sceneBitmap = bmp,
-                    width = w,
-                    height = h,
-                    cornerRadius = corner,
-                    progress = p,
-                    velocityX = velocityX,
-                    accentArgb = accentColor.toArgb(),
-                    isLightSurface = isLightSurface,
-                    density = density,
-                )
+            val shaderInput = sceneShader
+            if (shaderInput != null) {
+                drawScope.drawIntoCanvas { canvas ->
+                    renderedWithAgsl = api33.render(
+                        nativeCanvas = canvas.nativeCanvas,
+                        sceneShader = shaderInput,
+                        sceneBitmapW = bmp.width.toFloat(),
+                        sceneBitmapH = bmp.height.toFloat(),
+                        logicalSceneW = cachedSceneW,
+                        logicalSceneH = cachedSceneH,
+                        originX = originX,
+                        originY = originY,
+                        width = w,
+                        height = h,
+                        cornerRadius = corner,
+                        progress = p,
+                        velocityX = velocityX,
+                        accentArgb = activeArgb,
+                        isLightSurface = isLightSurface,
+                        density = density,
+                    )
+                }
             }
         }
 
@@ -421,6 +552,9 @@ class LiquidDropletRenderer {
             drawFallbackCapsule(
                 drawScope = drawScope,
                 sceneBitmap = bmp,
+                logicalSceneW = cachedSceneW,
+                logicalSceneH = cachedSceneH,
+                originX = originX,
                 width = w,
                 height = h,
                 cornerRadius = corner,
@@ -431,18 +565,20 @@ class LiquidDropletRenderer {
         }
     }
 
-    private fun drawLensScene(
+    private fun drawPillScene(
         sc: Canvas,
         context: Context,
         backdrop: LiquidGlassBackdropState,
         leftPillWindowRect: Rect,
-        dropletWindowRect: Rect,
-        width: Float,
-        height: Float,
+        dropletWindowTop: Float,
+        overhang: Float,
+        sceneWidth: Float,
+        sceneHeight: Float,
+        dropletTopInPill: Float,
         iconResIds: IntArray,
-        animatedFraction: Float,
-        accentColor: Color,
-        inactiveColor: Color,
+        highlightedSlot: Int,
+        activeArgb: Int,
+        inactiveArgb: Int,
         isLightSurface: Boolean,
         glassTintArgb: Int,
         unreadUpdatesCount: Int,
@@ -450,27 +586,30 @@ class LiquidDropletRenderer {
         errorColorArgb: Int,
         density: Float,
     ) {
-        val dropletLeftInPill = dropletWindowRect.left - leftPillWindowRect.left
-        val dropletTopInPill = dropletWindowRect.top - leftPillWindowRect.top
         val pillW = leftPillWindowRect.width.coerceAtLeast(1f)
         val pillH = leftPillWindowRect.height.coerceAtLeast(1f)
         val pillCorner = pillH * 0.5f
 
+        val sceneWindowRect = Rect(
+            left = leftPillWindowRect.left - overhang,
+            top = dropletWindowTop,
+            right = leftPillWindowRect.right + overhang,
+            bottom = dropletWindowTop + sceneHeight,
+        )
         val drewBackdrop = backdrop.drawBackdropIntoCanvas(
             nativeCanvas = sc,
-            windowRect = dropletWindowRect,
+            windowRect = sceneWindowRect,
             bitmapPaint = bitmapPaint,
             srcRect = srcRect,
             dstRect = dstRect,
         )
         if (!drewBackdrop) {
             fillPaint.shader = null
-            fillPaint.color = if (isLightSurface) 0xFFF2F5FA.toInt() else 0xFF0A0D12.toInt()
-            sc.drawRect(0f, 0f, width, height, fillPaint)
+            fillPaint.color = if (isLightSurface) 0xFFF4F4F5.toInt() else 0xFF0A0A0C.toInt()
+            sc.drawRect(0f, 0f, sceneWidth, sceneHeight, fillPaint)
         }
 
-        // Exact dock pill obsidian tint + crisp specular border (bends smoothly inside meniscus!)
-        val pillLeft = -dropletLeftInPill
+        val pillLeft = overhang
         val pillTop = -dropletTopInPill
         boundsF.set(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH)
         fillPaint.shader = null
@@ -478,36 +617,33 @@ class LiquidDropletRenderer {
         sc.drawRoundRect(boundsF, pillCorner, pillCorner, fillPaint)
 
         strokePaint.shader = null
-        strokePaint.strokeWidth = 1.05f * density
+        strokePaint.strokeWidth = 0.85f * density
         strokePaint.color = if (isLightSurface) {
-            AndroidColor.argb(215, 255, 255, 255)
+            AndroidColor.argb(150, 255, 255, 255)
         } else {
-            AndroidColor.argb(145, 255, 255, 255)
+            AndroidColor.argb(85, 255, 255, 255)
         }
         sc.drawRoundRect(boundsF, pillCorner, pillCorner, strokePaint)
 
-        // The 4 actual vector icons at their exact positions in the dock
+        // All 4 actual vector icons at their evenly-spaced dock slots
         val count = iconResIds.size.coerceAtLeast(1)
         val slotW = pillW / count.toFloat()
         val iconPx = (20.5f * density).roundToInt()
         val halfIcon = iconPx / 2f
         val centerY = pillTop + pillH * 0.5f
-        val activeArgb = accentColor.toArgb()
-        val inactiveArgb = inactiveColor.toArgb()
 
         for (i in 0 until count) {
             val cx = pillLeft + (i + 0.5f) * slotW
-            if (cx + iconPx < 0f || cx - iconPx > width) continue
-            val proximity = (1f - abs(animatedFraction - i)).coerceIn(0f, 1f)
+            val isFocused = i == highlightedSlot
             val drawable = drawableCache[iconResIds[i]]
                 ?: ContextCompat.getDrawable(context, iconResIds[i])?.mutate()?.also {
                     drawableCache[iconResIds[i]] = it
                 }
                 ?: continue
-            val scale = 1f + 0.08f * proximity
-            val tint = blendArgb(inactiveArgb, activeArgb, proximity)
+            val scale = if (isFocused) 1.08f else 1.0f
+            val tint = if (isFocused) activeArgb else inactiveArgb
 
-            if (proximity > 0.12f) {
+            if (isFocused) {
                 val glowRadius = 22f * density
                 val rgb = activeArgb and 0x00FFFFFF
                 val grad = cachedGlowShader?.takeIf {
@@ -518,7 +654,7 @@ class LiquidDropletRenderer {
                     glowRadius,
                     intArrayOf(
                         AndroidColor.argb(
-                            64,
+                            60,
                             AndroidColor.red(activeArgb),
                             AndroidColor.green(activeArgb),
                             AndroidColor.blue(activeArgb),
@@ -535,7 +671,7 @@ class LiquidDropletRenderer {
                 glowMatrix.setTranslate(cx, centerY)
                 grad.setLocalMatrix(glowMatrix)
                 fillPaint.shader = grad
-                fillPaint.alpha = (proximity * 215f).roundToInt().coerceIn(0, 255)
+                fillPaint.alpha = 210
                 sc.drawCircle(cx, centerY, glowRadius, fillPaint)
                 fillPaint.alpha = 255
                 fillPaint.shader = null
@@ -564,6 +700,9 @@ class LiquidDropletRenderer {
     private fun drawFallbackCapsule(
         drawScope: DrawScope,
         sceneBitmap: Bitmap,
+        logicalSceneW: Float,
+        logicalSceneH: Float,
+        originX: Float,
         width: Float,
         height: Float,
         cornerRadius: Float,
@@ -580,14 +719,19 @@ class LiquidDropletRenderer {
                 val save = nc.save()
                 nc.clipPath(clipPath)
 
-                srcRect.set(0, 0, sceneBitmap.width, sceneBitmap.height)
+                val sx = sceneBitmap.width.toFloat() / logicalSceneW.coerceAtLeast(1f)
+                val sy = sceneBitmap.height.toFloat() / logicalSceneH.coerceAtLeast(1f)
+                val sl = (originX * sx).roundToInt().coerceIn(0, sceneBitmap.width - 1)
+                val sr = ((originX + width) * sx).roundToInt().coerceIn(sl + 1, sceneBitmap.width)
+                val sb = (height * sy).roundToInt().coerceIn(1, sceneBitmap.height)
+                srcRect.set(sl, 0, sr, sb)
                 dstRect.set(0f, 0f, width, height)
                 bitmapPaint.alpha = (255f * progress).roundToInt().coerceIn(0, 255)
                 nc.drawBitmap(sceneBitmap, srcRect, dstRect, bitmapPaint)
 
                 strokePaint.shader = null
                 strokePaint.strokeWidth = 3.0f * density
-                strokePaint.color = AndroidColor.argb((34f * progress).roundToInt(), 0, 6, 14)
+                strokePaint.color = AndroidColor.argb((30f * progress).roundToInt(), 0, 0, 0)
                 nc.drawRoundRect(boundsF, cornerRadius, cornerRadius, strokePaint)
 
                 fillPaint.shader = LinearGradient(
@@ -610,11 +754,11 @@ class LiquidDropletRenderer {
             drawRoundRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.90f * progress),
-                        Color(0xFFC8F0FF).copy(alpha = 0.36f * progress),
+                        Color.White.copy(alpha = 0.88f * progress),
+                        Color.White.copy(alpha = 0.34f * progress),
                         Color.White.copy(alpha = 0.10f * progress),
-                        accentColor.copy(alpha = 0.28f * progress),
-                        Color.White.copy(alpha = 0.74f * progress),
+                        accentColor.copy(alpha = 0.26f * progress),
+                        Color.White.copy(alpha = 0.72f * progress),
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(width, height),
@@ -631,6 +775,7 @@ class LiquidDropletRenderer {
             return current
         }
         current?.recycle()
+        sceneShader = null
         return runCatching {
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                 sceneBitmap = it
@@ -642,20 +787,21 @@ class LiquidDropletRenderer {
 
 /**
  * Isolated Android 13+ (API 33+) **flat** `RuntimeShader` painted directly via `drawRect`:
- * - Zero nested `RenderNode`s, zero `RenderEffect` allocations, zero GPU blur re-execution!
- * - Uses `Kyant0/AndroidLiquidGlass` `circleMap(x) = 1 - sqrt(1 - x^2)` bevel refraction:
- *   calm crisp 1:1 center, curved outer glass bending, hairline RGB chromatic aberration,
- *   and directional Fresnel specular rim (`Highlight.Default`).
+ * - Zero nested `RenderNode`s, zero `RenderEffect` allocations, zero per-frame texture uploads!
+ * - Slides seamlessly over the cached dock-wide [BitmapShader] via `uSceneOrigin`.
+ * - Neutral pure-crystal Fresnel rim & interior highlights (no unwanted blue cast).
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class FlatGlassLensApi33 {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var shader: RuntimeShader? = null
+    private var lastBoundSceneShader: BitmapShader? = null
     private var failed: Boolean = false
 
     private val agslSource = """
         uniform shader uScene;
         uniform float2 uResolution;
+        uniform float2 uSceneOrigin;
         uniform float2 uSceneScale;
         uniform float2 uSceneSize;
         uniform float uCornerRadius;
@@ -678,8 +824,8 @@ private class FlatGlassLensApi33 {
         }
 
         half4 sampleScene(float2 localPx) {
-            float2 uv = localPx * uSceneScale;
-            uv = clamp(uv, float2(0.5), max(uSceneSize - float2(0.5), float2(0.5)));
+            float2 uv = (localPx + uSceneOrigin) * uSceneScale;
+            uv = clamp(uv, float2(1.0), max(uSceneSize - float2(1.0), float2(1.0)));
             return uScene.eval(uv);
         }
 
@@ -704,12 +850,12 @@ private class FlatGlassLensApi33 {
             float refractH = max(uRefractionHeight, 1.0);
             float edgeT = clamp(1.0 + sd / refractH, 0.0, 1.0);
             float bend = circleMap(edgeT);
-            float2 velShear = float2(clamp(uVelocityX, -14.0, 14.0) * 0.16 * bend, 0.0);
+            float2 velShear = float2(clamp(uVelocityX, -14.0, 14.0) * 0.14 * bend, 0.0);
             float2 offset = -normal * (bend * uRefractionAmount * uProgress) + velShear;
 
             half3 col;
-            if (bend > 0.02) {
-                float disp = 0.10 * bend * uProgress;
+            if (bend > 0.025) {
+                float disp = 0.045 * bend * uProgress;
                 col.r = sampleScene(fragCoord + offset * (1.0 - disp)).r;
                 col.g = sampleScene(fragCoord + offset).g;
                 col.b = sampleScene(fragCoord + offset * (1.0 + disp)).b;
@@ -717,24 +863,28 @@ private class FlatGlassLensApi33 {
                 col = sampleScene(fragCoord).rgb;
             }
 
-            float innerLip = smoothstep(0.55, 0.90, edgeT) * (1.0 - smoothstep(0.90, 1.0, edgeT));
-            col = mix(col, half3(0.0, 0.02, 0.05), half(innerLip * (uIsLight > 0.5 ? 0.08 : 0.24)));
+            float innerLip = smoothstep(0.68, 0.94, edgeT) * (1.0 - smoothstep(0.94, 1.0, edgeT));
+            col = mix(col, half3(0.02, 0.02, 0.02), half(innerLip * (uIsLight > 0.5 ? 0.04 : 0.07)));
+
+            if (uIsLight < 0.5) {
+                col += half3(0.98, 0.98, 0.98) * half(0.020 * uProgress);
+            }
 
             float2 lightDir = normalize(float2(-0.68, -0.73));
             float ndl = abs(dot(normal, lightDir));
             float spec = pow(max(ndl, 1e-4), 1.65);
 
-            float topRefl = smoothstep(0.35, 1.0, edgeT) * smoothstep(-0.15, -0.95, normal.y) * spec;
-            col += half3(1.0, 1.0, 1.0) * half(topRefl * (uIsLight > 0.5 ? 0.24 : 0.18) * uProgress);
+            float topRefl = smoothstep(0.45, 1.0, edgeT) * smoothstep(-0.20, -0.95, normal.y) * spec;
+            col += half3(1.0, 1.0, 1.0) * half(topRefl * (uIsLight > 0.5 ? 0.28 : 0.20) * uProgress);
 
-            float botRefl = smoothstep(0.45, 1.0, edgeT) * smoothstep(0.20, 0.95, normal.y);
+            float botRefl = smoothstep(0.55, 1.0, edgeT) * smoothstep(0.25, 0.95, normal.y);
             half3 accentH = half3(half(uAccent.r), half(uAccent.g), half(uAccent.b));
-            col += mix(half3(0.80, 0.94, 1.0), accentH, half(0.40)) * half(botRefl * 0.14 * uProgress);
+            col += mix(half3(0.94, 0.94, 0.94), accentH, half(0.40)) * half(botRefl * 0.11 * uProgress);
 
-            float rimWidth = max(1.15 * uDensity, 1.6);
+            float rimWidth = max(1.05 * uDensity, 1.35);
             float rim = clamp(1.0 - abs(sd + rimWidth * 0.35) / rimWidth, 0.0, 1.0);
-            half3 rimBase = mix(half3(0.76, 0.92, 1.0), half3(1.0, 1.0, 1.0), half(spec));
-            float rimAlpha = rim * (0.28 + 0.68 * spec);
+            half3 rimBase = mix(half3(0.86, 0.86, 0.88), half3(1.0, 1.0, 1.0), half(spec));
+            float rimAlpha = rim * (0.24 + 0.62 * spec);
             col = mix(col, rimBase, half(rimAlpha));
 
             float outAlpha = mask * uProgress;
@@ -744,7 +894,13 @@ private class FlatGlassLensApi33 {
 
     fun render(
         nativeCanvas: Canvas,
-        sceneBitmap: Bitmap,
+        sceneShader: BitmapShader,
+        sceneBitmapW: Float,
+        sceneBitmapH: Float,
+        logicalSceneW: Float,
+        logicalSceneH: Float,
+        originX: Float,
+        originY: Float,
         width: Float,
         height: Float,
         cornerRadius: Float,
@@ -757,23 +913,22 @@ private class FlatGlassLensApi33 {
         if (failed) return false
         return try {
             val rs = shader ?: RuntimeShader(agslSource).also { shader = it }
-            val sceneShader = BitmapShader(
-                sceneBitmap,
-                Shader.TileMode.CLAMP,
-                Shader.TileMode.CLAMP,
-            )
-            rs.setInputShader("uScene", sceneShader)
+            if (lastBoundSceneShader !== sceneShader) {
+                rs.setInputShader("uScene", sceneShader)
+                lastBoundSceneShader = sceneShader
+            }
             rs.setFloatUniform("uResolution", width, height)
+            rs.setFloatUniform("uSceneOrigin", originX, originY)
             rs.setFloatUniform(
                 "uSceneScale",
-                sceneBitmap.width.toFloat() / width.coerceAtLeast(1f),
-                sceneBitmap.height.toFloat() / height.coerceAtLeast(1f),
+                sceneBitmapW / logicalSceneW.coerceAtLeast(1f),
+                sceneBitmapH / logicalSceneH.coerceAtLeast(1f),
             )
-            rs.setFloatUniform("uSceneSize", sceneBitmap.width.toFloat(), sceneBitmap.height.toFloat())
+            rs.setFloatUniform("uSceneSize", sceneBitmapW, sceneBitmapH)
             rs.setFloatUniform("uCornerRadius", cornerRadius)
-            val maxRefractH = (minOf(width, height) * 0.44f).coerceAtLeast(2f)
-            rs.setFloatUniform("uRefractionHeight", (15.5f * density).coerceIn(2f, maxRefractH))
-            rs.setFloatUniform("uRefractionAmount", (10.5f * density).coerceIn(12f, 36f))
+            val maxRefractH = (minOf(width, height) * 0.36f).coerceAtLeast(2f)
+            rs.setFloatUniform("uRefractionHeight", (10.5f * density).coerceIn(2f, maxRefractH))
+            rs.setFloatUniform("uRefractionAmount", (5.8f * density).coerceIn(6f, 20f))
             rs.setFloatUniform("uProgress", progress)
             rs.setFloatUniform("uVelocityX", velocityX)
             rs.setFloatUniform("uIsLight", if (isLightSurface) 1f else 0f)

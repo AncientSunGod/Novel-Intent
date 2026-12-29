@@ -389,8 +389,12 @@ fun SearchResponseRow(
 
     val activeSwipeProgress = if (enableSwipe) (abs(swipeOffsetX.value) / thresholdPx).coerceIn(0f, 1f) else 0f
     val activeSwipeAccent = if (swipeOffsetX.value >= 0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    var wasDragging by remember { mutableStateOf(false) }
     LaunchedEffect(activeSwipeProgress) {
-        onDragProgressChanged?.invoke(activeSwipeProgress)
+        if (activeSwipeProgress > 0f || wasDragging) {
+            wasDragging = activeSwipeProgress > 0f
+            onDragProgressChanged?.invoke(activeSwipeProgress)
+        }
     }
 
     Row(
@@ -403,14 +407,22 @@ fun SearchResponseRow(
                     base
                         .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
                         .graphicsLayer {
-                            val dragRatio = (swipeOffsetX.value / maxSwipePx).coerceIn(-1f, 1f)
-                            val lift = 1f + abs(dragRatio) * 0.022f
-                            scaleX = lift
-                            scaleY = lift
-                            rotationZ = dragRatio * 0.65f
-                            shadowElevation = abs(dragRatio) * 18f
-                            ambientShadowColor = Color.Black.copy(alpha = 0.45f)
-                            spotShadowColor = activeSwipeAccent.copy(alpha = 0.38f)
+                            val dx = swipeOffsetX.value
+                            if (abs(dx) <= 0.5f) {
+                                scaleX = 1f
+                                scaleY = 1f
+                                rotationZ = 0f
+                                shadowElevation = 0f
+                            } else {
+                                val dragRatio = (dx / maxSwipePx).coerceIn(-1f, 1f)
+                                val lift = 1f + abs(dragRatio) * 0.022f
+                                scaleX = lift
+                                scaleY = lift
+                                rotationZ = dragRatio * 0.65f
+                                shadowElevation = abs(dragRatio) * 18f
+                                ambientShadowColor = Color.Black.copy(alpha = 0.45f)
+                                spotShadowColor = activeSwipeAccent.copy(alpha = 0.38f)
+                            }
                         }
                         .pointerInput(response.id, response.url, onSwipeOpen, onSwipeDelete) {
                             detectHorizontalDragGestures(

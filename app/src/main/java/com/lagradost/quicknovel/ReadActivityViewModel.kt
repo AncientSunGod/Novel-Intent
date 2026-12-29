@@ -2539,6 +2539,7 @@ class ReadActivityViewModel : ViewModel() {
     var exactParagraphResume by PreferenceDelegate(EPUB_EXACT_RESUME, true, Boolean::class)
     var authorNotes by PreferenceDelegate(EPUB_AUTHOR_NOTES, true, Boolean::class)
     var ttsLock by PreferenceDelegate(EPUB_TTS_LOCK, true, Boolean::class)
+    var ttsDragClamp by PreferenceDelegate(EPUB_TTS_DRAG_CLAMP, true, Boolean::class)
     private var ttsLastActiveModeInt by PreferenceDelegate("reader_epub_tts_last_active_mode", TtsScrollMode.CLASSIC_TOP.prefValue, Int::class)
 
     private fun resolveInitialTtsScrollMode(): TtsScrollMode {

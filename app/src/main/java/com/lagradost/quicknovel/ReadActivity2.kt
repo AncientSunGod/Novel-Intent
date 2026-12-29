@@ -126,8 +126,9 @@ internal fun shouldSkipTtsAutoScroll(
 
 internal fun shouldClampTtsDrag(
     scrollMode: TtsScrollMode,
+    dragClampEnabled: Boolean = true,
 ): Boolean {
-    return scrollMode == TtsScrollMode.CLASSIC_TOP
+    return dragClampEnabled && scrollMode == TtsScrollMode.CLASSIC_TOP
 }
 
 internal fun computeUpstreamTtsLockBounds(
@@ -251,8 +252,9 @@ internal fun shouldBlockFlingDuringTtsClamp(
     lockBottom: Int?,
     currentScroll: Int,
     velocityY: Int,
+    dragClampEnabled: Boolean = true,
 ): Boolean {
-    if (!isTtsRunning || isTtsAutoScrolling || !shouldClampTtsDrag(scrollMode)) return false
+    if (!isTtsRunning || isTtsAutoScrolling || !shouldClampTtsDrag(scrollMode, dragClampEnabled)) return false
     if (lockTop == null || lockBottom == null || velocityY == 0) return false
     if (velocityY > 0 && currentScroll >= lockTop) return true
     if (velocityY < 0 && currentScroll <= lockBottom) return true
@@ -574,7 +576,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 img.imageAlpha = if (foundCurrentColor) fadedAlpha else fullAlpha
                 val customBg = if (foundCurrentColor) Color.parseColor("#161616") else color
                 val ringColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(customBg) > 0.72) {
-                    0x550F172A
+                    0x5518181B
                 } else {
                     0x44FFFFFF
                 }
@@ -593,7 +595,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 foundCurrentColor = true
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     val checkColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(preset.backgroundColor) > 0.55) {
-                        0xFF0F172A.toInt()
+                        0xFF18181B.toInt()
                     } else {
                         Color.WHITE
                     }
@@ -610,7 +612,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             val ringColor = if (isActive) {
                 colorPrimary
             } else if (androidx.core.graphics.ColorUtils.calculateLuminance(swatchBg) > 0.72) {
-                0x550F172A
+                0x5518181B
             } else {
                 0x44FFFFFF
             }
@@ -1021,23 +1023,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
     private fun updateReturnParagraphButtonVisibility() {
         if (!::binding.isInitialized) return
-        val anchor = viewModel.savedParagraphAnchor.value
-        val cur = viewModel.desiredIndex
-        val canShow = anchor != null &&
-            !returnAnchorDismissed &&
-            !viewModel.isTTSRunning() &&
-            !viewModel.hasPendingSeek() &&
-            viewModel.isReaderReady() &&
-            binding.readNormalLayout.isVisible &&
-            (
-                viewModel.currentIndex != anchor.index ||
-                    (cur != null && (kotlin.math.abs(cur.char - anchor.char) > 300 || kotlin.math.abs(cur.innerIndex - anchor.innerIndex) > 1))
-                )
-        val wasVisible = binding.readerReturnParagraphHolder.isVisible
-        binding.readerReturnParagraphHolder.isVisible = canShow
-        if (canShow && !wasVisible) {
-            binding.readerReturnParagraphHolder.post { refreshLiquidGlassBackdrops(force = true) }
-        }
+        // Return to saved paragraph now lives in Reader Settings instead of floating over the page.
+        binding.readerReturnParagraphHolder.isVisible = false
     }
 
     private var cachedChapter: List<SpanDisplay> = emptyList()
@@ -1218,7 +1205,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
     private fun clampTtsPreScrollDy(dy: Int): Int {
         if (dy == 0 || isTtsAutoScrolling || isApplyingTtsClamp) return dy
-        if (!shouldClampTtsDrag(viewModel.ttsScrollMode) || !viewModel.isTTSRunning()) return dy
+        if (!shouldClampTtsDrag(viewModel.ttsScrollMode, viewModel.ttsDragClamp) || !viewModel.isTTSRunning()) return dy
         val activeLine = viewModel.ttsLine.value ?: return dy
         val (ttsTopY, ttsBottomY) = getEffectiveTtsBounds()
         val safeTopGap = ttsSafeTopGapPx()
@@ -1327,7 +1314,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 lockBottom = null
                 lastLockBoundsLine = null
                 lastAutoScrolledLine = null
-            } else if (shouldClampTtsDrag(scrollMode)) {
+            } else if (shouldClampTtsDrag(scrollMode, viewModel.ttsDragClamp)) {
                 // Keep live clamp bounds synchronized during finger drags so fast swipes
                 // cannot break out of Top-Anchored Lock when a sentence advances.
                 val lines = getAllLines()
@@ -1395,7 +1382,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         val topScroll = top.top - ttsTopY
         val bottomScroll = bottom.bottom - ttsBottomY
 
-        if (shouldClampTtsDrag(scrollMode)) {
+        if (shouldClampTtsDrag(scrollMode, viewModel.ttsDragClamp)) {
             // Top-Anchored Lock: clamp drag bounds so the active sentence stays framed cleanly
             val (nextLockTop, nextLockBottom) = computeUpstreamTtsLockBounds(
                 currentScroll = currentScroll,
@@ -1647,7 +1634,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             return
         }
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastBackdropCaptureMs < 32L) {
+        if (!force && now - lastBackdropCaptureMs < 120L) {
             return
         }
         lastBackdropCaptureMs = now
@@ -1685,15 +1672,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         val pageAlignedSurface = if (exp) {
             if (isLightPage) {
-                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF8FBFF.toInt(), 0.78f)
+                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFFAF9F7.toInt(), 0.56f)
             } else {
-                // Cool lifted crystal tint instead of dull opaque brownish/dark gray
-                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF1E293B.toInt(), 0.56f)
+                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF18181B.toInt(), 0.50f)
             }
         } else if (isLightPage) {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF6F8FC.toInt(), 0.72f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF5F5F4.toInt(), 0.56f)
         } else {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF141824.toInt(), 0.62f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF161618.toInt(), 0.56f)
         }
         val baseSurface = if (uiPrefs.customSurfaceEnabled.get()) {
             androidx.core.graphics.ColorUtils.blendARGB(pageAlignedSurface, uiPrefs.customSurfaceColor.get(), 0.62f)
@@ -1710,7 +1696,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         } else {
             if (isSurfaceLight) 0x52FFFFFF else 0x26FFFFFF
         }
-        val bottomTintColor = if (isSurfaceLight) 0x14CBD5E1 else 0x24000000
+        val bottomTintColor = if (isSurfaceLight) 0x14000000 else 0x24000000
 
         val borderStyle = uiPrefs.cardBorderStyle.get()
         val borderAlpha = (uiPrefs.glassBorderIntensity.get().coerceIn(0, 45) / 100f)
@@ -1730,7 +1716,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 (maxOf(borderAlpha, 0.30f) * 255f).roundToInt().coerceIn(48, 220),
             )
         } else {
-            val neutralBorder = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
+            val neutralBorder = if (isSurfaceLight) 0xFF18181B.toInt() else Color.WHITE
             androidx.core.graphics.ColorUtils.setAlphaComponent(
                 neutralBorder,
                 (maxOf(borderAlpha, 0.18f) * 255f).roundToInt().coerceIn(32, 165),
@@ -1875,7 +1861,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             background = ttsFollowDrawable
             elevation = 0f
             clipToOutline = true
-            setTextColor(if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE)
+            setTextColor(if (isSurfaceLight) 0xFF18181B.toInt() else Color.WHITE)
             iconTint = ColorStateList.valueOf(accentTint)
         }
 
@@ -1884,21 +1870,21 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             elevation = 0f
             clipToOutline = true
         }
-        val returnTextColor = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
+        val returnTextColor = if (isSurfaceLight) 0xFF18181B.toInt() else Color.WHITE
         binding.readerReturnParagraphButton.apply {
             setBackgroundColor(Color.TRANSPARENT)
             setTextColor(returnTextColor)
             iconTint = ColorStateList.valueOf(accentTint)
         }
         binding.readerReturnParagraphDivider.setBackgroundColor(
-            if (isSurfaceLight) 0x260F172A else 0x33FFFFFF
+            if (isSurfaceLight) 0x2618181B else 0x33FFFFFF
         )
         binding.readerReturnParagraphDismiss.imageTintList = ColorStateList.valueOf(
-            if (isSurfaceLight) 0xB30F172A.toInt() else 0xCCFFFFFF.toInt()
+            if (isSurfaceLight) 0xB318181B.toInt() else 0xCCFFFFFF.toInt()
         )
 
-        val foregroundTint = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
-        val subtitleTint = if (isSurfaceLight) 0xFF475569.toInt() else 0xCCFFFFFF.toInt()
+        val foregroundTint = if (isSurfaceLight) 0xFF18181B.toInt() else Color.WHITE
+        val subtitleTint = if (isSurfaceLight) 0xFF52525B.toInt() else 0xCCFFFFFF.toInt()
         binding.readToolbar.apply {
             setTitleTextColor(foregroundTint)
             setSubtitleTextColor(subtitleTint)
@@ -1971,9 +1957,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         val bgColor = viewModel.backgroundColor
         val isLightPage = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) > 0.45
         val baseSurface = if (isLightPage) {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF8FAFC.toInt(), 0.78f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFFAF9F7.toInt(), 0.45f)
         } else {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF10131C.toInt(), 0.78f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF141416.toInt(), 0.50f)
         }
         val finalBase = if (uiPrefs.customSurfaceEnabled.get()) {
             androidx.core.graphics.ColorUtils.blendARGB(baseSurface, uiPrefs.customSurfaceColor.get(), 0.45f)
@@ -1986,23 +1972,23 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         } else {
             colorFromAttribute(R.attr.colorPrimary)
         }
-        val textCol = if (isSurfaceLight) 0xFF0F172A.toInt() else 0xFFF1F5F9.toInt()
+        val textCol = if (isSurfaceLight) 0xFF18181B.toInt() else 0xFFF4F4F5.toInt()
         val mutedCol = androidx.core.graphics.ColorUtils.setAlphaComponent(textCol, 168)
         val borderAlpha = (maxOf(uiPrefs.glassBorderIntensity.get(), 22).coerceIn(18, 52) / 100f)
         val borderCol = if (uiPrefs.glassAccentGlow.get() || uiPrefs.cardBorderStyle.get() == "glow") {
             androidx.core.graphics.ColorUtils.setAlphaComponent(accent, (borderAlpha * 255f).roundToInt().coerceIn(72, 210))
         } else {
-            val neutral = if (isSurfaceLight) 0xFF0F172A.toInt() else Color.WHITE
+            val neutral = if (isSurfaceLight) 0xFF18181B.toInt() else Color.WHITE
             androidx.core.graphics.ColorUtils.setAlphaComponent(neutral, (borderAlpha * 255f).roundToInt().coerceIn(48, 130))
         }
         val surface = androidx.core.graphics.ColorUtils.setAlphaComponent(finalBase, if (isSurfaceLight) 248 else 242)
         val cardFill = if (isSurfaceLight) {
-            androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF0F172A.toInt(), 12)
+            androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF18181B.toInt(), 12)
         } else {
             androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, 16)
         }
         val divider = if (isSurfaceLight) {
-            androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF0F172A.toInt(), 20)
+            androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF18181B.toInt(), 20)
         } else {
             androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, 24)
         }
@@ -2049,7 +2035,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
                     androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, if (palette.isLight) 84 else 38),
-                    androidx.core.graphics.ColorUtils.setAlphaComponent(0xFFA8ECFF.toInt(), if (palette.isLight) 28 else 18),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, if (palette.isLight) 28 else 18),
                     Color.TRANSPARENT,
                     androidx.core.graphics.ColorUtils.setAlphaComponent(palette.accentColor, 18),
                 ),
@@ -2081,23 +2067,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         window.setBackgroundDrawable(
             android.graphics.drawable.InsetDrawable(panelDrawable, insetH, insetV, insetH, insetV)
         )
-        window.setDimAmount(
-            when {
-                exp && blurEnabled -> 0.36f
-                blurEnabled -> 0.46f
-                else -> 0.62f
-            }
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurEnabled) {
+        window.setDimAmount(0.30f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
-                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply {
-                    blurBehindRadius = if (exp) {
-                        (24 + (blurPercent / 100f) * 16f).roundToInt().toPx
-                    } else {
-                        (18 + (blurPercent / 100f) * 14f).roundToInt().toPx
-                    }
-                }
+                window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.setBackgroundBlurRadius(0)
             }
         }
         window.setLayout(
@@ -2120,7 +2094,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             isAllCaps = false
             setTextColor(
                 if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
-                    0xFF0F172A.toInt()
+                    0xFF18181B.toInt()
                 } else {
                     Color.WHITE
                 }
@@ -2213,18 +2187,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         val readableAccent = when {
             palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.42 ->
-                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF1E293B.toInt(), 0.45f)
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF18181B.toInt(), 0.45f)
             !palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) < 0.22 ->
                 androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.45f)
             else -> palette.accentColor
         }
         val onAccentColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
-            0xFF0F172A.toInt()
+            0xFF18181B.toInt()
         } else {
             Color.WHITE
         }
         val onReadableAccent = if (androidx.core.graphics.ColorUtils.calculateLuminance(readableAccent) > 0.55) {
-            0xFF0F172A.toInt()
+            0xFF18181B.toInt()
         } else {
             Color.WHITE
         }
@@ -3584,7 +3558,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             // so flicking down cannot shoot across the chapter past lockTop.
             onFlingListener = object : RecyclerView.OnFlingListener() {
                 override fun onFling(velocityX: Int, velocityY: Int): Boolean {
-                    if (shouldClampTtsDrag(viewModel.ttsScrollMode) &&
+                    if (shouldClampTtsDrag(viewModel.ttsScrollMode, viewModel.ttsDragClamp) &&
                         viewModel.isTTSRunning() &&
                         !isTtsAutoScrolling &&
                         velocityY != 0
@@ -3606,6 +3580,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                             lockBottom = lockBottom,
                             currentScroll = currentScroll,
                             velocityY = velocityY,
+                            dragClampEnabled = viewModel.ttsDragClamp,
                         )
                     ) {
                         stopScroll()
@@ -3714,7 +3689,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                             if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                                 refreshLiquidGlassBackdrops(force = true)
                             }
-                            if (shouldClampTtsDrag(viewModel.ttsScrollMode) &&
+                            if (shouldClampTtsDrag(viewModel.ttsScrollMode, viewModel.ttsDragClamp) &&
                                 viewModel.isTTSRunning() &&
                                 viewModel.ttsLine.value != null
                             ) {
@@ -3809,13 +3784,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
             bottomSheetDialog.window?.apply {
                 setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-                setDimAmount(if (blurEnabled) 0.42f else 0.56f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurEnabled) {
+                setDimAmount(0.24f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching {
-                        addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        attributes = attributes.apply {
-                            blurBehindRadius = (18 + (blurPercent / 100f) * 14f).roundToInt().toPx
-                        }
+                        clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                        setBackgroundBlurRadius(0)
                     }
                 }
             }
@@ -4583,6 +4556,19 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     }
                     val modeLabel = "${getString(R.string.tts_scroll_mode)}: ${getString(mode.stringRes)}"
                     readSettingsTtsScrollMode.text = modeLabel
+                    val showDragClamp = mode == TtsScrollMode.CLASSIC_TOP
+                    readSettingsTtsDragClamp.isVisible = showDragClamp
+                    readSettingsTtsDragClamp.setOnCheckedChangeListener(null)
+                    readSettingsTtsDragClamp.isChecked = viewModel.ttsDragClamp
+                    readSettingsTtsDragClamp.setOnCheckedChangeListener { _, isChecked ->
+                        viewModel.ttsDragClamp = isChecked
+                        if (!isChecked) {
+                            lockTop = null
+                            lockBottom = null
+                        } else if (viewModel.isTTSRunning() && viewModel.ttsLine.value != null) {
+                            updateTTSLine(viewModel.ttsLine.value)
+                        }
+                    }
                 }
 
                 fun openTtsScrollModeDialog(anchorView: View?) {
@@ -4852,7 +4838,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         fun renderGallery() {
             val palette = buildReaderDialogPalette()
             val onAccentColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
-                0xFF0F172A.toInt()
+                0xFF18181B.toInt()
             } else {
                 Color.WHITE
             }
@@ -4897,7 +4883,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     val strokeColor = if (isSelected) {
                         palette.accentColor
                     } else if (isPresetLight) {
-                        0x330F172A
+                        0x3318181B
                     } else {
                         0x2FFFFFFF
                     }
@@ -5085,13 +5071,13 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         val readableAccent = when {
             palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.42 ->
-                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF1E293B.toInt(), 0.45f)
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF18181B.toInt(), 0.45f)
             !palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) < 0.22 ->
                 androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.45f)
             else -> palette.accentColor
         }
         val onAccentText = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
-            0xFF0F172A.toInt()
+            0xFF18181B.toInt()
         } else {
             Color.WHITE
         }
@@ -5301,18 +5287,18 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         val readableAccent = when {
             palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.42 ->
-                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF1E293B.toInt(), 0.45f)
+                androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, 0xFF18181B.toInt(), 0.45f)
             !palette.isLight && androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) < 0.22 ->
                 androidx.core.graphics.ColorUtils.blendARGB(palette.accentColor, Color.WHITE, 0.45f)
             else -> palette.accentColor
         }
         val onAccentColor = if (androidx.core.graphics.ColorUtils.calculateLuminance(palette.accentColor) > 0.55) {
-            0xFF0F172A.toInt()
+            0xFF18181B.toInt()
         } else {
             Color.WHITE
         }
         val onReadableAccent = if (androidx.core.graphics.ColorUtils.calculateLuminance(readableAccent) > 0.55) {
-            0xFF0F172A.toInt()
+            0xFF18181B.toInt()
         } else {
             Color.WHITE
         }

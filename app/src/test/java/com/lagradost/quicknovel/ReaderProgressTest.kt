@@ -721,4 +721,40 @@ class ReaderProgressTest {
             ),
         )
     }
+
+    @Test
+    fun ttsDragClampToggle_disablesClampWhenOffWhilePreservingModes() {
+        assertEquals(true, shouldClampTtsDrag(TtsScrollMode.CLASSIC_TOP, dragClampEnabled = true))
+        assertEquals(false, shouldClampTtsDrag(TtsScrollMode.CLASSIC_TOP, dragClampEnabled = false))
+        assertEquals(false, shouldClampTtsDrag(TtsScrollMode.STICKY_LOCK, dragClampEnabled = true))
+        assertEquals(false, shouldClampTtsDrag(TtsScrollMode.STICKY_LOCK, dragClampEnabled = false))
+        assertEquals(false, shouldClampTtsDrag(TtsScrollMode.MANUAL, dragClampEnabled = true))
+
+        assertEquals(
+            false,
+            shouldBlockFlingDuringTtsClamp(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isTtsRunning = true,
+                isTtsAutoScrolling = false,
+                lockTop = 1000,
+                lockBottom = 800,
+                currentScroll = 1000,
+                velocityY = 600,
+                dragClampEnabled = false,
+            ),
+        )
+        assertEquals(
+            true,
+            shouldBlockFlingDuringTtsClamp(
+                scrollMode = TtsScrollMode.CLASSIC_TOP,
+                isTtsRunning = true,
+                isTtsAutoScrolling = false,
+                lockTop = 1000,
+                lockBottom = 800,
+                currentScroll = 1000,
+                velocityY = 600,
+                dragClampEnabled = true,
+            ),
+        )
+    }
 }

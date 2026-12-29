@@ -72,6 +72,7 @@ fun CloudStreamThemeAppSettings(
     val coverAuraGlow by settings.ui.coverAuraGlow.collectAsState()
     val tactileResponse by settings.ui.tactileResponse.collectAsState()
     val appFontScalePercent by settings.ui.appFontScalePercent.collectAsState()
+    val navBarStyle by settings.ui.navBarStyle.collectAsState()
     val wallpaperUri by settings.ui.wallpaperUri.collectAsState()
     val wallpaperBlur by settings.ui.wallpaperBlur.collectAsState()
     val wallpaperDim by settings.ui.wallpaperDim.collectAsState()
@@ -104,6 +105,7 @@ fun CloudStreamThemeAppSettings(
             navSelectedColor = if (customNavSelectedEnabled) Color(customNavSelectedColor) else Color.Unspecified,
             fontScalePercent = appFontScalePercent.coerceIn(85, 125),
             hasWallpaper = hasWallpaper,
+            navBarStyle = navBarStyle,
         ),
     ) {
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher

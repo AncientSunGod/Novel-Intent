@@ -217,11 +217,11 @@ fun DownloadScreen(
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null)
     val glassStyle = LocalGlassStyle.current
     val hasWallpaper = glassStyle.hasWallpaper
-    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
+    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.05f
     val headerWashAlpha = if (hasWallpaper) {
-        (glassStyle.containerAlpha * 0.22f + blurBoost).coerceIn(0.10f, 0.34f)
+        (glassStyle.containerAlpha * 0.16f + blurBoost).coerceIn(0.08f, 0.24f)
     } else {
-        (glassStyle.containerAlpha * 0.72f + blurBoost * 0.5f).coerceIn(0.48f, 0.84f)
+        (glassStyle.containerAlpha * 0.56f + blurBoost * 0.5f).coerceIn(0.32f, 0.68f)
     }
     val searchState = rememberTextFieldState()
 
@@ -299,10 +299,10 @@ fun DownloadScreen(
                                             .glassPressScale(chipInteraction, pressedScale = 0.94f)
                                             .liquidGlass(
                                                 shape = CircleShape,
-                                                containerAlpha = if (selected) 0.56f else 0.40f,
+                                                containerAlpha = if (selected) 0.42f else 0.28f,
                                                 borderAlpha = if (selected) 0.42f else maxOf(glassStyle.borderAlpha, 0.14f),
                                                 accentGlow = selected,
-                                                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Unspecified,
+                                                tint = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f) else Color.Unspecified,
                                             )
                                             .interactiveFrostTouch(shape = CircleShape)
                                             .clickable(
@@ -452,13 +452,13 @@ fun DownloadScreen(
                         .liquidGlass(
                             shape = sortShape,
                             containerAlpha = if (hasWallpaper) {
-                                (glassStyle.containerAlpha * 0.64f).coerceIn(0.36f, 0.76f)
+                                (glassStyle.containerAlpha * 0.44f).coerceIn(0.22f, 0.54f)
                             } else {
-                                (glassStyle.containerAlpha * 0.90f).coerceIn(0.72f, 0.94f)
+                                (glassStyle.containerAlpha * 0.64f).coerceIn(0.36f, 0.72f)
                             },
-                            borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.28f),
+                            borderAlpha = maxOf(glassStyle.borderAlpha * 1.35f, 0.26f),
                             accentGlow = true,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                         )
                         .interactiveFrostTouch(shape = sortShape)
                         .clickable(

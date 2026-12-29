@@ -2072,6 +2072,16 @@ object SettingScreen : SearchableSettings {
         val layoutGroup = Preference.PreferenceGroup(
                 title = "Navigation & Layout",
                 preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.ListPreference(
+                        icon = painterResource(R.drawable.article_24px),
+                        title = "Navigation bar drag style",
+                        preference = settings.ui.navBarStyle,
+                        entries = persistentMapOf(
+                            "pill" to "Expanding Pill (Drag Pill)",
+                            "lens" to "Transparent Glass Lens",
+                            "combined" to "Combined (Pill + Glass Lens)",
+                        ),
+                    ),
                     Preference.PreferenceItem.SliderPreference(
                         icon = painterResource(R.drawable.article_24px),
                         title = "Floating navigation bar width (dp)",
@@ -2105,7 +2115,7 @@ object SettingScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         icon = painterResource(R.drawable.restore_page_24px),
                         title = "Reset layout & navigation to defaults",
-                        subtitle = "Restore default navbar width, font scale, density & haptics",
+                        subtitle = "Restore default drag style, navbar width, font scale, density & haptics",
                         onClick = {
                             settings.ui.resetLayoutToDefaults()
                             showToast("Layout & navigation reset", Toast.LENGTH_SHORT)
@@ -2294,6 +2304,9 @@ object SettingScreen : SearchableSettings {
         )
 
         val ttsLockPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_TTS_LOCK, true) }
+        val ttsDragClampPref = remember(context) {
+            ReaderDataStoreBooleanPreference(context, com.lagradost.quicknovel.EPUB_TTS_DRAG_CLAMP, true)
+        }
         val exactResumePref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_EXACT_RESUME, true) }
         val bionicPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_TEXT_BIONIC, false) }
         val volumeScrollPref = remember(context) { ReaderDataStoreBooleanPreference(context, EPUB_SCROLL_VOL, true) }
@@ -2354,6 +2367,12 @@ object SettingScreen : SearchableSettings {
                             )
                             true
                         },
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.swipe_vertical_24px),
+                        title = stringResource(R.string.tts_drag_clamp),
+                        subtitle = stringResource(R.string.tts_drag_clamp_desc),
+                        preference = ttsDragClampPref,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         icon = painterResource(R.drawable.article_24px),
