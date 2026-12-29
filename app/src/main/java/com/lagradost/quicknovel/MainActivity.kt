@@ -5,34 +5,60 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.IdRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.core.content.edit
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -45,9 +71,15 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.lagradost.cloudstream4.AppSettings
+import com.lagradost.cloudstream4.ThemeSettingsObserver
+import com.lagradost.cloudstream4.compose.AmbientCrystalBackdrop
 import com.lagradost.cloudstream4.compose.CloudStreamThemeAppSettings
-import com.lagradost.quicknovel.compose.KototoroBottomNav
-import com.lagradost.quicknovel.compose.NovelIntentLaunchSplash
+import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.LocalIsActiveRoute
+import com.lagradost.cloudstream4.compose.WallpaperBackdropOverlay
+import com.lagradost.cloudstream4.rememberAppSettings
+import com.lagradost.cloudstream4.state.ObserveEffect
 import com.lagradost.nicehttp.Requests
 import com.lagradost.nicehttp.ResponseParser
 import com.lagradost.nicehttp.ignoreAllSSLErrors
@@ -58,9 +90,13 @@ import com.lagradost.quicknovel.BookDownloader2Helper.checkWrite
 import com.lagradost.quicknovel.BookDownloader2Helper.createQuickStream
 import com.lagradost.quicknovel.BookDownloader2Helper.requestRW
 import com.lagradost.quicknovel.CommonActivity.activity
+import com.lagradost.quicknovel.CommonActivity.showToast
 import com.lagradost.quicknovel.CommonActivity.updateLocale
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.getKeys
+import com.lagradost.quicknovel.compose.KototoroBottomNav
+import com.lagradost.quicknovel.compose.LaunchedEffectSkipFirst
+import com.lagradost.quicknovel.compose.NovelIntentLaunchSplash
 import com.lagradost.quicknovel.databinding.ActivityMainBinding
 import com.lagradost.quicknovel.databinding.BottomPreviewBinding
 import com.lagradost.quicknovel.downloader.BookDownloadPackage
@@ -68,15 +104,25 @@ import com.lagradost.quicknovel.downloader.BookDownloader
 import com.lagradost.quicknovel.downloader.BookState
 import com.lagradost.quicknovel.mvvm.logError
 import com.lagradost.quicknovel.mvvm.safe
+import com.lagradost.quicknovel.mvvm.throwableToMessage
 import com.lagradost.quicknovel.network.CloudflareKiller
 import com.lagradost.quicknovel.providers.RedditProvider
+import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
+import com.lagradost.quicknovel.ui.download.DownloadFragment
+import com.lagradost.quicknovel.ui.download.DownloadScreen
+import com.lagradost.quicknovel.ui.history.HistoryScreen
+import com.lagradost.quicknovel.ui.home.HomeScreen
+import com.lagradost.quicknovel.ui.mainpage.MainPageEffect
+import com.lagradost.quicknovel.ui.mainpage.MainPageScreen
+import com.lagradost.quicknovel.ui.mainpage.MainPageViewModel2
+import com.lagradost.quicknovel.ui.result.ResultFragment2
+import com.lagradost.quicknovel.ui.result.ResultViewModel2
+import com.lagradost.quicknovel.ui.search.SearchScreen
+import com.lagradost.quicknovel.ui.settings.SettingScreen
+import com.lagradost.quicknovel.ui.updates.UpdatesScreen
 import com.lagradost.quicknovel.updates.UpdateCenterStore
 import com.lagradost.quicknovel.updates.UpdatesCheckWorker
 import com.lagradost.quicknovel.updates.UpdatesWorkScheduler
-import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
-import com.lagradost.quicknovel.ui.download.DownloadFragment
-import com.lagradost.quicknovel.ui.result.ResultFragment2
-import com.lagradost.quicknovel.ui.result.ResultViewModel2
 import com.lagradost.quicknovel.util.Apis
 import com.lagradost.quicknovel.util.Apis.Companion.apis
 import com.lagradost.quicknovel.util.Apis.Companion.getApiSettings
@@ -84,11 +130,9 @@ import com.lagradost.quicknovel.util.Apis.Companion.printProviders
 import com.lagradost.quicknovel.util.Coroutines
 import com.lagradost.quicknovel.util.Coroutines.ioSafe
 import com.lagradost.quicknovel.util.InAppUpdater.Companion.runAutoUpdate
-import com.lagradost.quicknovel.util.Coroutines.main
 import com.lagradost.quicknovel.util.ResultCached
 import com.lagradost.quicknovel.util.UIHelper.colorFromAttribute
-import com.lagradost.quicknovel.util.UIHelper.getResourceColor
-import com.lagradost.quicknovel.util.toPx
+import com.mihon.presentation.settings.collectAsState as collectPrefAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -96,8 +140,24 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.reflect.KClass
-import androidx.core.content.edit
-import com.lagradost.cloudstream4.AppSettings
+
+private data class MainPageRouteEntry(
+    val key: Long,
+    val args: Bundle,
+)
+
+private class RouteViewModelStoreOwner : ViewModelStoreOwner {
+    override val viewModelStore: ViewModelStore = ViewModelStore()
+}
+
+private val ROOT_TAB_IDS = setOf(
+    R.id.navigation_download,
+    R.id.navigation_search,
+    R.id.navigation_history,
+    R.id.navigation_updates,
+    R.id.navigation_settings,
+    R.id.navigation_homepage,
+)
 
 class MainActivity : AppCompatActivity() {
     companion object {
@@ -185,7 +245,9 @@ class MainActivity : AppCompatActivity() {
 
         fun Activity?.navigate(@IdRes navigation: Int, arguments: Bundle? = null) {
             try {
-                if (this is FragmentActivity) {
+                if (this is MainActivity) {
+                    handleNavigate(navigation, arguments)
+                } else if (this is FragmentActivity) {
                     val navHostFragment =
                         supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment?
                     navHostFragment?.navController?.navigate(navigation, arguments)
@@ -196,21 +258,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun FragmentActivity.loadResult(url: String, apiName: String, startAction: Int = 0) {
-            // SearchFragment.currentDialog?.dismiss()
             runOnUiThread {
                 this.navigate(
                     R.id.global_to_navigation_results,
                     ResultFragment2.newInstance(url, apiName, startAction)
                 )
-                /*supportFragmentManager.beginTransaction()
-                        .setCustomAnimations(
-                            R.anim.enter_anim,
-                            R.anim.exit_anim,
-                            R.anim.pop_enter,
-                            R.anim.pop_exit
-                        )
-                        .add(R.id.homeRoot, ResultFragment().newInstance(url, apiName, startAction))
-                        .commit()*/
             }
         }
 
@@ -227,7 +279,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // kinda dirty ik
             RedditProvider.getName(url)?.let { name ->
                 try {
                     Coroutines.main {
@@ -253,80 +304,6 @@ class MainActivity : AppCompatActivity() {
             }
             return false
         }
-
-        /*fun AppCompatActivity.backPressed(): Boolean {
-            this.window?.navigationBarColor =
-                this.colorFromAttribute(R.attr.primaryGrayBackground)
-
-            val currentFragment = supportFragmentManager.fragments.last {
-                it.isVisible
-            }
-
-            if (currentFragment is NavHostFragment) {
-                val child = currentFragment.childFragmentManager.fragments.last {
-                    it.isVisible
-                }
-                if (child is MainPageFragment) {
-                    val navController = findNavController(R.id.nav_host_fragment)
-                    navController.navigate(R.id.navigation_homepage, Bundle(), navOptions)
-                    return true
-                }
-            }
-
-            if (currentFragment != null && supportFragmentManager.fragments.size > 2) {
-                if (supportFragmentManager.fragments.size == 3) {
-                    //window?.navigationBarColor =
-                    //    colorFromAttribute(R.attr.primaryBlackBackground)
-                }
-                //MainActivity.showNavbar()
-                supportFragmentManager.beginTransaction()
-                    .setCustomAnimations(
-                        R.anim.enter_anim,
-                        R.anim.exit_anim,
-                        R.anim.pop_enter,
-                        R.anim.pop_exit
-                    )
-                    .remove(currentFragment)
-                    .commitAllowingStateLoss()
-                supportFragmentManager
-                return true
-            }
-            return false
-        }*/
-
-        /* fun semihideNavbar() {
-             activity
-             val w: Window? = activity?.window // in Activity's onCreate() for instance
-             if (w != null) {
-                 val uiVisibility =
-                     View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                 w.decorView.systemUiVisibility = uiVisibility
-                 w.navigationBarColor =
-                     activity?.getResourceColor(android.R.attr.navigationBarColor, 0.7F)
-             }
-         }
-
-         fun showNavbar() {
-             val w: Window? = activity.window // in Activity's onCreate() for instance
-             if (w != null) {
-                 w.decorView.systemUiVisibility = 0
-                 w.navigationBarColor = android.R.attr.navigationBarColor
-             }
-         }
-
-         fun transNavbar(trans: Boolean) {
-             val w: Window? = activity.window // in Activity's onCreate() for instance
-             if (w != null) {
-                 if (trans) {
-                     w.setFlags(
-                         WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS,
-                         WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
-                     )
-                 } else {
-                     w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
-                 }
-             }
-         }*/
     }
 
     private fun NavDestination.matchDestination(@IdRes destId: Int): Boolean =
@@ -377,12 +354,10 @@ class MainActivity : AppCompatActivity() {
     fun loadPopup(
         resultCached: ResultCached,
     ) {
-
     }
 
     @Deprecated(message = "outdated")
     fun loadPopup(card: DownloadFragment.DownloadDataLoaded) {
-
     }
 
     fun loadPopup(
@@ -433,24 +408,6 @@ class MainActivity : AppCompatActivity() {
             ),
             bookPackage = BookDownloadPackage.Import(uri = uri)
         )
-
-        /*
-
-        val mimeType = file?.mimeType //ctx.contentResolver.getType(uri)
-        println("Loaded epub file. Selected URI path: $uri - Name: $fileName with type $mimeType")
-
-        ioSafe {
-            try {
-                if (mimeType == "application/pdf" || fileName?.endsWith(".pdf") == true) {
-                    BookDownloader2.downloadPDFWorkThread(uri, ctx)
-                } else {
-                    BookDownloader2.downloadWorkThread(uri, ctx)
-                }
-            } catch (t: Throwable) {
-                logError(t)
-                showToast(t.message)
-            }
-        }*/
     }
 
     private val epubPathsPicker =
@@ -460,10 +417,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-    //imports area -------------------------------
     private val epubPathPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            // It lies, it can be null if file manager quits.
             if (uri == null) return@registerForActivityResult
             importUri(uri)
         }
@@ -483,9 +438,6 @@ class MainActivity : AppCompatActivity() {
         safe {
             epubPathPicker.launch(
                 arrayOf(
-                    //"text/plain",
-                    //"text/str",
-                    //"application/octet-stream",
                     "application/pdf",
                     "application/epub+zip",
                 )
@@ -497,9 +449,6 @@ class MainActivity : AppCompatActivity() {
         safe {
             epubPathsPicker.launch(
                 arrayOf(
-                    //"text/plain",
-                    //"text/str",
-                    //"application/octet-stream",
                     "application/pdf",
                     "application/epub+zip",
                 )
@@ -509,41 +458,12 @@ class MainActivity : AppCompatActivity() {
 
     var bottomPreviewBinding: BottomPreviewBinding? = null
     var bottomPreviewPopup: BottomSheetDialog? = null
-    private fun showPreviewPopupDialog(): BottomPreviewBinding {
-        val ret = (bottomPreviewBinding ?: run {
-            val builder =
-                BottomSheetDialog(this)
-
-            val bottom = BottomPreviewBinding.inflate(layoutInflater, null, false)
-            builder.setContentView(bottom.root)
-            builder.setOnDismissListener {
-                bottomPreviewBinding = null
-                bottomPreviewPopup = null
-            }
-            builder.setCanceledOnTouchOutside(true)
-            builder.show()
-            bottomPreviewPopup = builder
-            bottom
-        })
-        bottomPreviewBinding = ret
-        return ret
-    }
-
-    /* // MOON READER WONT RETURN THE DURATION, BUT THIS CAN BE USED FOR SOME USER FEEDBACK IN THE FUTURE??? SEE @moonreader
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-    }*/
 
     override fun onResume() {
         super.onResume()
         activity = this
         mainActivity = this
     }
-
-    /*override fun onBackPressed() {
-        if (backPressed()) return
-        super.onBackPressed()
-    }*/
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
@@ -555,7 +475,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (intent.action == Intent.ACTION_SEND) {
-            val extraText = try { // I don't trust android
+            val extraText = try {
                 intent.getStringExtra(Intent.EXTRA_TEXT)
             } catch (e: Exception) {
                 null
@@ -564,7 +484,6 @@ class MainActivity : AppCompatActivity() {
             val item = if (cd != null && cd.itemCount > 0) cd.getItemAt(0) else null
             val url = item?.text?.toString()
 
-            // idk what I am doing, just hope any of these work
             if (item?.uri != null && loadResultFromUrl(item.uri?.toString())) {
                 return
             }
@@ -588,41 +507,96 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
     }
 
+    private var activeRootTabId by mutableIntStateOf(R.id.navigation_download)
+    private val visitedTabs = mutableStateListOf(R.id.navigation_download)
+    private val mainPageStack = mutableStateListOf<MainPageRouteEntry>()
+    private var nextMainPageKey by mutableLongStateOf(1L)
+    private var isPushedFragmentVisible by mutableStateOf(false)
+    private var isBottomNavSuppressed by mutableStateOf(false)
+    private var navControllerRef: NavController? = null
 
-    private var lastNavVisible: Boolean = true
-    private var isBottomNavSuppressed: Boolean = false
+    private val rootTabStoreOwners = HashMap<Int, RouteViewModelStoreOwner>()
+    private val mainPageStoreOwners = HashMap<Long, RouteViewModelStoreOwner>()
+
+    private fun getOrCreateTabOwner(tabId: Int): RouteViewModelStoreOwner =
+        rootTabStoreOwners.getOrPut(tabId) { RouteViewModelStoreOwner() }
+
+    private fun getOrCreateMainPageOwner(key: Long): RouteViewModelStoreOwner =
+        mainPageStoreOwners.getOrPut(key) { RouteViewModelStoreOwner() }
+
+    private fun selectRootTab(@IdRes tabId: Int) {
+        if (isPushedFragmentVisible) {
+            navControllerRef?.popBackStack(R.id.navigation_empty_root, false)
+            isPushedFragmentVisible = false
+            syncNavHostVisibility(false)
+        }
+        if (mainPageStack.isNotEmpty()) {
+            mainPageStack.clear()
+        }
+        if (tabId !in visitedTabs) {
+            visitedTabs.add(tabId)
+        }
+        activeRootTabId = tabId
+    }
+
+    private fun handleNavigate(@IdRes navigation: Int, arguments: Bundle?) {
+        runOnUiThread {
+            when (navigation) {
+                in ROOT_TAB_IDS -> {
+                    selectRootTab(navigation)
+                }
+
+                R.id.global_to_navigation_mainpage,
+                R.id.navigation_mainpage -> {
+                    if (!isPushedFragmentVisible) {
+                        val entry = MainPageRouteEntry(
+                            key = nextMainPageKey++,
+                            args = arguments ?: Bundle(),
+                        )
+                        mainPageStack.add(entry)
+                    } else {
+                        navControllerRef?.navigate(navigation, arguments)
+                    }
+                }
+
+                else -> {
+                    val controller = navControllerRef
+                    if (controller != null) {
+                        isPushedFragmentVisible = true
+                        syncNavHostVisibility(true)
+                        runCatching {
+                            controller.navigate(navigation, arguments)
+                        }.onFailure {
+                            CrashLog.recordNonFatal(this@MainActivity, "NAV_FRAGMENT_PUSH", it)
+                            if (controller.currentDestination?.id == R.id.navigation_empty_root) {
+                                isPushedFragmentVisible = false
+                                syncNavHostVisibility(false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun syncNavHostVisibility(visible: Boolean) {
+        binding?.let { b ->
+            val navHostView = b.homeRoot.findViewById<android.view.View>(R.id.nav_host_fragment)
+            navHostView?.isVisible = visible
+        }
+    }
 
     fun applyBottomNavSuppression(suppressed: Boolean) {
         isBottomNavSuppressed = suppressed
-        binding?.navView?.isVisible = lastNavVisible && !isBottomNavSuppressed
-    }
-
-    private fun updateNavBar(destination: NavDestination) {
-        //this.hideKeyboard()
-
-        val isNavVisible = listOf(
-            R.id.navigation_mainpage,
-            R.id.navigation_homepage,
-            R.id.navigation_history,
-            R.id.navigation_download,
-            R.id.navigation_search,
-            R.id.navigation_updates,
-            R.id.navigation_settings,
-        ).contains(destination.id)
-
-        lastNavVisible = isNavVisible
-        binding?.apply {
-            navView.isVisible = isNavVisible && !isBottomNavSuppressed
-        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        updateLocale() // android fucks me by chaining lang when rotating the phone
+        updateLocale()
     }
 
-    private var activeNavDestinationId by mutableStateOf<Int?>(null)
     var binding: ActivityMainBinding? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         mainActivity = this
 
@@ -649,102 +623,200 @@ class MainActivity : AppCompatActivity() {
             )
         }
         val navController = navHostFragment?.navController
-        activeNavDestinationId = navController?.currentDestination?.id ?: R.id.navigation_download
+        navControllerRef = navController
+
+        val initialDestId = navController?.currentDestination?.id
+        val initialPushed = initialDestId != null && initialDestId != R.id.navigation_empty_root
+        isPushedFragmentVisible = initialPushed
+        syncNavHostVisibility(initialPushed)
 
         navController?.addOnDestinationChangedListener { _: NavController, navDestination: NavDestination, _: Bundle? ->
-            activeNavDestinationId = navDestination.id
-            updateNavBar(navDestination)
+            val pushed = navDestination.id != R.id.navigation_empty_root
+            isPushedFragmentVisible = pushed
+            syncNavHostVisibility(pushed)
         }
 
-        mainBinding.navView.apply {
+        mainBinding.composeRoot.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
+                val context = LocalContext.current
+                val settingsFlow = remember(context.applicationContext ?: context) {
+                    ThemeSettingsObserver.flow(context)
+                }
+                val snapshot by settingsFlow.collectAsState()
                 val unreadUpdatesCount by UpdateCenterStore.unreadCount.collectAsState()
+
                 CloudStreamThemeAppSettings(renderWallpaperBackdrop = false) {
-                    val backdropProvider = remember {
-                        { mainBinding.homeRoot.findViewById<android.view.View>(R.id.nav_host_fragment) }
-                    }
-                    val bottomTabNavOptions = remember(navController) {
-                        navController?.let { controller ->
-                            NavOptions.Builder()
-                                .setLaunchSingleTop(true)
-                                .setRestoreState(true)
-                                .setEnterAnim(0)
-                                .setExitAnim(0)
-                                .setPopEnterAnim(0)
-                                .setPopExitAnim(0)
-                                .setPopUpTo(
-                                    controller.graph.findStartDestination().id,
-                                    inclusive = false,
-                                    saveState = true,
-                                )
-                                .build()
+                    val glassStyle = LocalGlassStyle.current
+                    val backdropLayer = rememberGraphicsLayer()
+                    var backdropRootInWindow by remember { mutableStateOf(Offset.Zero) }
+
+                    BackHandler(enabled = !isPushedFragmentVisible && mainPageStack.isNotEmpty()) {
+                        if (mainPageStack.isNotEmpty()) {
+                            mainPageStack.removeAt(mainPageStack.lastIndex)
                         }
                     }
-                    KototoroBottomNav(
-                        activeDestinationId = activeNavDestinationId,
-                        unreadUpdatesCount = unreadUpdatesCount,
-                        backdropViewProvider = backdropProvider,
-                        onSelectDestination = { destinationId ->
-                            val controller = navController ?: return@KototoroBottomNav
-                            if (controller.currentDestination?.id == destinationId) {
-                                return@KototoroBottomNav
-                            }
-                            val options = bottomTabNavOptions ?: NavOptions.Builder()
-                                .setLaunchSingleTop(true)
-                                .setRestoreState(true)
-                                .setEnterAnim(0)
-                                .setExitAnim(0)
-                                .setPopEnterAnim(0)
-                                .setPopExitAnim(0)
-                                .setPopUpTo(
-                                    controller.graph.findStartDestination().id,
-                                    inclusive = false,
-                                    saveState = true,
+
+                    BackHandler(
+                        enabled = !isPushedFragmentVisible &&
+                            mainPageStack.isEmpty() &&
+                            activeRootTabId != R.id.navigation_download
+                    ) {
+                        selectRootTab(R.id.navigation_download)
+                    }
+
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // Recorded GPU backdrop layer containing wallpaper/background + live tabs + Browse stack
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                                .onGloballyPositioned { coords ->
+                                    backdropRootInWindow = coords.positionInWindow()
+                                }
+                                .drawWithContent {
+                                    backdropLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawLayer(backdropLayer)
+                                },
+                        ) {
+                            if (snapshot.wallpaperUri.isNotBlank()) {
+                                WallpaperBackdropOverlay(
+                                    wallpaperUri = snapshot.wallpaperUri,
+                                    blurLevel = snapshot.wallpaperBlur,
+                                    dimPercent = snapshot.wallpaperDim,
+                                    vignettePercent = snapshot.wallpaperVignette,
+                                    grainPercent = snapshot.wallpaperGrain,
+                                    performanceMode = snapshot.performanceMode,
+                                    glassBlurPercent = snapshot.glassBlurPercent,
                                 )
-                                .build()
-                            runCatching {
-                                controller.navigate(destinationId, null, options)
-                            }.onFailure {
-                                CrashLog.recordNonFatal(this@MainActivity, "NAV_TAB_SELECT", it)
+                            } else if (!snapshot.performanceMode && snapshot.glassBlurPercent > 0) {
+                                AmbientCrystalBackdrop(
+                                    blurPercent = snapshot.glassBlurPercent,
+                                    performanceMode = snapshot.performanceMode,
+                                )
                             }
-                        },
-                    )
+
+                            // Persistent root tabs: stay alive in composition, 0 draw & 0 touch when hidden
+                            visitedTabs.forEach { tabId ->
+                                key(tabId) {
+                                    val isTabActive = !isPushedFragmentVisible &&
+                                        mainPageStack.isEmpty() &&
+                                        activeRootTabId == tabId
+                                    val tabOwner = remember(tabId) { getOrCreateTabOwner(tabId) }
+                                    val tabAlpha by animateFloatAsState(
+                                        targetValue = if (isTabActive) 1f else 0f,
+                                        animationSpec = if (glassStyle.performanceMode) snap() else tween(110),
+                                        label = "RootTabAlpha_$tabId",
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .zIndex(if (isTabActive) 1f else 0f)
+                                            .layout { measurable, constraints ->
+                                                val placeable = measurable.measure(constraints)
+                                                layout(placeable.width, placeable.height) {
+                                                    if (tabAlpha > 0.005f) {
+                                                        placeable.placeRelative(0, 0)
+                                                    }
+                                                }
+                                            }
+                                            .graphicsLayer { alpha = tabAlpha },
+                                    ) {
+                                        CompositionLocalProvider(
+                                            LocalViewModelStoreOwner provides tabOwner,
+                                            LocalIsActiveRoute provides isTabActive,
+                                        ) {
+                                            RenderRootTab(tabId = tabId, onRecreate = { recreate() })
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Pushed Browse / MainPage stack rendered directly in Compose (zero Fragment black flash)
+                            mainPageStack.forEachIndexed { idx, entry ->
+                                key(entry.key) {
+                                    val isTop = !isPushedFragmentVisible && idx == mainPageStack.lastIndex
+                                    val entryOwner = remember(entry.key) { getOrCreateMainPageOwner(entry.key) }
+                                    DisposableEffect(entry.key) {
+                                        onDispose {
+                                            mainPageStoreOwners.remove(entry.key)?.viewModelStore?.clear()
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .zIndex(10f + idx),
+                                    ) {
+                                        CompositionLocalProvider(
+                                            LocalViewModelStoreOwner provides entryOwner,
+                                            LocalIsActiveRoute provides isTop,
+                                        ) {
+                                            val viewModel: MainPageViewModel2 = viewModel(
+                                                factory = MainPageViewModel2.provideFactory(entry.args)
+                                            )
+                                            val state by viewModel.state.collectAsStateWithLifecycle()
+                                            ObserveEffect(viewModel.effect) { effect ->
+                                                when (effect) {
+                                                    is MainPageEffect.ErrorLoading -> showToast(throwableToMessage(effect.error))
+                                                }
+                                            }
+                                            MainPageScreen(state, viewModel::onAction)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Pure-GPU floating crystal bottom navigation overlay
+                        if (!isBottomNavSuppressed) {
+                            val activeNavId = if (mainPageStack.isNotEmpty()) {
+                                R.id.navigation_mainpage
+                            } else {
+                                activeRootTabId
+                            }
+                            KototoroBottomNav(
+                                activeDestinationId = activeNavId,
+                                unreadUpdatesCount = unreadUpdatesCount,
+                                backdropLayer = backdropLayer,
+                                backdropRootInWindow = backdropRootInWindow,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                onSelectDestination = { destinationId ->
+                                    if (mainPageStack.isEmpty() && activeRootTabId == destinationId) {
+                                        return@KototoroBottomNav
+                                    }
+                                    selectRootTab(destinationId)
+                                },
+                            )
+                        }
+
+                        var nullableViewmodel by viewModel2
+                        nullableViewmodel?.let { viewModel ->
+                            val viewModelState by viewModel.state.collectAsState()
+                            MainActivityScreen.Content(
+                                state = viewModelState,
+                                onAction = viewModel::onAction,
+                                onDismissRequest = {
+                                    nullableViewmodel = null
+                                }
+                            )
+                        }
+
+                        var showLaunchSplash by remember { mutableStateOf(!hasPlayedLaunchSplash && !initialPushed) }
+                        if (showLaunchSplash) {
+                            NovelIntentLaunchSplash(
+                                onFinished = {
+                                    hasPlayedLaunchSplash = true
+                                    showLaunchSplash = false
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        findViewById<ComposeView>(R.id.compose_view)?.apply {
-            setContent {
-                CloudStreamThemeAppSettings(renderWallpaperBackdrop = false) {
-                    var nullableViewmodel by viewModel2
-                    nullableViewmodel?.let { viewModel ->
-                        val viewModelState by viewModel.state.collectAsState()
-                        MainActivityScreen.Content(
-                            state = viewModelState,
-                            onAction = viewModel::onAction,
-                            onDismissRequest = {
-                                nullableViewmodel = null
-                            }
-                        )
-                    }
-
-                    var showLaunchSplash by remember { mutableStateOf(!hasPlayedLaunchSplash) }
-                    if (showLaunchSplash) {
-                        NovelIntentLaunchSplash(
-                            onFinished = {
-                                hasPlayedLaunchSplash = true
-                                showLaunchSplash = false
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        //val navController = findNavController(R.id.nav_host_fragment)
-
-        //window.navigationBarColor = colorFromAttribute(R.attr.darkBackground)
         navOptions = NavOptions.Builder()
             .setLaunchSingleTop(true)
             .setEnterAnim(0)
@@ -757,162 +829,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .build()
-        /*
-                navView.setOnNavigationItemReselectedListener { item ->
-                    return@setOnNavigationItemReselectedListener
-                }*/
-        /*navView.setOnNavigationItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.navigation_homepage -> {
-                    navController.navigate(R.id.navigation_homepage, null, navOptions)
-                }
-
-                R.id.navigation_search -> {
-                    navController.navigate(R.id.navigation_search, null, navOptions)
-                }
-
-                R.id.navigation_download -> {
-                    navController.navigate(R.id.navigation_download, null, navOptions)
-                }
-
-                R.id.navigation_history -> {
-                    navController.navigate(R.id.navigation_history, null, navOptions)
-                }
-
-                R.id.navigation_settings -> {
-                    navController.navigate(R.id.navigation_settings, null, navOptions)
-                }
-            }
-            true
-        }*/
-
-        /*
-        observe(viewModel.readState) {
-            bottomPreviewBinding?.apply {
-                bookmark.setIconResource(if (it == ReadType.NONE) R.drawable.ic_baseline_bookmark_border_24 else R.drawable.ic_baseline_bookmark_24)
-                bookmark.setText(it.stringRes)
-            }
-        }
-
-        observe(viewModel.downloadState) { progressState ->
-            val hasDownload = progressState != null && progressState.progress > 0
-
-
-            bottomPreviewBinding?.downloadDeleteTrashFromResult?.apply {
-                isVisible = hasDownload
-                isClickable = hasDownload
-            }
-        }
-
-        observeNullable(viewModel.loadResponse) { resource ->
-            if (resource == null) {
-                bottomPreviewPopup.dismissSafe(this)
-                return@observeNullable
-            }
-            when (resource) {
-                is Resource.Failure -> {
-                    showToast(this, R.string.error_loading_novel)
-                    hidePreviewPopupDialog()
-                }
-
-                is Resource.Loading -> {
-                    showPreviewPopupDialog().apply {
-                        resultviewPreviewLoading.isVisible = true
-                        resultviewPreviewResult.isVisible = false
-                    }
-                }
-
-                is Resource.Success -> {
-                    val d = resource.value
-                    showPreviewPopupDialog().apply {
-                        downloadDeleteTrashFromResult.setOnClickListener {
-                            viewModel.deleteAlert()
-                        }
-
-                        bookmark.setOnClickListener { view ->
-                            view.popupMenu(
-                                ReadType.entries.map { it.prefValue to it.stringRes },
-                                selectedItemId = viewModel.readState.value?.prefValue
-                            ) {
-                                viewModel.bookmark(itemId)
-                            }
-                        }
-
-                        readMore.setOnClickListener {
-                            if (!d.isImported) {
-                                loadResult(d.url, viewModel.apiName)
-                                hidePreviewPopupDialog()
-                            }
-                        }
-
-                        readMore.isVisible =
-                            viewModel.apiName != IMPORT_SOURCE && viewModel.apiName != IMPORT_SOURCE_PDF
-                        bookmark.isVisible =
-                            viewModel.apiName != IMPORT_SOURCE && viewModel.apiName != IMPORT_SOURCE_PDF
-
-                        resultviewPreviewLoading.isVisible = false
-                        resultviewPreviewResult.isVisible = true
-
-                        resultviewPreviewPoster.apply {
-                            setImage(d.downloadImage())
-                            setOnClickListener {
-                                if (!d.isImported) {
-                                    loadResult(d.url, viewModel.apiName)
-                                    hidePreviewPopupDialog()
-                                }
-                            }
-                        }
-
-                        resultviewPreviewTitle.text = d.name
-
-                        resultviewPreviewMoreInfo.setOnClickListener {
-                            if (!d.isImported) {
-                                loadResult(d.url, viewModel.apiName)
-                                hidePreviewPopupDialog()
-                            }
-                        }
-
-                        resultviewPreviewDescription.text =
-                            d.synopsis?.html() ?: getString(R.string.no_data)
-
-                        resultviewPreviewDescription.setOnClickListener { view ->
-                            view.context?.let { ctx ->
-                                val builder: AlertDialog.Builder =
-                                    AlertDialog.Builder(ctx, R.style.AlertDialogCustom)
-                                builder.setMessage(d.synopsis.html())
-                                    .setTitle(d.name)
-                                    .show()
-                            }
-                        }
-
-                        d.rating?.let { rating ->
-                            resultviewPreviewMetaRating.text = getRating(rating)
-                            resultviewPreviewMetaRating.isVisible = true
-                        } ?: run {
-                            resultviewPreviewMetaRating.isVisible = false
-                        }
-
-                        resultviewPreviewMetaStatus.apply {
-                            val statusTxt = d.status?.resource?.let { getString(it) } ?: ""
-
-                            resultviewPreviewMetaStatus.text = statusTxt
-                            resultviewPreviewMetaStatus.isVisible = statusTxt.isNotBlank()
-                        }
-
-                        if (d is StreamResponse) {
-                            resultviewPreviewMetaChapters.text =
-                                "${d.data.size} ${getString(R.string.chapter_sort)}"
-                            resultviewPreviewMetaChapters.isVisible = d.data.isNotEmpty()
-                        } else {
-                            resultviewPreviewMetaChapters.isVisible = false
-                        }
-                    }
-                }
-            }
-        }*/
-
-        //navView.itemRippleColor =
-        //    ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.1f))
 
         mainBinding.root.post {
             runCatching {
@@ -923,7 +839,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }.onFailure { CrashLog.recordNonFatal(this, "STARTUP_API_SETTINGS", it) }
 
-            thread { // IDK, WARMUP OR SMTH, THIS WILL JUST REDUCE THE INITIAL LOADING TIME FOR DOWNLOADS, NO REAL USAGE, SEE @WARMUP
+            thread {
                 safe {
                     val keys = getKeys(DOWNLOAD_FOLDER)
                     for (k in keys) {
@@ -938,8 +854,6 @@ class MainActivity : AppCompatActivity() {
             if (!checkWrite()) {
                 safe { requestRW() }
             }
-            // Note that android can normally not request 2 permissions at once
-            // But storage permissions are not required for android 13, but notifications are
             requestNotificationsSafely()
 
             ioSafe {
@@ -953,6 +867,7 @@ class MainActivity : AppCompatActivity() {
                 test()
             }
         }
+
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -962,9 +877,6 @@ class MainActivity : AppCompatActivity() {
                     }
                     updateLocale()
 
-                    // If we don't disable we end up in a loop with default behavior calling
-                    // this callback as well, so we disable it, run default behavior,
-                    // then re-enable this callback so it can be used for next back press.
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
                     isEnabled = true
@@ -974,11 +886,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        rootTabStoreOwners.values.forEach { it.viewModelStore.clear() }
+        rootTabStoreOwners.clear()
+        mainPageStoreOwners.values.forEach { it.viewModelStore.clear() }
+        mainPageStoreOwners.clear()
         super.onDestroy()
     }
 
     fun test() {
-        // val response = app.get("https://ranobes.net/up/a-bored-lich/936969-1.html")
-        // println(response.text)
+    }
+}
+
+@Composable
+private fun RenderRootTab(
+    @IdRes tabId: Int,
+    onRecreate: () -> Unit,
+) {
+    when (tabId) {
+        R.id.navigation_download -> DownloadScreen.Content()
+        R.id.navigation_search -> SearchScreen.Content()
+        R.id.navigation_history -> HistoryScreen.Content()
+        R.id.navigation_updates -> UpdatesScreen.Content()
+        R.id.navigation_homepage -> HomeScreen.Content()
+        R.id.navigation_settings -> {
+            val locale by rememberAppSettings().ui.locale.collectPrefAsState()
+            LaunchedEffectSkipFirst(locale) {
+                onRecreate()
+            }
+            SettingScreen.Content()
+        }
     }
 }

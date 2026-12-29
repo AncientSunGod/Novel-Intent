@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisallowComposableCalls
@@ -25,13 +26,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.compose.RoundedShape
-import com.lagradost.cloudstream4.theme.LocalSharedInfiniteTransition
 
 @Composable
 fun Modifier.animatedOutline(width: Dp = 2.dp, defaultPalette: List<Color>): Modifier {
     val imageShape = RoundedShape()
+    val transition = rememberInfiniteTransition(label = "AnimatedOutline")
 
-    val rotation = LocalSharedInfiniteTransition.current.animateFloat(
+    val rotation = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -100,7 +101,8 @@ fun Modifier.gradientEffect(
         repeatMode = RepeatMode.Restart,
     ),
 ): Modifier {
-    val progress by LocalSharedInfiniteTransition.current.animateFloat(
+    val transition = rememberInfiniteTransition(label = "GradientEffect")
+    val progress by transition.animateFloat(
         initialValue = -1f,
         targetValue = 1f,
         animationSpec = animationSpec,

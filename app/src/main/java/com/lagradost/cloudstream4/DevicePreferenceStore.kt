@@ -1,9 +1,12 @@
 package com.lagradost.cloudstream4
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.preference.PreferenceManager
 import com.lagradost.quicknovel.ui.common.ChapterSortingMethodType
 import com.lagradost.quicknovel.ui.common.SortingMethodType
 import com.lagradost.quicknovel.util.Apis.Companion.apis
@@ -11,16 +14,205 @@ import com.mihon.common.preference.AndroidPreferenceStore
 import com.mihon.common.preference.PreferenceStore
 import com.mihon.common.preference.getEnum
 import kotlinx.collections.immutable.toPersistentHashSet
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+@Volatile
+private var cachedStoreAppContext: Context? = null
+
+@Volatile
+private var cachedPreferenceStore: AndroidPreferenceStore? = null
+
+@Volatile
+private var cachedAppSettings: AppSettings? = null
+
+private fun getCachedAppSettings(context: Context): AppSettings {
+    val appCtx = context.applicationContext ?: context
+    val existing = cachedAppSettings
+    if (existing != null && cachedStoreAppContext === appCtx) {
+        return existing
+    }
+    return synchronized(ThemeSettingsObserver) {
+        val doubleChecked = cachedAppSettings
+        if (doubleChecked != null && cachedStoreAppContext === appCtx) {
+            doubleChecked
+        } else {
+            val store = AndroidPreferenceStore(appCtx)
+            val settings = AppSettings(preferences = store)
+            cachedStoreAppContext = appCtx
+            cachedPreferenceStore = store
+            cachedAppSettings = settings
+            settings
+        }
+    }
+}
 
 @Composable
 fun rememberAppSettings(): AppSettings {
     val context = LocalContext.current
-    val value = remember(context) { AppSettings(context) }
-    return value
+    return remember(context.applicationContext ?: context) { getCachedAppSettings(context) }
 }
 
-fun AppSettings(context: Context): AppSettings {
-    return AppSettings(preferences = AndroidPreferenceStore(context))
+fun AppSettings(context: Context): AppSettings = getCachedAppSettings(context)
+
+@Immutable
+data class ThemeSettingsSnapshot(
+    val theme: String = "AmoledLight",
+    val primaryColor: String = "Normal",
+    val customAccentEnabled: Boolean = false,
+    val customAccentColor: Int = 0xFF3D50FA.toInt(),
+    val accentGradientEnabled: Boolean = false,
+    val accentGradientEndColor: Int = 0xFF00C2FF.toInt(),
+    val customNavSelectedEnabled: Boolean = false,
+    val customNavSelectedColor: Int = 0xFF3D50FA.toInt(),
+    val customBackgroundEnabled: Boolean = false,
+    val customBackgroundColor: Int = 0xFF111111.toInt(),
+    val customSurfaceEnabled: Boolean = false,
+    val customSurfaceColor: Int = 0xFF161616.toInt(),
+    val customTextEnabled: Boolean = false,
+    val customTextColor: Int = 0xFFE9EAEE.toInt(),
+    val lightGlareDim: Int = 0,
+    val glassOpacity: Int = 80,
+    val glassBlurPercent: Int = 55,
+    val glassBorderIntensity: Int = 14,
+    val glassCornerRadius: Int = 18,
+    val glassAccentGlow: Boolean = false,
+    val cardBorderStyle: String = "subtle",
+    val wallpaperUri: String = "",
+    val wallpaperBlur: Int = 0,
+    val wallpaperDim: Int = 35,
+    val wallpaperVignette: Int = 20,
+    val wallpaperGrain: Int = 0,
+    val navbarWidthDp: Int = 420,
+    val navBarStyle: String = "combined",
+    val appFontScalePercent: Int = 100,
+    val compactDensity: Boolean = false,
+    val performanceMode: Boolean = false,
+    val coverAuraGlow: Boolean = true,
+    val tactileResponse: Boolean = true,
+)
+
+/**
+ * Single SharedPreferences listener shared across all CloudStreamThemeAppSettings instances,
+ * replacing 32+ per-composition callbackFlow registrations.
+ */
+object ThemeSettingsObserver {
+    private val trackedKeys = setOf(
+        "theme_key",
+        "primary_color_key",
+        "custom_accent_enabled",
+        "custom_accent_color",
+        "accent_gradient_enabled",
+        "accent_gradient_end_color",
+        "custom_nav_selected_enabled",
+        "custom_nav_selected_color",
+        "custom_background_enabled",
+        "custom_background_color",
+        "custom_surface_enabled",
+        "custom_surface_color",
+        "custom_text_enabled",
+        "custom_text_color",
+        "light_glare_dim_percent",
+        "glass_opacity_percent",
+        "glass_blur_percent",
+        "glass_border_percent",
+        "glass_corner_radius_dp",
+        "glass_accent_glow",
+        "card_border_style",
+        "ui_wallpaper_uri",
+        "background_blur",
+        "background_dim",
+        "background_vignette",
+        "noise_texture_intensity",
+        "navbar_width",
+        "nav_bar_style",
+        "app_font_scale",
+        "compact_layout_density",
+        "performance_mode_enabled",
+        "cover_aura_glow",
+        "library_tactile_response_enabled",
+    )
+
+    @Volatile
+    private var observedPrefs: SharedPreferences? = null
+
+    @Volatile
+    private var stateFlow: MutableStateFlow<ThemeSettingsSnapshot>? = null
+
+    // Keep strong reference because SharedPreferences stores listeners in a WeakHashMap.
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == null || key in trackedKeys) {
+            stateFlow?.value = readSnapshot(prefs)
+        }
+    }
+
+    fun flow(context: Context): StateFlow<ThemeSettingsSnapshot> {
+        val appCtx = context.applicationContext ?: context
+        val prefs = PreferenceManager.getDefaultSharedPreferences(appCtx)
+        val existing = stateFlow
+        if (existing != null && observedPrefs === prefs) {
+            return existing.asStateFlow()
+        }
+        return synchronized(this) {
+            val current = stateFlow
+            if (current != null && observedPrefs === prefs) {
+                current.asStateFlow()
+            } else {
+                observedPrefs?.unregisterOnSharedPreferenceChangeListener(listener)
+                val next = MutableStateFlow(readSnapshot(prefs))
+                observedPrefs = prefs
+                stateFlow = next
+                prefs.registerOnSharedPreferenceChangeListener(listener)
+                next.asStateFlow()
+            }
+        }
+    }
+
+    private fun readSnapshot(prefs: SharedPreferences): ThemeSettingsSnapshot {
+        fun str(key: String, def: String): String =
+            runCatching { prefs.getString(key, def) }.getOrNull() ?: def
+        fun int(key: String, def: Int): Int =
+            runCatching { prefs.getInt(key, def) }.getOrDefault(def)
+        fun bool(key: String, def: Boolean): Boolean =
+            runCatching { prefs.getBoolean(key, def) }.getOrDefault(def)
+
+        return ThemeSettingsSnapshot(
+            theme = str("theme_key", "AmoledLight"),
+            primaryColor = str("primary_color_key", "Normal"),
+            customAccentEnabled = bool("custom_accent_enabled", false),
+            customAccentColor = int("custom_accent_color", 0xFF3D50FA.toInt()),
+            accentGradientEnabled = bool("accent_gradient_enabled", false),
+            accentGradientEndColor = int("accent_gradient_end_color", 0xFF00C2FF.toInt()),
+            customNavSelectedEnabled = bool("custom_nav_selected_enabled", false),
+            customNavSelectedColor = int("custom_nav_selected_color", 0xFF3D50FA.toInt()),
+            customBackgroundEnabled = bool("custom_background_enabled", false),
+            customBackgroundColor = int("custom_background_color", 0xFF111111.toInt()),
+            customSurfaceEnabled = bool("custom_surface_enabled", false),
+            customSurfaceColor = int("custom_surface_color", 0xFF161616.toInt()),
+            customTextEnabled = bool("custom_text_enabled", false),
+            customTextColor = int("custom_text_color", 0xFFE9EAEE.toInt()),
+            lightGlareDim = int("light_glare_dim_percent", 0),
+            glassOpacity = int("glass_opacity_percent", 80),
+            glassBlurPercent = int("glass_blur_percent", 55),
+            glassBorderIntensity = int("glass_border_percent", 14),
+            glassCornerRadius = int("glass_corner_radius_dp", 18),
+            glassAccentGlow = bool("glass_accent_glow", false),
+            cardBorderStyle = str("card_border_style", "subtle"),
+            wallpaperUri = str("ui_wallpaper_uri", ""),
+            wallpaperBlur = int("background_blur", 0),
+            wallpaperDim = int("background_dim", 35),
+            wallpaperVignette = int("background_vignette", 20),
+            wallpaperGrain = int("noise_texture_intensity", 0),
+            navbarWidthDp = int("navbar_width", 420),
+            navBarStyle = str("nav_bar_style", "combined"),
+            appFontScalePercent = int("app_font_scale", 100),
+            compactDensity = bool("compact_layout_density", false),
+            performanceMode = bool("performance_mode_enabled", false),
+            coverAuraGlow = bool("cover_aura_glow", true),
+            tactileResponse = bool("library_tactile_response_enabled", true),
+        )
+    }
 }
 
 /**

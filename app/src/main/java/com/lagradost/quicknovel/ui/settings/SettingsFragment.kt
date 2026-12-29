@@ -15,6 +15,7 @@ import androidx.core.content.edit
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream4.BaseComposeFragment
+import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.quicknovel.APIRepository.Companion.providersActive
 import com.lagradost.quicknovel.R
 import com.lagradost.quicknovel.compose.LaunchedEffectSkipFirst
@@ -22,18 +23,13 @@ import com.lagradost.quicknovel.util.Apis.Companion.apis
 import com.lagradost.quicknovel.util.Apis.Companion.getApiSettings
 import com.lagradost.quicknovel.util.SingleSelectionHelper.showMultiDialog
 import com.lagradost.quicknovel.util.SubtitleHelper
-import com.mihon.common.preference.AndroidPreferenceStore
 import com.mihon.presentation.settings.SearchableSettings
 import com.mihon.presentation.settings.collectAsState
 
 class SettingsFragment : BaseComposeFragment(), SearchableSettings by SettingScreen {
     @Composable
     override fun Content() {
-        val store = AndroidPreferenceStore(LocalContext.current)
-        val locale by store.getString(
-            stringResource(R.string.locale_key),
-            "en",
-        ).collectAsState()
+        val locale by rememberAppSettings().ui.locale.collectAsState()
 
         //val context = LocalContext.current
         //val scope = currentRecomposeScope

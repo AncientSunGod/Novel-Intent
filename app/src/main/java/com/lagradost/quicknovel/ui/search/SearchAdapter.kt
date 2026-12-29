@@ -1,7 +1,6 @@
 package com.lagradost.quicknovel.ui.search
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.lagradost.quicknovel.SearchResponse
@@ -51,7 +50,6 @@ class SearchAdapter(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     coverHeight
                 )
-                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 setImage(item.image)
 
                 setOnClickListener {

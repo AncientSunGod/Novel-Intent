@@ -11,17 +11,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import com.lagradost.cloudstream4.rememberAppSettings
+import com.lagradost.cloudstream4.ThemeSettingsObserver
 import com.lagradost.cloudstream4.theme.CloudStreamTheme
 import com.lagradost.cloudstream4.theme.perfToColor
 import com.lagradost.cloudstream4.theme.perfToMode
 import com.mihon.presentation.LocalBackPress
-import com.mihon.presentation.settings.collectAsState
+
+/** True when the composable destination is the active, foreground route. */
+val LocalIsActiveRoute = staticCompositionLocalOf { true }
 
 /** Backwards compatible fragment for compose, before we switch entirely to compose navigation */
 fun Screen.createComposeView(
@@ -45,67 +51,39 @@ fun CloudStreamThemeAppSettings(
     renderWallpaperBackdrop: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val settings = rememberAppSettings()
-    val mode by settings.ui.theme.collectAsState()
-    val primaryColor by settings.ui.primaryColor.collectAsState()
-    val customAccentEnabled by settings.ui.customAccentEnabled.collectAsState()
-    val customAccentColor by settings.ui.customAccentColor.collectAsState()
-    val accentGradientEnabled by settings.ui.accentGradientEnabled.collectAsState()
-    val accentGradientEndColor by settings.ui.accentGradientEndColor.collectAsState()
-    val customNavSelectedEnabled by settings.ui.customNavSelectedEnabled.collectAsState()
-    val customNavSelectedColor by settings.ui.customNavSelectedColor.collectAsState()
-    val customBgEnabled by settings.ui.customBackgroundEnabled.collectAsState()
-    val customBgColor by settings.ui.customBackgroundColor.collectAsState()
-    val customSurfaceEnabled by settings.ui.customSurfaceEnabled.collectAsState()
-    val customSurfaceColor by settings.ui.customSurfaceColor.collectAsState()
-    val customTextEnabled by settings.ui.customTextEnabled.collectAsState()
-    val customTextColor by settings.ui.customTextColor.collectAsState()
-    val lightGlareDim by settings.ui.lightGlareDim.collectAsState()
-    val glassOpacity by settings.ui.glassOpacity.collectAsState()
-    val glassBlurPercent by settings.ui.glassBlurPercent.collectAsState()
-    val glassBorder by settings.ui.glassBorderIntensity.collectAsState()
-    val glassRadius by settings.ui.glassCornerRadius.collectAsState()
-    val glassGlow by settings.ui.glassAccentGlow.collectAsState()
-    val cardBorderStyle by settings.ui.cardBorderStyle.collectAsState()
-    val compactDensity by settings.ui.compactDensity.collectAsState()
-    val performanceMode by settings.ui.performanceMode.collectAsState()
-    val coverAuraGlow by settings.ui.coverAuraGlow.collectAsState()
-    val tactileResponse by settings.ui.tactileResponse.collectAsState()
-    val appFontScalePercent by settings.ui.appFontScalePercent.collectAsState()
-    val navBarStyle by settings.ui.navBarStyle.collectAsState()
-    val wallpaperUri by settings.ui.wallpaperUri.collectAsState()
-    val wallpaperBlur by settings.ui.wallpaperBlur.collectAsState()
-    val wallpaperDim by settings.ui.wallpaperDim.collectAsState()
-    val wallpaperVignette by settings.ui.wallpaperVignette.collectAsState()
-    val wallpaperGrain by settings.ui.wallpaperGrain.collectAsState()
+    val context = LocalContext.current
+    val settingsFlow = remember(context.applicationContext ?: context) {
+        ThemeSettingsObserver.flow(context)
+    }
+    val snapshot by settingsFlow.collectAsState()
 
-    val hasWallpaper = wallpaperUri.isNotBlank()
+    val hasWallpaper = snapshot.wallpaperUri.isNotBlank()
 
     CloudStreamTheme(
-        mode = perfToMode(mode),
-        primaryColor = perfToColor(primaryColor),
-        customAccent = if (customAccentEnabled) Color(customAccentColor) else null,
-        customBackground = if (customBgEnabled) Color(customBgColor) else null,
-        customSurface = if (customSurfaceEnabled) Color(customSurfaceColor) else null,
-        customText = if (customTextEnabled) Color(customTextColor) else null,
-        lightGlareDimPercent = lightGlareDim,
+        mode = perfToMode(snapshot.theme),
+        primaryColor = perfToColor(snapshot.primaryColor),
+        customAccent = if (snapshot.customAccentEnabled) Color(snapshot.customAccentColor) else null,
+        customBackground = if (snapshot.customBackgroundEnabled) Color(snapshot.customBackgroundColor) else null,
+        customSurface = if (snapshot.customSurfaceEnabled) Color(snapshot.customSurfaceColor) else null,
+        customText = if (snapshot.customTextEnabled) Color(snapshot.customTextColor) else null,
+        lightGlareDimPercent = snapshot.lightGlareDim,
         glassStyle = GlassStyleConfig(
-            cornerRadiusDp = glassRadius.coerceIn(8, 28),
-            containerAlpha = (glassOpacity.coerceIn(40, 98)) / 100f,
-            glassBlurPercent = glassBlurPercent.coerceIn(0, 100),
-            borderAlpha = (glassBorder.coerceIn(0, 40)) / 100f,
-            accentGlow = glassGlow,
-            compactDensity = compactDensity,
-            borderStyle = cardBorderStyle,
-            performanceMode = performanceMode,
-            coverAuraGlow = coverAuraGlow,
-            tactileResponse = tactileResponse,
-            accentGradientEnabled = accentGradientEnabled,
-            accentGradientEndColor = if (accentGradientEnabled) Color(accentGradientEndColor) else Color.Unspecified,
-            navSelectedColor = if (customNavSelectedEnabled) Color(customNavSelectedColor) else Color.Unspecified,
-            fontScalePercent = appFontScalePercent.coerceIn(85, 125),
+            cornerRadiusDp = snapshot.glassCornerRadius.coerceIn(8, 28),
+            containerAlpha = (snapshot.glassOpacity.coerceIn(40, 98)) / 100f,
+            glassBlurPercent = snapshot.glassBlurPercent.coerceIn(0, 100),
+            borderAlpha = (snapshot.glassBorderIntensity.coerceIn(0, 40)) / 100f,
+            accentGlow = snapshot.glassAccentGlow,
+            compactDensity = snapshot.compactDensity,
+            borderStyle = snapshot.cardBorderStyle,
+            performanceMode = snapshot.performanceMode,
+            coverAuraGlow = snapshot.coverAuraGlow,
+            tactileResponse = snapshot.tactileResponse,
+            accentGradientEnabled = snapshot.accentGradientEnabled,
+            accentGradientEndColor = if (snapshot.accentGradientEnabled) Color(snapshot.accentGradientEndColor) else Color.Unspecified,
+            navSelectedColor = if (snapshot.customNavSelectedEnabled) Color(snapshot.customNavSelectedColor) else Color.Unspecified,
+            fontScalePercent = snapshot.appFontScalePercent.coerceIn(85, 125),
             hasWallpaper = hasWallpaper,
-            navBarStyle = navBarStyle,
+            navBarStyle = snapshot.navBarStyle,
         ),
     ) {
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -116,25 +94,25 @@ fun CloudStreamThemeAppSettings(
             if (renderWallpaperBackdrop && hasWallpaper) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     WallpaperBackdropOverlay(
-                        wallpaperUri = wallpaperUri,
-                        blurLevel = wallpaperBlur,
-                        dimPercent = wallpaperDim,
-                        vignettePercent = wallpaperVignette,
-                        grainPercent = wallpaperGrain,
-                        performanceMode = performanceMode,
-                        glassBlurPercent = glassBlurPercent,
+                        wallpaperUri = snapshot.wallpaperUri,
+                        blurLevel = snapshot.wallpaperBlur,
+                        dimPercent = snapshot.wallpaperDim,
+                        vignettePercent = snapshot.wallpaperVignette,
+                        grainPercent = snapshot.wallpaperGrain,
+                        performanceMode = snapshot.performanceMode,
+                        glassBlurPercent = snapshot.glassBlurPercent,
                     )
                     content()
                 }
-            } else if (renderWallpaperBackdrop && !performanceMode && glassBlurPercent > 0) {
+            } else if (renderWallpaperBackdrop && !snapshot.performanceMode && snapshot.glassBlurPercent > 0) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background),
                 ) {
                     AmbientCrystalBackdrop(
-                        blurPercent = glassBlurPercent,
-                        performanceMode = performanceMode,
+                        blurPercent = snapshot.glassBlurPercent,
+                        performanceMode = snapshot.performanceMode,
                     )
                     content()
                 }

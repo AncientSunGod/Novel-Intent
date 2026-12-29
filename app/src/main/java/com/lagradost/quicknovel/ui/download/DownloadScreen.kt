@@ -103,12 +103,12 @@ import com.lagradost.cloudstream4.compose.CrystalDropdownMenu
 import com.lagradost.cloudstream4.compose.EnableDialogWindowBlur
 import com.lagradost.cloudstream4.compose.GlassCardShape
 import com.lagradost.cloudstream4.compose.LocalGlassStyle
+import com.lagradost.cloudstream4.compose.LocalIsActiveRoute
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.PosterShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
 import com.lagradost.cloudstream4.compose.WhiteButton
-import com.lagradost.cloudstream4.compose.applyBlurCompat
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
 import com.lagradost.cloudstream4.compose.interactiveFrostTouch
@@ -159,7 +159,8 @@ fun DownloadScreen(
     state: DownloadPageState,
     onAction: (DownloadPageAction) -> Unit
 ) {
-    BackHandler(enabled = state.selectionMode) {
+    val isActive = LocalIsActiveRoute.current
+    BackHandler(enabled = isActive && state.selectionMode) {
         onAction(DownloadPageAction.ExitSelectionMode)
     }
 
@@ -200,8 +201,8 @@ fun DownloadScreen(
         state.neoNexusPacks.firstOrNull { it.id == id }
     }
 
-    DisposableEffect(activeNeoNexusPack != null) {
-        val shouldHide = activeNeoNexusPack != null
+    DisposableEffect(isActive, activeNeoNexusPack != null) {
+        val shouldHide = isActive && activeNeoNexusPack != null
         MainActivity.setBottomNavSuppressed(shouldHide)
         onDispose {
             if (shouldHide) {

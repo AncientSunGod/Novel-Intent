@@ -62,6 +62,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import com.lagradost.cloudstream4.compose.Colors
+import com.lagradost.cloudstream4.compose.LocalIsActiveRoute
 import com.lagradost.cloudstream4.compose.SingleSelectDialog
 import com.lagradost.cloudstream4.compose.crystalDialogContainerColor
 import com.lagradost.cloudstream4.compose.glassPressScale
@@ -117,7 +118,7 @@ fun MainScreenDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainPageScreen(state: MainPageState, action: (MainPageAction) -> Unit) {
-    if (state.openQuery) {
+    if (state.openQuery && LocalIsActiveRoute.current) {
         BackHandler {
             action(MainPageAction.Back)
         }

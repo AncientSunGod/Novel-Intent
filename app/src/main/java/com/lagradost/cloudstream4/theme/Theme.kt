@@ -1,16 +1,12 @@
 package com.lagradost.cloudstream4.theme
 
-import androidx.compose.animation.core.InfiniteTransition
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -133,16 +129,6 @@ private fun CloudStreamColorScheme.toMaterial3ColorScheme(): androidx.compose.ma
     }
 }
 
-internal val LocalSharedInfiniteTransition = staticCompositionLocalOf<InfiniteTransition> { throw NotImplementedError() }
-
-/**
- * Global synchronized animation, so many items in e.g. a LazyList can animate at the same time,
- * even if they appeared at different times
- * */
-@Composable
-@ReadOnlyComposable
-fun MaterialTheme.infiniteSharedTransition() = LocalSharedInfiniteTransition.current
-
 @Composable
 fun CloudStreamPreviewTheme(content: @Composable () -> Unit) {
     CloudStreamTheme(content = content)
@@ -202,11 +188,9 @@ fun CloudStreamTheme(
             baseScheme
         }
     }
-    val globalTransition = rememberInfiniteTransition(label = "GlobalSharedTransition")
     val scaledTypography = AppFont.typographyForScale(glassStyle.fontScalePercent)
     // We do not provide csColors as a global, because people should use MaterialTheme directly instead
     CompositionLocalProvider(
-        LocalSharedInfiniteTransition provides globalTransition,
         LocalGlassStyle provides glassStyle,
     ) {
         MaterialTheme(

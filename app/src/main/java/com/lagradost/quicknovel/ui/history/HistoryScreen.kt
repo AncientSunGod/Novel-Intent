@@ -61,6 +61,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.ripple
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.compose.ActionDialog
+import com.lagradost.cloudstream4.compose.LocalIsActiveRoute
 import com.lagradost.cloudstream4.compose.OvalRowShape
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.SinglePairSelectDialog
@@ -102,8 +103,11 @@ fun HistoryScreen(
     state: HistoryState,
     action: (HistoryAction) -> Unit
 ) {
-    LaunchedEffect(Unit) {
-        action(Refresh)
+    val isActive = LocalIsActiveRoute.current
+    LaunchedEffect(isActive) {
+        if (isActive) {
+            action(Refresh)
+        }
     }
 
     val searchAction = remember<(SearchResponseAction) -> Unit> {

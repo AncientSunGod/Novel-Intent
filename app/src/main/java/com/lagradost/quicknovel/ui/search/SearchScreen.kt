@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lagradost.cloudstream4.compose.LocalIsActiveRoute
 import com.lagradost.cloudstream4.compose.MultiSelectDialog
 import com.lagradost.cloudstream4.compose.PillShape
 import com.lagradost.cloudstream4.compose.Screen
@@ -148,7 +149,7 @@ object SearchScreen : Screen {
 @Composable
 fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
     ShowDialog(state.allApis, state.filterLanguages, state.isConfigureShow, action)
-    BackHandler(state.isQueryOpen) {
+    BackHandler(LocalIsActiveRoute.current && state.isQueryOpen) {
         action(HomeAction.CloseQuery)
     }
 

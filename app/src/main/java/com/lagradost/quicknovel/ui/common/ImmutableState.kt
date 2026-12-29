@@ -313,20 +313,20 @@ data class ImmutableSearchResponse(
         get() = @Composable {
             val context = LocalContext.current
             remember(context, posterUrl, posterHeaders) {
-                ImageRequest(context, radius = 100, sample = 3)
+                ImageRequest(context, radius = 16, sampleScale = 0.28f)
             }
         }
 
     fun ImageRequest(
         context: Context,
         radius: Int = 0,
-        sample: Int = 3,
+        sampleScale: Float = 0.28f,
         fullResolution: Boolean = false,
     ): ImageRequest {
         val transformations = if (radius > 0) listOf(
             BlurTransformation(
-                scale = sample.toFloat(),
-                radius = radius
+                scale = sampleScale.coerceIn(0.12f, 1.0f),
+                radius = radius.coerceIn(1, 25)
             )
         ) else emptyList()
 
