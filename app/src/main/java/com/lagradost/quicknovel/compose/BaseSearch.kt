@@ -157,11 +157,6 @@ fun RootBaseSearchBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .liquidGlass(
-                shape = searchShape,
-                containerAlpha = glassAlpha,
-                borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
-            )
             .semantics { traversalIndex = 0f },
         colors = SearchBarColors(
             containerColor = if (containerColor == Color.Transparent) {
@@ -185,6 +180,13 @@ fun RootBaseSearchBar(
         inputField = {
             val currentQuery = textFieldState.text.toString()
             SearchBarDefaults.InputField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(
+                        shape = searchShape,
+                        containerAlpha = glassAlpha,
+                        borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
+                    ),
                 query = currentQuery,
                 onQueryChange = {
                     textFieldState.edit { replace(0, length, it) }

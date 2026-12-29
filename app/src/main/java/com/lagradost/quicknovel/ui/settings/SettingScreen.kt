@@ -2080,6 +2080,7 @@ object SettingScreen : SearchableSettings {
                             "pill" to "Expanding Pill (Drag Pill)",
                             "lens" to "Transparent Glass Lens",
                             "combined" to "Combined (Pill + Glass Lens)",
+                            "classic" to "Classic Single Pill (Previous Bar)",
                         ),
                     ),
                     Preference.PreferenceItem.SliderPreference(

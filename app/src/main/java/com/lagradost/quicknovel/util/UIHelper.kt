@@ -406,10 +406,11 @@ object UIHelper {
             this?.dispose()
             return false
         }
+        val safeScale = if (sample >= 1) (1f / sample.toFloat()).coerceIn(0.12f, 0.5f) else 0.28f
         val transformations = if (radius > 0) listOf(
             BlurTransformation(
-                scale = sample.toFloat(),
-                radius = radius
+                scale = safeScale,
+                radius = radius.coerceIn(1, 25)
             )
         ) else emptyList()
 

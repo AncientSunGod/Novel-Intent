@@ -1634,7 +1634,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             return
         }
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastBackdropCaptureMs < 120L) {
+        if (!force && now - lastBackdropCaptureMs < 200L) {
             return
         }
         lastBackdropCaptureMs = now
@@ -1662,24 +1662,24 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         val blurEnabled = !uiPrefs.performanceMode.get() && blurPercent > 0
         val opacityPercent = uiPrefs.glassOpacity.get().coerceIn(25, 95)
         val alphaFraction = if (exp && blurEnabled) {
-            // Zangetsu translucent frosted glass: clearly lets blurred novel text shine through
-            (0.34f + (opacityPercent / 100f) * 0.26f).coerceIn(0.38f, 0.60f)
+            // Crisp clear wet-crystal tint without milky white smokescreen
+            (0.24f + (opacityPercent / 100f) * 0.22f).coerceIn(0.26f, 0.46f)
         } else if (blurEnabled) {
-            (0.60f + (opacityPercent / 100f) * 0.28f).coerceIn(0.64f, 0.88f)
+            (0.48f + (opacityPercent / 100f) * 0.26f).coerceIn(0.50f, 0.74f)
         } else {
-            (0.78f + (opacityPercent / 100f) * 0.18f).coerceIn(0.84f, 0.96f)
+            (0.76f + (opacityPercent / 100f) * 0.18f).coerceIn(0.80f, 0.94f)
         }
 
         val pageAlignedSurface = if (exp) {
             if (isLightPage) {
-                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFFAF9F7.toInt(), 0.56f)
+                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF4F4F2.toInt(), 0.24f)
             } else {
-                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF18181B.toInt(), 0.50f)
+                androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF0E0E10.toInt(), 0.34f)
             }
         } else if (isLightPage) {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF5F5F4.toInt(), 0.56f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFFF5F5F4.toInt(), 0.32f)
         } else {
-            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF161618.toInt(), 0.56f)
+            androidx.core.graphics.ColorUtils.blendARGB(bgColor, 0xFF121214.toInt(), 0.40f)
         }
         val baseSurface = if (uiPrefs.customSurfaceEnabled.get()) {
             androidx.core.graphics.ColorUtils.blendARGB(pageAlignedSurface, uiPrefs.customSurfaceColor.get(), 0.62f)
@@ -1689,14 +1689,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         val isSurfaceLight = androidx.core.graphics.ColorUtils.calculateLuminance(baseSurface) > 0.42
         val glassFill = androidx.core.graphics.ColorUtils.setAlphaComponent(
             baseSurface,
-            (alphaFraction * 255f).roundToInt().coerceIn(if (exp && blurEnabled) 96 else 158, 245),
+            (alphaFraction * 255f).roundToInt().coerceIn(if (exp && blurEnabled) 66 else 128, 240),
         )
         val topHighlightColor = if (exp) {
-            if (isSurfaceLight) 0x8AFFFFFF.toInt() else 0x42FFFFFF
+            if (isSurfaceLight) 0x36FFFFFF else 0x22FFFFFF
         } else {
-            if (isSurfaceLight) 0x52FFFFFF else 0x26FFFFFF
+            if (isSurfaceLight) 0x28FFFFFF else 0x1AFFFFFF
         }
-        val bottomTintColor = if (isSurfaceLight) 0x14000000 else 0x24000000
+        val bottomTintColor = if (isSurfaceLight) 0x10000000 else 0x1C000000
 
         val borderStyle = uiPrefs.cardBorderStyle.get()
         val borderAlpha = (uiPrefs.glassBorderIntensity.get().coerceIn(0, 45) / 100f)
@@ -1729,9 +1729,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             uiPrefs.glassCornerRadius.get().coerceIn(8, 28).toPx.toFloat()
         }
         val blurRadiusSteps = if (exp) {
-            ((blurPercent / 100f) * 12f).roundToInt().coerceIn(4, 14)
+            ((blurPercent / 100f) * 6f).roundToInt().coerceIn(2, 6)
         } else {
-            ((blurPercent / 100f) * 10f).roundToInt().coerceIn(2, 11)
+            ((blurPercent / 100f) * 5f).roundToInt().coerceIn(2, 5)
         }
 
         val topDrawable = (topFrostedDrawable ?: FrostedPanelDrawable(
@@ -2034,10 +2034,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             val sheenLayer = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
-                    androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, if (palette.isLight) 84 else 38),
-                    androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, if (palette.isLight) 28 else 18),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, if (palette.isLight) 34 else 18),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(Color.WHITE, if (palette.isLight) 12 else 8),
                     Color.TRANSPARENT,
-                    androidx.core.graphics.ColorUtils.setAlphaComponent(palette.accentColor, 18),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(palette.accentColor, 14),
                 ),
             ).apply {
                 shape = GradientDrawable.RECTANGLE
@@ -2051,7 +2051,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     1.toPx,
                     androidx.core.graphics.ColorUtils.setAlphaComponent(
                         Color.WHITE,
-                        if (palette.isLight) 168 else 102,
+                        if (palette.isLight) 112 else 78,
                     ),
                 )
             }

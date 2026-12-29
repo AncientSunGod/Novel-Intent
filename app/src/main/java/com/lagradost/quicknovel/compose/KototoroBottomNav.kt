@@ -162,7 +162,8 @@ fun KototoroBottomNav(
     backdropLayer: GraphicsLayer? = null,
     backdropRootInWindow: Offset = Offset.Zero,
 ) {
-    if (ExperimentalCrystalGlass.ENABLED) {
+    val glassStyle = LocalGlassStyle.current
+    if (ExperimentalCrystalGlass.ENABLED && glassStyle.navBarStyle != "classic") {
         NeoQnCrystalBottomNav(
             activeDestinationId = activeDestinationId,
             onSelectDestination = onSelectDestination,
@@ -177,6 +178,8 @@ fun KototoroBottomNav(
             onSelectDestination = onSelectDestination,
             modifier = modifier,
             unreadUpdatesCount = unreadUpdatesCount,
+            backdropLayer = backdropLayer,
+            backdropRootInWindow = backdropRootInWindow,
         )
     }
 }
@@ -185,8 +188,8 @@ fun KototoroBottomNav(
  * Pure-GPU NeoQN-structured crystal bottom navigation bar:
  * - Zero software `View.draw(Canvas)`, zero `ViewTreeObserver` polling, zero CPU blur loops.
  * - Directly draws the live GPU [GraphicsLayer] recorded from the underlying root content Box
- *   and applies a cached HWUI `RenderEffect` blur + 1.55x vibrancy matrix on API 31+.
- * - Supports all 3 `navBarStyle` modes (`"pill"`, `"lens"`, `"combined"`).
+ *   and applies a cached HWUI `RenderEffect` blur + vibrancy matrix on API 31+.
+ * - Supports all 4 `navBarStyle` modes (`"pill"`, `"lens"`, `"combined"`, `"classic"`).
  * - Displays the bold rounded-square squircle lens (64x58dp, 17dp radius) ONLY while actively
  *   dragging, with single-pass AGSL `uContents` refraction on API 33+.
  */
@@ -407,6 +410,7 @@ private fun NeoQnCrystalBottomNav(
                         modifier = Modifier
                             .matchParentSize()
                             .graphicsLayer {
+                                clip = true
                                 if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
                                     renderEffect = cachedBackdropEffect
                                 }
@@ -440,9 +444,9 @@ private fun NeoQnCrystalBottomNav(
                                 drawRoundRect(
                                     brush = Brush.linearGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.18f else 0.030f),
+                                            Color.White.copy(alpha = if (isLightSurface) 0.10f else 0.025f),
                                             Color.Transparent,
-                                            Color.White.copy(alpha = if (isLightSurface) 0.06f else 0.015f),
+                                            Color.White.copy(alpha = if (isLightSurface) 0.03f else 0.012f),
                                         ),
                                         start = Offset(0f, 0f),
                                         end = Offset(size.width, size.height),
@@ -452,21 +456,21 @@ private fun NeoQnCrystalBottomNav(
                                 drawRoundRect(
                                     brush = Brush.verticalGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.26f else 0.065f),
+                                            Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.055f),
                                             Color.Transparent,
                                         ),
                                         startY = 0f,
-                                        endY = size.height * 0.20f,
+                                        endY = size.height * 0.18f,
                                     ),
                                     cornerRadius = CornerRadius(corner, corner),
                                 )
                                 drawRoundRect(
                                     brush = Brush.linearGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.85f else 0.50f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.32f else 0.14f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.22f else 0.09f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.64f else 0.36f),
+                                            Color.White.copy(alpha = if (isLightSurface) 0.72f else 0.46f),
+                                            Color.White.copy(alpha = if (isLightSurface) 0.24f else 0.12f),
+                                            Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.08f),
+                                            Color.White.copy(alpha = if (isLightSurface) 0.54f else 0.34f),
                                         ),
                                         start = Offset(0f, 0f),
                                         end = Offset(size.width, size.height),
@@ -842,6 +846,7 @@ private fun NeoQnCrystalBottomNav(
                         modifier = Modifier
                             .matchParentSize()
                             .graphicsLayer {
+                                clip = true
                                 if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
                                     renderEffect = cachedBackdropEffect
                                 }
@@ -1012,6 +1017,7 @@ private fun NeoQnCrystalBottomNav(
                             modifier = Modifier
                                 .matchParentSize()
                                 .graphicsLayer {
+                                    clip = true
                                     if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
                                         renderEffect = cachedBackdropEffect
                                     }
@@ -1159,8 +1165,8 @@ private fun NeoQnCrystalBottomNav(
 }
 
 /**
- * Legacy single-pill 5-tab navigation bar preserved verbatim for instant 1-line rollback
- * via [ExperimentalCrystalGlass.ENABLED] = false.
+ * Classic single-pill 5-tab navigation bar (the app's previous bottom bar) selectable via
+ * `navBarStyle == "classic"` or as fallback when [ExperimentalCrystalGlass.ENABLED] is false.
  */
 @Composable
 private fun KototoroBottomNavLegacy(
@@ -1168,6 +1174,8 @@ private fun KototoroBottomNavLegacy(
     onSelectDestination: (Int) -> Unit,
     modifier: Modifier = Modifier,
     unreadUpdatesCount: Int = 0,
+    backdropLayer: GraphicsLayer? = null,
+    backdropRootInWindow: Offset = Offset.Zero,
 ) {
     val settings = rememberAppSettings()
     val glassStyle = LocalGlassStyle.current
@@ -1183,17 +1191,35 @@ private fun KototoroBottomNavLegacy(
     } else {
         MaterialTheme.colorScheme.primary
     }
-    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
+    val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val inactiveColor = if (isLightSurface) {
+        Color(0xFF18181B).copy(alpha = 0.78f)
+    } else {
+        Color.White.copy(alpha = 0.80f)
+    }
 
     val dockShape = CircleShape
     val pillShape = CircleShape
 
-    val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.08f
-    val dockAlpha = if (glassStyle.hasWallpaper) {
-        (glassStyle.containerAlpha * 0.48f + blurBoost).coerceIn(0.22f, 0.56f)
-    } else {
-        (glassStyle.containerAlpha * 0.78f + blurBoost * 0.5f).coerceIn(0.44f, 0.86f)
+    val blurPercent = glassStyle.glassBlurPercent.coerceIn(0, 100)
+    val blurRadiusDp = if (blurPercent <= 0) 0f else ((blurPercent / 100f) * 4.5f + 1.5f).coerceIn(1.5f, 6.0f)
+    val blurRadiusPx = with(density) { blurRadiusDp.dp.toPx() }
+    val hasLiveGpuBackdrop = backdropLayer != null && !glassStyle.performanceMode
+    val cachedBackdropEffect: RenderEffect? = remember(blurRadiusPx, glassStyle.performanceMode) {
+        if (!glassStyle.performanceMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            LiquidGlassGpu.createBackdropBlurRenderEffect(blurRadiusPx)
+        } else {
+            null
+        }
     }
+    val glassBaseColor = if (isLightSurface) Color(0xFFFFFFFF) else Color(0xFF09090B)
+    val liveGlassTintAlpha = if (isLightSurface) 0.12f else 0.06f
+    val dockAlpha = if (glassStyle.hasWallpaper) {
+        (glassStyle.containerAlpha * 0.24f).coerceIn(0.10f, 0.28f)
+    } else {
+        (glassStyle.containerAlpha * 0.34f).coerceIn(0.16f, 0.40f)
+    }
+    var dockWindowRect by remember { mutableStateOf(Rect.Zero) }
 
     Box(
         modifier = modifier
@@ -1216,14 +1242,78 @@ private fun KototoroBottomNavLegacy(
         BoxWithConstraints(
             modifier = widthModifier
                 .height(66.dp)
-                .liquidGlass(
-                    shape = dockShape,
-                    containerAlpha = dockAlpha,
-                    tint = activeColor.copy(alpha = 0.07f),
-                    borderAlpha = maxOf(glassStyle.borderAlpha, 0.20f),
-                    accentGlow = true,
-                ),
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInWindow()
+                    val next = Rect(
+                        offset = pos,
+                        size = Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
+                    )
+                    if (next != dockWindowRect) dockWindowRect = next
+                }
+                .clip(dockShape),
         ) {
+            // Live GPU wet-glass backdrop behind the classic 5-tab pill
+            Spacer(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        clip = true
+                        if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
+                            renderEffect = cachedBackdropEffect
+                        }
+                    }
+                    .drawBehind {
+                        if (hasLiveGpuBackdrop && backdropLayer != null && dockWindowRect.width > 1f) {
+                            translate(
+                                left = backdropRootInWindow.x - dockWindowRect.left,
+                                top = backdropRootInWindow.y - dockWindowRect.top,
+                            ) {
+                                drawLayer(backdropLayer)
+                            }
+                        } else {
+                            drawRect(color = glassBaseColor.copy(alpha = dockAlpha))
+                        }
+                    },
+            )
+            // Subtle neutral tint & crisp crystal border
+            Spacer(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val corner = size.height / 2f
+                        if (hasLiveGpuBackdrop) {
+                            drawRoundRect(
+                                color = glassBaseColor.copy(alpha = liveGlassTintAlpha),
+                                cornerRadius = CornerRadius(corner, corner),
+                            )
+                        }
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.055f),
+                                    Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = size.height * 0.20f,
+                            ),
+                            cornerRadius = CornerRadius(corner, corner),
+                        )
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (isLightSurface) 0.68f else 0.44f),
+                                    Color.White.copy(alpha = if (isLightSurface) 0.22f else 0.12f),
+                                    activeColor.copy(alpha = 0.26f),
+                                    Color.White.copy(alpha = if (isLightSurface) 0.50f else 0.30f),
+                                ),
+                                start = Offset(0f, 0f),
+                                end = Offset(size.width, size.height),
+                            ),
+                            cornerRadius = CornerRadius(corner, corner),
+                            style = Stroke(width = 1.0.dp.toPx()),
+                        )
+                    },
+            )
             val totalWidthPx = with(density) { maxWidth.toPx() }
             val slotWidthDp = maxWidth / items.size
             val slotWidthPx = totalWidthPx / items.size

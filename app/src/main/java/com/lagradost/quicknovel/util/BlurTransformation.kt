@@ -12,22 +12,27 @@ import androidx.core.graphics.scale
 
 class BlurTransformation(
     private val radius: Int = 25,
-    private val scale: Float = 0.5f
+    private val scale: Float = 0.28f
 ) : Transformation() {
 
-    override val cacheKey: String = "${javaClass.name}-$radius"
+    private val safeRadius: Int = radius.coerceIn(1, 25)
+    private val safeScale: Float = scale.coerceIn(0.08f, 1.0f)
+
+    override val cacheKey: String = "${javaClass.name}-$safeRadius-${(safeScale * 100f).roundToInt()}"
 
     override suspend fun transform(
         input: Bitmap,
         size: Size
-    ): Bitmap = input.blur(scale, radius) ?: input
+    ): Bitmap = input.blur(safeScale, safeRadius) ?: input
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        return other is BlurTransformation && radius == other.radius
+        return other is BlurTransformation &&
+            safeRadius == other.safeRadius &&
+            safeScale == other.safeScale
     }
 
-    override fun hashCode(): Int = radius.hashCode()
+    override fun hashCode(): Int = 31 * safeRadius + safeScale.hashCode()
 
 }
 
@@ -36,22 +41,23 @@ private suspend fun Bitmap.blur(
     radius: Int
 ): Bitmap? = withContext(Dispatchers.IO) {
     var sentBitmap = this@blur
-    
-    // Limit the maximum size for blur processing
-    // Blurring a high-res image is expensive and visually unnecessary
-    val maxBlurSize = 1200
+
+    // Limit the maximum size for CPU blur processing so blurred backdrops never stall rendering or spike memory
+    val maxBlurSize = 320
+    val clampedScale = scale.coerceIn(0.08f, 1.0f)
     val scaleFactor = if (sentBitmap.width > maxBlurSize || sentBitmap.height > maxBlurSize) {
         val longSide = sentBitmap.width.coerceAtLeast(sentBitmap.height)
-        (maxBlurSize.toFloat() / longSide.toFloat()).coerceAtMost(scale)
+        (maxBlurSize.toFloat() / longSide.toFloat()).coerceAtMost(clampedScale)
     } else {
-        scale
+        clampedScale
     }
 
     val width = (sentBitmap.width * scaleFactor).roundToInt().coerceAtLeast(1)
     val height = (sentBitmap.height * scaleFactor).roundToInt().coerceAtLeast(1)
-    sentBitmap = sentBitmap.scale(width, height, false)
+    val safeRadius = radius.coerceIn(1, 25)
+    sentBitmap = sentBitmap.scale(width, height, true)
     val bitmap = sentBitmap.copy(sentBitmap.config ?: Bitmap.Config.ARGB_8888, true)
-    if (radius < 1) {
+    if (safeRadius < 1) {
         return@withContext null
     }
     val w = bitmap.width

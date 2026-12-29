@@ -46,8 +46,8 @@ class FrostedPanelDrawable(
 ) : Drawable() {
 
     private companion object {
-        const val LEGACY_DOWNSCALE = 6
-        const val EXPERIMENTAL_DOWNSCALE = 5
+        const val LEGACY_DOWNSCALE = 10
+        const val EXPERIMENTAL_DOWNSCALE = 10
         const val TOUCH_ANIM_IN_MS = 110f
         const val TOUCH_ANIM_OUT_MS = 280f
     }
@@ -164,16 +164,9 @@ class FrostedPanelDrawable(
                 scratchBuffer = IntArray(needed)
             }
             bmp.getPixels(pixelBuffer, 0, bw, 0, 0, bw, bh)
-            if (exp) {
-                val r = blurRadius.coerceIn(3, 12)
-                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, r)
-                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.72f).roundToInt().coerceAtLeast(2))
-            } else {
-                // Legacy 2-pass blur
-                val r = blurRadius.coerceIn(2, 12)
-                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, r)
-                boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, (r * 0.75f).roundToInt().coerceAtLeast(2))
-            }
+            // Single fast downscaled box blur pass keeps reader scroll silky smooth with light wet-glass softness
+            val r = blurRadius.coerceIn(2, if (exp) 6 else 5)
+            boxBlurPass(pixelBuffer, scratchBuffer, bw, bh, r)
             bmp.setPixels(pixelBuffer, 0, bw, 0, 0, bw, bh)
             invalidateSelf()
         } catch (_: Throwable) {
@@ -225,32 +218,32 @@ class FrostedPanelDrawable(
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP,
             )
-            // Subtle diagonal watery prismatic refraction wash
+            // Subtle neutral wet-glass refraction wash (no milky white fog)
             refractionPaint.shader = LinearGradient(
                 0f,
                 0f,
                 w,
                 h,
                 intArrayOf(
-                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 78 else 36),
-                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 34 else 18),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 24 else 14),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 10 else 6),
                     Color.TRANSPARENT,
-                    ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 20 else 24),
+                    ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 12 else 14),
                 ),
                 floatArrayOf(0f, 0.28f, 0.62f, 1f),
                 Shader.TileMode.CLAMP,
             )
-            // Luminous crystal rim replacing flat dull outline
+            // Crisp neutral crystal rim
             outerRimShader = LinearGradient(
                 0f,
                 0f,
                 w,
                 h,
                 intArrayOf(
-                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 220 else 150),
-                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 128 else 78),
-                    ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 72 else 68),
-                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 96 else 56),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 140 else 112),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 68 else 46),
+                    ColorUtils.setAlphaComponent(accentColor, if (isSurfaceLight) 48 else 46),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 56 else 36),
                 ),
                 floatArrayOf(0f, 0.30f, 0.68f, 1f),
                 Shader.TileMode.CLAMP,
@@ -259,9 +252,9 @@ class FrostedPanelDrawable(
                 0f,
                 0f,
                 0f,
-                h * 0.44f,
+                h * 0.36f,
                 intArrayOf(
-                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 136 else 68),
+                    ColorUtils.setAlphaComponent(Color.WHITE, if (isSurfaceLight) 64 else 38),
                     Color.TRANSPARENT,
                 ),
                 floatArrayOf(0f, 1f),

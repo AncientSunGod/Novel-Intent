@@ -207,13 +207,13 @@ fun Modifier.liquidGlass(
         (0.048f + blurFactor * 0.082f).coerceIn(0f, 0.14f)
     }
     val sheenColor = when {
-        exp && isLightSurface -> Color.White.copy(alpha = (0.24f + blurFactor * 0.12f).coerceAtMost(0.36f))
-        exp && accentGlow -> Color.White.copy(alpha = (0.024f + blurFactor * 0.016f).coerceAtMost(0.042f))
-        exp -> Color.White.copy(alpha = (0.020f + blurFactor * 0.014f).coerceAtMost(0.036f))
-        accentGlow && isLightSurface -> primary.copy(alpha = (0.07f + blurFactor * 0.06f).coerceAtMost(0.14f))
-        accentGlow -> primary.copy(alpha = (0.078f + blurFactor * 0.072f).coerceAtMost(0.15f))
-        isLightSurface -> Color.White.copy(alpha = (0.34f + blurFactor * 0.22f).coerceAtMost(0.56f))
-        else -> Color.White.copy(alpha = (0.072f + blurFactor * 0.088f).coerceAtMost(0.16f))
+        exp && isLightSurface -> Color.White.copy(alpha = (0.10f + blurFactor * 0.08f).coerceAtMost(0.18f))
+        exp && accentGlow -> Color.White.copy(alpha = (0.020f + blurFactor * 0.014f).coerceAtMost(0.036f))
+        exp -> Color.White.copy(alpha = (0.016f + blurFactor * 0.012f).coerceAtMost(0.030f))
+        accentGlow && isLightSurface -> primary.copy(alpha = (0.06f + blurFactor * 0.05f).coerceAtMost(0.12f))
+        accentGlow -> primary.copy(alpha = (0.068f + blurFactor * 0.062f).coerceAtMost(0.13f))
+        isLightSurface -> Color.White.copy(alpha = (0.18f + blurFactor * 0.12f).coerceAtMost(0.30f))
+        else -> Color.White.copy(alpha = (0.056f + blurFactor * 0.072f).coerceAtMost(0.13f))
     }
 
     return this
@@ -224,14 +224,14 @@ fun Modifier.liquidGlass(
                 Brush.verticalGradient(
                     colors = listOf(
                         sheenColor,
-                        Color.White.copy(alpha = frostAlpha * 0.22f),
+                        Color.White.copy(alpha = frostAlpha * 0.14f),
                         Color.Transparent,
                     ),
                     startY = 0f,
                     endY = if (exp) {
-                        (size.height * 0.16f).coerceIn(8.dp.toPx(), 20.dp.toPx())
+                        (size.height * 0.14f).coerceIn(6.dp.toPx(), 16.dp.toPx())
                     } else {
-                        (size.height * (0.40f + blurFactor * 0.18f)).coerceAtLeast(16.dp.toPx())
+                        (size.height * (0.36f + blurFactor * 0.14f)).coerceAtLeast(14.dp.toPx())
                     },
                 )
             } else {
@@ -241,17 +241,17 @@ fun Modifier.liquidGlass(
             // Soft diagonal optical refraction wash across the curved glass plane
             val refractionBrush = if (blurFactor > 0.06f) {
                 val diagStart = when {
-                    exp && isLightSurface -> Color.White.copy(alpha = (0.10f * blurFactor).coerceAtMost(0.14f))
+                    exp && isLightSurface -> Color.White.copy(alpha = (0.045f * blurFactor).coerceAtMost(0.06f))
                     exp && (accentGlow || effectiveBorderStyle == "gradient" || effectiveBorderStyle == "glow") ->
-                        primary.copy(alpha = (0.026f * blurFactor).coerceAtMost(0.04f))
-                    exp -> Color.White.copy(alpha = (0.014f * blurFactor).coerceAtMost(0.022f))
+                        primary.copy(alpha = (0.024f * blurFactor).coerceAtMost(0.036f))
+                    exp -> Color.White.copy(alpha = (0.012f * blurFactor).coerceAtMost(0.020f))
                     accentGlow || effectiveBorderStyle == "gradient" || effectiveBorderStyle == "glow" ->
-                        primary.copy(alpha = (0.05f * blurFactor).coerceAtMost(0.07f))
-                    isLightSurface -> Color.White.copy(alpha = (0.14f * blurFactor).coerceAtMost(0.18f))
-                    else -> Color.White.copy(alpha = (0.038f * blurFactor).coerceAtMost(0.055f))
+                        primary.copy(alpha = (0.04f * blurFactor).coerceAtMost(0.06f))
+                    isLightSurface -> Color.White.copy(alpha = (0.07f * blurFactor).coerceAtMost(0.10f))
+                    else -> Color.White.copy(alpha = (0.028f * blurFactor).coerceAtMost(0.042f))
                 }
                 val diagEnd = secondaryAccent.copy(
-                    alpha = ((if (exp && !isLightSurface) 0.018f else 0.038f) * blurFactor).coerceAtMost(0.056f)
+                    alpha = ((if (exp && !isLightSurface) 0.016f else 0.030f) * blurFactor).coerceAtMost(0.048f)
                 )
                 Brush.linearGradient(
                     colors = listOf(
@@ -604,7 +604,7 @@ fun crystalDialogContainerColor(alpha: Float? = null): Color {
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val raw = MaterialTheme.colorScheme.surfaceContainerHigh
     val lifted = if (!isLight && raw.luminance() < 0.09f) {
-        lerp(raw, Color(0xFFD4D4D8), (0.07f + blurFactor * 0.05f).coerceIn(0.05f, 0.12f))
+        lerp(raw, Color(0xFF18181B), (0.18f + blurFactor * 0.14f).coerceIn(0.14f, 0.34f))
     } else {
         raw
     }

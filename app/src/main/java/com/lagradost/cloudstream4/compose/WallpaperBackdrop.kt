@@ -178,9 +178,9 @@ fun WallpaperBackdropOverlay(
     }
 
     val effectiveBlurDp = (
-        blurLevel.coerceIn(0, 25) +
-            (glassBlurPercent.coerceIn(0, 100) / 100f * 10f).roundToInt()
-        ).coerceIn(0, 35)
+        blurLevel.coerceIn(0, 18) +
+            (glassBlurPercent.coerceIn(0, 100) / 100f * 6f).roundToInt()
+        ).coerceIn(0, 22)
 
     val blurModifier = remember(effectiveBlurDp, performanceMode) {
         if (!performanceMode && effectiveBlurDp > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -256,7 +256,7 @@ fun AmbientCrystalBackdrop(
     if (performanceMode || blurPercent <= 0) return
     val factor = (blurPercent.coerceIn(0, 100)) / 100f
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val intensity = if (isLight) 0.11f else 0.16f
+    val intensity = if (isLight) 0.045f else 0.075f
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -267,10 +267,10 @@ fun AmbientCrystalBackdrop(
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    primary.copy(alpha = (intensity * factor).coerceAtMost(0.18f)),
-                    secondary.copy(alpha = (intensity * 0.55f * factor).coerceAtMost(0.10f)),
+                    primary.copy(alpha = (intensity * factor).coerceAtMost(0.085f)),
+                    secondary.copy(alpha = (intensity * 0.45f * factor).coerceAtMost(0.045f)),
                     Color.Transparent,
-                    tertiary.copy(alpha = (intensity * 0.45f * factor).coerceAtMost(0.08f)),
+                    tertiary.copy(alpha = (intensity * 0.35f * factor).coerceAtMost(0.035f)),
                 ),
             ),
         )

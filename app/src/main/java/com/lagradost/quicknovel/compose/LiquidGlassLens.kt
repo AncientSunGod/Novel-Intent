@@ -36,9 +36,9 @@ object LiquidGlassGpu {
      * gray or blue veil.
      */
     fun createVibrancyColorFilter(
-        brightness: Float = 0.035f,
-        contrast: Float = 1.06f,
-        saturation: Float = 1.55f,
+        brightness: Float = 0.012f,
+        contrast: Float = 1.04f,
+        saturation: Float = 1.45f,
     ): ColorMatrixColorFilter {
         val invSat = 1f - saturation
         val r = 0.213f * invSat

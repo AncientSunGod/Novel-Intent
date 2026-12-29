@@ -666,20 +666,27 @@ class MainActivity : AppCompatActivity() {
                         selectRootTab(R.id.navigation_download)
                     }
 
+                    val backdropBgColor = MaterialTheme.colorScheme.background
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // Recorded GPU backdrop layer containing wallpaper/background + live tabs + Browse stack
+                        // Recorded GPU backdrop layer containing opaque background + wallpaper + live tabs + Browse stack
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
+                                .background(backdropBgColor)
                                 .onGloballyPositioned { coords ->
                                     backdropRootInWindow = coords.positionInWindow()
                                 }
                                 .drawWithContent {
-                                    backdropLayer.record {
+                                    if (size.width > 0f && size.height > 0f) {
+                                        backdropLayer.record {
+                                            drawRect(color = backdropBgColor)
+                                            this@drawWithContent.drawContent()
+                                        }
+                                        drawLayer(backdropLayer)
+                                    } else {
+                                        drawRect(color = backdropBgColor)
                                         this@drawWithContent.drawContent()
                                     }
-                                    drawLayer(backdropLayer)
                                 },
                         ) {
                             if (snapshot.wallpaperUri.isNotBlank()) {
