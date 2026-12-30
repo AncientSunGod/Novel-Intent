@@ -12,7 +12,7 @@ permissions:
 
 # Share one run between a branch push and its matching pull_request event.
 concurrency:
-  group: quicknovel-android-build-${{ github.head_ref || github.ref_name }}
+  group: novel-intent-android-build-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: QuickNovel-unit-test-diagnostics
+          name: NovelIntent-unit-test-diagnostics
           path: |
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
@@ -44,14 +44,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: QuickNovel-kotlin-coverage
+          name: NovelIntent-kotlin-coverage
           path: app/build/reports/kover/
           if-no-files-found: warn
       - name: Upload Android Lint report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: QuickNovel-android-lint
+          name: NovelIntent-android-lint
           path: |
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-debug.txt
@@ -60,7 +60,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: QuickNovel-debug-apk
+          name: NovelIntent-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -108,6 +108,6 @@ jobs:
         if: always() && steps.kvm.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: QuickNovel-reader-smoke-diagnostics
+          name: NovelIntent-reader-smoke-diagnostics
           path: reader-smoke-diagnostics/
           if-no-files-found: warn

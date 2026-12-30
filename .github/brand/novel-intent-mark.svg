@@ -1,37 +1,47 @@
-<?xml version='1.0' encoding='utf-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" width="380" height="330" viewBox="0 0 380 330" role="img" aria-labelledby="title desc">
-<title id="title">Novel Intent emblem</title>
-<desc id="desc">An open book with an ornate diagonal sword crossing in front of it, surrounded by a halo ring, rays, drifting petals and stars on a deep indigo rounded square.</desc>
-<rect x="60" y="30" width="260" height="260" rx="58" fill="#17173A"/>
-<rect x="72" y="42" width="236" height="236" rx="47" fill="none" stroke="#E8B64C" stroke-width="0.75" opacity="0.6"/>
-<g stroke="#E8B64C" stroke-width="1" opacity="0.4" stroke-linecap="round">
-<line x1="190" y1="56" x2="190" y2="68"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(30 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(60 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(90 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(120 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(150 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(180 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(210 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(240 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(270 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(300 190 150)"/><line x1="190" y1="56" x2="190" y2="68" transform="rotate(330 190 150)"/>
-</g>
-<circle cx="190" cy="150" r="76" fill="none" stroke="#E8B64C" stroke-width="0.75" opacity="0.45"/>
-<circle cx="190" cy="150" r="66" fill="none" stroke="#E8B64C" stroke-width="1" stroke-dasharray="2 6" opacity="0.5"/>
-<path d="M78 204 C92 164 130 174 142 132 C150 104 132 88 152 66" fill="none" stroke="#E8B64C" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
-<path d="M302 196 C288 164 262 180 248 154 C240 138 252 122 240 104" fill="none" stroke="#E8B64C" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
-<circle cx="122" cy="84" r="2.2" fill="#F4E9D0"/><circle cx="150" cy="116" r="1.6" fill="#E8B64C"/><circle cx="262" cy="118" r="2" fill="#F4E9D0"/><circle cx="100" cy="128" r="1.6" fill="#E8B64C"/><circle cx="214" cy="74" r="1.8" fill="#E8B64C"/>
-<ellipse cx="112" cy="110" rx="5" ry="2.6" fill="#E7869B" transform="rotate(-30 112 110)"/><ellipse cx="98" cy="154" rx="4.5" ry="2.4" fill="#E7869B" transform="rotate(20 98 154)"/><ellipse cx="284" cy="198" rx="5" ry="2.6" fill="#E7869B" transform="rotate(-20 284 198)"/><ellipse cx="244" cy="146" rx="4" ry="2.2" fill="#E7869B" transform="rotate(40 244 146)"/>
-<path d="M84 242 C116 234 160 238 190 258 C220 238 264 234 296 242 L296 251 C264 245 220 249 190 269 C160 249 116 245 84 251 Z" fill="#C9953A"/>
-<path d="M92 237 C120 229 160 233 190 253 C220 233 260 229 288 237" fill="none" stroke="#C8B88F" stroke-width="1.5"/>
-<path d="M190 248 C160 230 120 226 92 234 L92 178 C120 170 160 174 190 194 Z" fill="#F4E9D0"/>
-<path d="M190 248 C220 230 260 226 288 234 L288 178 C260 170 220 174 190 194 Z" fill="#EADBB8"/>
-<path d="M190 194 L190 248" stroke="#C9953A" stroke-width="2" fill="none"/>
-<path d="M106 198 C128 194 154 198 176 208 M106 212 C128 208 154 212 176 222 M106 226 C124 223 146 226 164 233" stroke="#B9A57A" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-<path d="M274 198 C252 194 226 198 204 208 M274 212 C252 208 226 212 204 222 M274 226 C256 223 234 226 216 233" stroke="#B9A57A" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-<g transform="translate(190 150) rotate(48)">
-<path d="M-2 90 C-8 104 6 112 -3 126" fill="none" stroke="#D9475A" stroke-width="2" stroke-linecap="round"/>
-<path d="M-3 126 L-7 140 M-3 126 L-3 142 M-3 126 L1 140" stroke="#D9475A" stroke-width="1.5" stroke-linecap="round"/>
-<path d="M0 -120 L7 -98 L7 20 L-7 20 L-7 -98 Z" fill="#EEF2FA"/>
-<path d="M0 -120 L7 -98 L7 20 L0 20 Z" fill="#B9C3D8"/>
-<path d="M0 -94 L0 12" stroke="#7F8CA8" stroke-width="1" fill="none"/>
-<rect x="-5" y="32" width="10" height="44" fill="#7A2F3A"/>
-<path d="M-5 38 L5 44 M-5 46 L5 52 M-5 54 L5 60 M-5 62 L5 68 M-5 70 L5 76" stroke="#E8B64C" stroke-width="1" fill="none"/>
-<path d="M-36 26 C-26 14 -10 20 0 20 C10 20 26 14 36 26 L31 36 C20 29 10 31 0 31 C-10 31 -20 29 -31 36 Z" fill="#E8B64C"/>
-<path d="M-36 26 C-40 22 -40 16 -36 14 C-35 20 -32 22 -30 22" fill="#E8B64C"/>
-<path d="M36 26 C40 22 40 16 36 14 C35 20 32 22 30 22" fill="#E8B64C"/>
-<circle cx="0" cy="26" r="4" fill="#D9475A"/><circle cx="0" cy="84" r="8" fill="#E8B64C"/><circle cx="0" cy="84" r="3.5" fill="#17173A"/>
-</g>
-<path d="M284 56 L285.6 64.4 L294 66 L285.6 67.6 L284 76 L282.4 67.6 L274 66 L282.4 64.4 Z" fill="#F4E9D0"/>
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Novel Intent emblem</title>
+  <desc id="desc">A faceted glacial-silver open book sliced diagonally from bottom-left to top-right by a luminous cyan-to-white Sword Intent beam on a dark obsidian-navy radial rounded square.</desc>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46.3%" r="57.4%" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#16243B" />
+      <stop offset="58%" stop-color="#0A0F1A" />
+      <stop offset="100%" stop-color="#06080E" />
+    </radialGradient>
+    <linearGradient id="leftTop" x1="132" y1="110" x2="245" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAFCFF" />
+      <stop offset="100%" stop-color="#B7C9DF" />
+    </linearGradient>
+    <linearGradient id="leftBottom" x1="132" y1="296" x2="245" y2="406" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BB3CE" />
+      <stop offset="100%" stop-color="#556C8C" />
+    </linearGradient>
+    <linearGradient id="rightTop" x1="267" y1="102" x2="378" y2="248" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F1F7FE" />
+      <stop offset="100%" stop-color="#C4D4E8" />
+    </linearGradient>
+    <linearGradient id="rightBottom" x1="267" y1="212" x2="378" y2="406" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BB3CE" />
+      <stop offset="100%" stop-color="#445B78" />
+    </linearGradient>
+    <linearGradient id="swordBeam" x1="86" y1="400" x2="434" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6CD1FF" />
+      <stop offset="52%" stop-color="#E0F2FE" />
+      <stop offset="100%" stop-color="#FFFFFF" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+
+  <g transform="translate(46 46) scale(0.82)">
+    <path d="M132,146 C132,126 144,114 164,111 L245,98 L245,262 L132,334 Z" fill="url(#leftTop)" />
+    <path d="M132,368 L245,296 L245,392 L164,406 C145,409 132,397 132,379 Z" fill="url(#leftBottom)" fill-opacity="0.94" />
+    <path d="M267,98 L350,111 C367,114 378,124 378,140 L378,178 L267,248 Z" fill="url(#rightTop)" fill-opacity="0.96" />
+    <path d="M267,282 L378,212 L378,379 C378,397 365,409 346,406 L267,392 Z" fill="url(#rightBottom)" />
+
+    <path d="M251,112 L261,112 L261,251 L251,257 Z" fill="#67C3F9" fill-opacity="0.40" />
+    <path d="M251,291 L261,285 L261,392 L251,392 Z" fill="#3B82F6" fill-opacity="0.34" />
+
+    <path d="M86,392 C168,340 288,260 434,118 C354,206 238,295 112,396 C101,403 90,401 86,392 Z" fill="url(#swordBeam)" />
+  </g>
 </svg>

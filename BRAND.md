@@ -2,104 +2,92 @@
 
 ## Brand idea
 
-**Novel Intent** is a modern novel-reading app with a quiet cultivation-inspired identity. Reading is the product; xianxia and Daoist symbolism are the atmosphere.
+**Novel Intent** is a modern, reader-first Android novel library built around a sharp, minimal *Sword Intent* identity. Reading comes first; atmospheric obsidian surfaces, glacial silver geometry, and luminous cyan accents support focus without clutter.
 
 **Tagline:** Every story, another path.
 
 ### Brand pillars
 
-1. **Reader first** — book covers, titles, chapters, reading progress and library actions must remain immediately understandable.
-2. **Quietly mystical** — use the celestial seal, restrained gold and jade accents as details, not as a wall of fantasy decoration.
-3. **Comfort over spectacle** — long-form reading should feel calm, legible and customizable.
-4. **Open library** — the brand should welcome fantasy, romance, sci-fi, progression fiction, web novels and EPUB readers alike.
+1. **Reader first** — book covers, titles, chapters, reading progress, and library actions remain immediately scannable.
+2. **Sharp and calm** — deep obsidian-navy surfaces paired with crisp silver facets and restrained cyan highlights.
+3. **Comfort over spectacle** — long-form reading stays legible, smooth, and customizable with optional Liquid Glass navigation and surfaces.
+4. **Open library** — designed for web novels, progression fiction, fantasy, romance, sci-fi, light novels, and local EPUB/PDF readers alike.
 
 ## Logo
 
-Primary mark: an open book beneath a circular celestial Dao seal.
+Primary mark: a faceted glacial-silver open book sliced diagonally from bottom-left to top-right by a luminous cyan-to-white **Sword Intent** beam on a dark obsidian-navy radial backdrop.
 
-- The open book is the dominant reading symbol.
-- The circular seal represents intent, continuity and the path through a story.
-- Gold communicates warmth and craft; jade is a supporting accent.
-- Keep the mark on a dark, uncluttered background.
+- The open book is the primary reading symbol.
+- The diagonal light slash represents *intent*—clarity, focus, and momentum through a story.
+- Keep the mark on a clean, dark rounded square with generous padding.
 - Do not add small lettering inside the app icon.
-- Do not stretch, skew, rotate or recolor the mark arbitrarily.
+- Do not stretch, skew, rotate, or recolor the mark arbitrarily.
 
-Source asset: [Novel Intent emblem](.github/brand/novel-intent-mark.svg).
+Assets:
+- Repository emblem: [Novel Intent emblem](.github/brand/novel-intent-mark.svg)
+- Android adaptive icon background: `app/src/main/res/drawable/ic_launcher_background.xml`
+- Android adaptive icon foreground: `app/src/main/res/drawable/ic_launcher_foreground.xml`
 
 ## Colour palette
 
 | Token | Hex | Intended use |
 |---|---|---|
-| Obsidian | `#101116` | Main dark background |
-| Raised Obsidian | `#171A20` | Cards, sheets and elevated surfaces |
-| Imperial Gold | `#D6AD55` | Primary accent, selected states and key actions |
-| Soft Gold | `#F1D58B` | Fine highlights and emblem detail |
-| Jade | `#287D70` | Secondary accent and supportive actions |
-| Reading Ivory | `#F1EBDD` | Warm light reading surface |
-| Ink | `#25231F` | Text on light reading surfaces |
+| Deep Void | `#06080E` | Outer icon gradient and deepest backdrop edge |
+| Obsidian Navy | `#0A0F1A` | Primary dark backdrop and base surfaces |
+| Elevated Navy | `#16243B` | Icon center glow, elevated panels, and tinted glass bases |
+| Glacial White | `#FAFCFF` | Bright upper-page facet and crisp foreground highlights |
+| Frost Silver | `#B7C9DF` | Lower-page highlight gradient and muted metallic surfaces |
+| Slate Steel | `#445B78` | Shadowed book facets and subtle depth |
+| Sword Intent Cyan | `#6CD1FF` | Primary luminous accent, active highlights, and slash origin |
+| Ice Glow | `#E0F2FE` | Mid-beam glow and soft active rim accents |
+| Spine Azure | `#3B82F6` | Supporting structural blue accent |
 
-Gold and jade are accents, not substitutes for accessible text contrast. Never communicate state through colour alone.
+Accent hues must never replace accessible text contrast. Never communicate state through colour alone.
 
 ## Typography
 
-- **Brand/display headings:** a restrained literary serif, such as Cormorant Garamond or Noto Serif.
-- **Navigation and controls:** a clean sans-serif, such as Inter or Roboto.
-- **Reading text:** offer readable serif and sans-serif choices, adjustable size, line spacing and margins where the reader supports them.
-- Keep body text comfortably legible. Avoid ornate calligraphy for chapter text, navigation labels or controls.
-
-Font suggestions are design direction, not a requirement to bundle or download a particular font.
+- **Navigation and controls:** clean sans-serif (Android system / Roboto / Inter-style hierarchy).
+- **Reading text:** user-selectable fonts including bundled and custom fonts, with adjustable size, line height, margins, alignment, and optional bionic reading.
+- **Keep body text clean:** avoid ornate display styling for chapter text, navigation labels, or practical controls.
 
 ## Interface direction
 
-### Library
-- Treat the novel cover and title as the main visual anchors.
-- Keep continue-reading and progress information easy to scan.
-- Use calm card surfaces, consistent spacing and restrained gold highlights.
-- Make empty, loading and error states clear and helpful.
+### Library & NeoNexus
+- Keep novel covers, titles, unread indicators, and continue-reading progress immediately readable.
+- Support calm category packs and organized library tabs without noisy badges.
+- Provide clear empty, loading, retry, and update states.
 
-### Search and discovery
-- Prioritize query input, source attribution, result titles and cover art.
-- Make provider/source identity visible without overwhelming the novel information.
-- Show useful loading, pagination and retry states.
+### Search & Discovery
+- Prioritize query input, provider attribution, result titles, and crisp cover art.
+- Make source/provider identity visible without overpowering novel metadata.
+- Provide smooth pagination and clear filter/extension controls.
 
-### Reader
-- Prioritize uninterrupted chapter reading.
-- Keep reading controls predictable and reachable.
-- Make typography, spacing, themes and chapter navigation easy to find.
-- Use decorative effects sparingly; never sacrifice scrolling smoothness or text clarity for glass effects or animation.
+### Navigation (Liquid Glass)
+- Support four selectable bottom navigation styles: **Pill**, **Lens**, **Combined**, and **Classic**.
+- Use hardware-accelerated blur/refraction gracefully (API 31+ `RenderEffect` blur, API 33+ AGSL refraction) with clean fallbacks on older Android versions.
+- Never sacrifice scrolling or tab-switching smoothness for glass effects.
 
-### Settings
-- Group related reading, appearance, download and provider settings.
-- Explain consequential options in plain language.
-- Keep customization discoverable without making the interface feel crowded.
+### Reader & Speech
+- Prioritize uninterrupted chapter reading with customizable themes, fonts, text replacements, dictionary lookup, and offline/online translation.
+- Support Edge TTS and Android TTS with voice selection, speed, pitch, sentence gap, and seamless chapter playback.
 
 ## Voice and writing
 
-Use concise, warm, literary language. A subtle cultivation metaphor is welcome in brand moments, but practical UI text should remain plain.
+Use concise, warm, plain-language copy. Subtle literary phrasing fits brand headers; practical UI controls stay direct.
 
 Good:
 - "Continue reading"
 - "Your library"
+- "Update center"
 - "Choose a reading theme"
-- "A new chapter awaits"
 
 Avoid:
-- Overly cryptic cultivation jargon for basic controls.
-- Game-like language such as quests, battles, levels or loot.
-- Claims that every source is always available.
-
-## Screenshot and promotional direction
-
-Show real app screens and real capabilities. Prefer a composition that includes:
-- a recognizable novel-cover library,
-- search results with source labels,
-- a clean chapter-reading screen,
-- reader customization.
-
-Do not present mockups as screenshots of shipped functionality. Label concept art and planned UI clearly.
+- Overly cryptic jargon for basic controls.
+- Claims that every third-party source is always reachable or permanently compatible.
+- Presenting mockups or older screenshots as captures of the current UI.
 
 ## Naming and attribution
 
 Use **Novel Intent** as the fork's product name and **Every story, another path.** as its tagline.
 
-Describe the codebase as a fork of QuickNovel by LagradOst. Keep upstream attribution and applicable notices intact. The branding does not imply endorsement by the original maintainers.
+Describe the codebase as an independently maintained fork of QuickNovel by LagradOst. Keep upstream attribution, GPL-3.0 licence terms, and component notices intact. This branding does not imply endorsement by the upstream maintainers.
