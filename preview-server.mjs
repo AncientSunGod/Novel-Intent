@@ -24,7 +24,21 @@ const FAVICON_PATHS = [
 
 const APP_TITLE = 'Novel Intent';
 const APP_DESCRIPTION =
-  'Browse, search, download as EPUB, and read web novels across multiple online sources with customizable reader themes, bionic reading, text-to-speech, and full LNReader repository extensions.';
+  'Browse, search, download as EPUB, and read web novels across 57+ built-in sources with Liquid Glass UI, Edge TTS, customizable reader themes, bionic reading, text-to-speech, and LNReader-compatible extensions.';
+
+function getBuildVersionLabel() {
+  try {
+    const gradle = fs.readFileSync(path.join(__dirname, 'app', 'build.gradle'), 'utf8');
+    const nameMatch = /versionName\s+"([^"]+)"/.exec(gradle);
+    const codeMatch = /versionCode\s+(\d+)/.exec(gradle);
+    if (nameMatch && codeMatch) {
+      return `${nameMatch[1]}-DEBUG (${codeMatch[1]})`;
+    }
+  } catch {
+    // Fallback below if Gradle file is unavailable
+  }
+  return '3.9.2-DEBUG (58)';
+}
 
 function formatFileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return 'Unavailable';
@@ -418,7 +432,7 @@ function renderHtmlPage() {
       </div>
       <div class="meta-item">
         <span class="meta-label">Version</span>
-        <span class="meta-value">3.9.1-DEBUG (57)</span>
+        <span class="meta-value">${getBuildVersionLabel()}</span>
       </div>
       <div class="meta-item">
         <span class="meta-label">Compatibility</span>
