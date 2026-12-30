@@ -89,6 +89,13 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import kotlin.uuid.Uuid
 
+private val DEFAULT_CARD_BLUR_TRANSFORMATIONS = listOf(
+    BlurTransformation(
+        scale = 0.28f,
+        radius = 16,
+    )
+)
+
 
 /**
  * UI -> ViewModel
@@ -191,11 +198,15 @@ data class ImmutableReview(
             .data(avatarUrl)
             .size(192, 192)
             .precision(coil3.size.Precision.INEXACT)
-            .httpHeaders(NetworkHeaders.Builder().also { headerBuilder ->
-                avatarHeaders?.forEach { (key, value) ->
-                    headerBuilder[key] = value
+            .apply {
+                if (!avatarHeaders.isNullOrEmpty()) {
+                    httpHeaders(NetworkHeaders.Builder().also { headerBuilder ->
+                        avatarHeaders.forEach { (key, value) ->
+                            headerBuilder[key] = value
+                        }
+                    }.build())
                 }
-            }.build())
+            }
             .crossfade(true)
             .build()
 
@@ -323,12 +334,20 @@ data class ImmutableSearchResponse(
         sampleScale: Float = 0.28f,
         fullResolution: Boolean = false,
     ): ImageRequest {
-        val transformations = if (radius > 0) listOf(
-            BlurTransformation(
-                scale = sampleScale.coerceIn(0.12f, 1.0f),
-                radius = radius.coerceIn(1, 25)
-            )
-        ) else emptyList()
+        val transformations = if (radius > 0) {
+            if (radius == 16 && sampleScale == 0.28f) {
+                DEFAULT_CARD_BLUR_TRANSFORMATIONS
+            } else {
+                listOf(
+                    BlurTransformation(
+                        scale = sampleScale.coerceIn(0.12f, 1.0f),
+                        radius = radius.coerceIn(1, 25)
+                    )
+                )
+            }
+        } else {
+            emptyList()
+        }
 
         return if (isImported) {
             val file = File(
@@ -338,30 +357,16 @@ data class ImmutableSearchResponse(
                     sanitizeFilename(name)
                 )
             )
-            if (file.exists()) {
-                val uri = file.toUri()
-                ImageRequest.Builder(context)
-                    .data(uri).error(R.drawable.error_poster)
-                    .apply {
-                        if (!fullResolution) {
-                            size(360, 540)
-                            precision(coil3.size.Precision.INEXACT)
-                        }
+            ImageRequest.Builder(context)
+                .data(file.toUri()).error(R.drawable.error_poster)
+                .apply {
+                    if (!fullResolution) {
+                        size(360, 540)
+                        precision(coil3.size.Precision.INEXACT)
                     }
-                    .crossfade(fullResolution).transformations(transformations)
-                    .build()
-            } else {
-                ImageRequest.Builder(context)
-                    .data(R.drawable.error_poster)
-                    .apply {
-                        if (!fullResolution) {
-                            size(360, 540)
-                            precision(coil3.size.Precision.INEXACT)
-                        }
-                    }
-                    .crossfade(fullResolution).transformations(transformations)
-                    .build()
-            }
+                }
+                .crossfade(fullResolution).transformations(transformations)
+                .build()
         } else {
             ImageRequest.Builder(context)
                 .data(posterUrl).error(R.drawable.error_poster)
@@ -370,12 +375,14 @@ data class ImmutableSearchResponse(
                         size(360, 540)
                         precision(coil3.size.Precision.INEXACT)
                     }
-                }
-                .httpHeaders(NetworkHeaders.Builder().also { headerBuilder ->
-                    posterHeaders?.forEach { (key, value) ->
-                        headerBuilder[key] = value
+                    if (!posterHeaders.isNullOrEmpty()) {
+                        httpHeaders(NetworkHeaders.Builder().also { headerBuilder ->
+                            posterHeaders.forEach { (key, value) ->
+                                headerBuilder[key] = value
+                            }
+                        }.build())
                     }
-                }.build())
+                }
                 .crossfade(fullResolution).transformations(transformations)
                 .build()
         }

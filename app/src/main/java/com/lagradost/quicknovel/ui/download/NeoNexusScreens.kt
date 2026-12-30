@@ -76,6 +76,27 @@ import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.common.ImmutableSearchResponse
 import kotlinx.collections.immutable.toPersistentMap
 
+private val PACK_CARD_SCRIM_BRUSH = Brush.verticalGradient(
+    0.0f to Color.Black.copy(alpha = 0.08f),
+    0.52f to Color.Transparent,
+    0.76f to Color.Black.copy(alpha = 0.55f),
+    1.0f to Color.Black.copy(alpha = 0.88f),
+)
+
+private val PACK_DETAIL_TOP_BAR_SCRIM_BRUSH = Brush.verticalGradient(
+    listOf(
+        Color.Black.copy(alpha = 0.65f),
+        Color.Transparent,
+    )
+)
+
+private val NOVEL_CARD_SCRIM_BRUSH = Brush.verticalGradient(
+    0.0f to Color.Black.copy(alpha = 0.24f),
+    0.45f to Color.Transparent,
+    0.72f to Color.Black.copy(alpha = 0.58f),
+    1.0f to Color.Black.copy(alpha = 0.92f),
+)
+
 @Composable
 private fun rememberNeoNexusResponse(entry: CategoryPackNovel): ImmutableSearchResponse {
     val canonicalId = remember(entry.id, entry.apiName, entry.source) {
@@ -346,7 +367,7 @@ fun NeoNexusTabGrid(
                 }
             }
         } else {
-            items(visiblePacks, key = { it.id }) { pack ->
+            items(visiblePacks, key = { it.id }, contentType = { "nexus_pack" }) { pack ->
                 NeoNexusPackCard(
                     pack = pack,
                     columns = cols,
@@ -693,14 +714,7 @@ private fun NeoNexusPackCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.08f),
-                        0.52f to Color.Transparent,
-                        0.76f to Color.Black.copy(alpha = 0.55f),
-                        1.0f to Color.Black.copy(alpha = 0.88f),
-                    )
-                )
+                .background(PACK_CARD_SCRIM_BRUSH)
         )
 
         // Optional lock badge in top-right corner
@@ -1039,7 +1053,7 @@ fun NeoNexusPackDetailOverlay(
             contentPadding = PaddingValues(bottom = 42.dp),
             verticalArrangement = Arrangement.spacedBy(gridSpacing),
         ) {
-            item(key = "hero_header") {
+            item(key = "hero_header", contentType = "hero_header") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1054,32 +1068,35 @@ fun NeoNexusPackDetailOverlay(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
+                        val fallbackPrimary = MaterialTheme.colorScheme.primary
+                        val fallbackHeaderBrush = remember(fallbackPrimary, backgroundColor) {
+                            Brush.verticalGradient(
+                                listOf(
+                                    fallbackPrimary.copy(alpha = 0.25f),
+                                    backgroundColor,
+                                )
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                            backgroundColor,
-                                        )
-                                    )
-                                )
+                                .background(fallbackHeaderBrush)
                         )
                     }
 
                     // Smooth dark scrim top (for status bar/top bar) + bottom fade into background
+                    val headerScrimBrush = remember(backgroundColor) {
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.62f),
+                            0.35f to Color.Black.copy(alpha = 0.28f),
+                            0.72f to backgroundColor.copy(alpha = 0.72f),
+                            1.0f to backgroundColor,
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Black.copy(alpha = 0.62f),
-                                    0.35f to Color.Black.copy(alpha = 0.28f),
-                                    0.72f to backgroundColor.copy(alpha = 0.72f),
-                                    1.0f to backgroundColor,
-                                )
-                            )
+                            .background(headerScrimBrush)
                     )
 
                     // Floating translucent info card anchored cleanly above the 2-column grid
@@ -1232,14 +1249,7 @@ fun NeoNexusPackDetailOverlay(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.65f),
-                            Color.Transparent,
-                        )
-                    )
-                )
+                .background(PACK_DETAIL_TOP_BAR_SCRIM_BRUSH)
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1466,14 +1476,7 @@ private fun NeoNexusNovelCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.24f),
-                        0.45f to Color.Transparent,
-                        0.72f to Color.Black.copy(alpha = 0.58f),
-                        1.0f to Color.Black.copy(alpha = 0.92f),
-                    )
-                )
+                .background(NOVEL_CARD_SCRIM_BRUSH)
         )
 
         // Top badges row: provider source on left (hidden in ultra-tight 4-col), progress badge on right
@@ -1686,7 +1689,7 @@ private fun MoveCollectionNovelDialog(
                     .heightIn(max = 400.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                item(key = "hdr_packs") {
+                item(key = "hdr_packs", contentType = "section_header") {
                     Text(
                         text = collectionsTabName,
                         style = MaterialTheme.typography.labelMedium,
@@ -1694,7 +1697,7 @@ private fun MoveCollectionNovelDialog(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                item(key = "new_pack") {
+                item(key = "new_pack", contentType = "new_pack_input") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

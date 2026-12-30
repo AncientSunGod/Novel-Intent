@@ -3,9 +3,11 @@ package com.lagradost.quicknovel.util.translation
 import org.jsoup.Jsoup
 
 object TranslationsUtils {
+    private val INVISIBLE_CHARS_REGEX = Regex("[\u200B-\u200F\uFEFF]")
+
     fun sanitize(text: String): String {
         // Remove zero-width spaces, marks and other non-printable control characters
-        return text.replace(Regex("[\u200B-\u200F\uFEFF]"), "")
+        return text.replace(INVISIBLE_CHARS_REGEX, "")
     }
 
     fun isTranslatable(text: String, isHtml: Boolean): Boolean {

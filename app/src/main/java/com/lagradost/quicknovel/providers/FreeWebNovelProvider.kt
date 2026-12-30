@@ -122,12 +122,17 @@ internal fun extractFreeWebNovelArticleId(document: Document): String? {
     if (!directId.isNullOrBlank()) return directId
 
     return document.select("script").firstNotNullOfOrNull { script ->
-        Regex("""sourceid\s*=\s*["']?(\d+)""", RegexOption.IGNORE_CASE)
+        FWN_SOURCE_ID_REGEX
             .find(script.data().ifBlank { script.html() })
             ?.groupValues
             ?.getOrNull(1)
     }
 }
+
+private val FWN_SOURCE_ID_REGEX = Regex("""sourceid\s*=\s*["']?(\d+)""", RegexOption.IGNORE_CASE)
+private val FWN_TOTAL_CHAPTERS_REGEX = Regex("""totalChapters:\s*(\d+)""", RegexOption.IGNORE_CASE)
+private val FWN_IMAGE_ARTICLE_ID_REGEX = Regex("""(\d+)s\.(?:jpe?g|png|webp)""", RegexOption.IGNORE_CASE)
+private val FWN_CHAPTER_SORT_NUMBER_REGEX = Regex("""chapter[-_/]?(\d+)""", RegexOption.IGNORE_CASE)
 
 /** Extract the chapter-pagination count emitted by FreeWebNovel's page script. */
 internal fun extractFreeWebNovelTotalChapters(document: Document): Int? {
@@ -135,7 +140,7 @@ internal fun extractFreeWebNovelTotalChapters(document: Document): Int? {
         ?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
 
     return document.select("script").firstNotNullOfOrNull { script ->
-        Regex("""totalChapters:\s*(\d+)""", RegexOption.IGNORE_CASE)
+        FWN_TOTAL_CHAPTERS_REGEX
             .find(script.data().ifBlank { script.html() })
             ?.groupValues?.getOrNull(1)
             ?.toIntOrNull()
@@ -144,7 +149,7 @@ internal fun extractFreeWebNovelTotalChapters(document: Document): Int? {
 }
 
 internal fun extractFreeWebNovelImageArticleId(imageUrl: String): String? =
-    Regex("""(\d+)s\.(?:jpe?g|png|webp)""", RegexOption.IGNORE_CASE)
+    FWN_IMAGE_ARTICLE_ID_REGEX
         .find(imageUrl)
         ?.groupValues
         ?.getOrNull(1)
@@ -445,7 +450,7 @@ open class FreewebnovelAPI : MainAPI() {
             if (chapterName.isBlank()) return@mapNotNull null
             newChapterData(name = chapterName, url = chapterUrl)
         }.distinctBy { it.url }.sortedBy { chapter ->
-            Regex("""chapter[-_/]?(\d+)""", RegexOption.IGNORE_CASE)
+            FWN_CHAPTER_SORT_NUMBER_REGEX
                 .find(chapter.url)?.groupValues?.getOrNull(1)?.toLongOrNull()
                 ?: Long.MAX_VALUE
         }

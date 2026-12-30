@@ -96,9 +96,13 @@ object NeoNexusPackEngine {
         return pack.novels.count { it.source.isNotBlank() && it.apiName.isNotBlank() && it.name.isNotBlank() }
     }
 
+    private val packDateFormatLocal = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MMM d, yyyy", Locale.US)
+    }
+
     fun formatPackDate(timestampMs: Long): String {
         if (timestampMs <= 0L) return "Unknown"
-        return SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(timestampMs))
+        return packDateFormatLocal.get()?.format(Date(timestampMs)) ?: "Unknown"
     }
 
     fun mergeNovelEntries(

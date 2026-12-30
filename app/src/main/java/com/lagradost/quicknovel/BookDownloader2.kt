@@ -195,13 +195,24 @@ object BookDownloader2Helper {
     const val IMPORT_SOURCE_PDF = "importsourcepdf"
     private val fs = File.separatorChar
     private const val reservedChars = "|\\?*<\":>+[]/'"
+    private val whitespaceRegex = Regex("\\s+")
 
     fun sanitizeFilename(name: String): String {
-        var tempName = name
-        for (c in reservedChars) {
-            tempName = tempName.replace(c, ' ')
+        var sb: StringBuilder? = null
+        for (i in name.indices) {
+            val ch = name[i]
+            if (reservedChars.indexOf(ch) >= 0) {
+                if (sb == null) {
+                    sb = StringBuilder(name.length)
+                    sb.append(name, 0, i)
+                }
+                sb.append(' ')
+            } else {
+                sb?.append(ch)
+            }
         }
-        return tempName.replace(Regex("\\s+"), " ").trim()
+        val tempName = sb?.toString() ?: name
+        return tempName.replace(whitespaceRegex, " ").trim()
     }
 
     fun getDirectory(apiName: String, author: String, name: String): String {

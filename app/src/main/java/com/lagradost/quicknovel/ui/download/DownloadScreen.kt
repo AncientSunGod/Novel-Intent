@@ -290,7 +290,7 @@ fun DownloadScreen(
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                items(LibraryQuickFilter.entries, key = { it.name }) { filter ->
+                                items(LibraryQuickFilter.entries, key = { it.name }, contentType = { "quick_filter_chip" }) { filter ->
                                     val selected = state.quickFilter == filter
                                     val chipInteraction = remember { MutableInteractionSource() }
                                     Row(
@@ -335,21 +335,22 @@ fun DownloadScreen(
                         }
                     }
 
+                    val headerDividerBase = MaterialTheme.colorScheme.onBackground
+                    val headerDividerAlpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.70f, 0.10f) else 0.10f
+                    val headerDividerBrush = remember(headerDividerBase, headerDividerAlpha) {
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                headerDividerBase.copy(alpha = headerDividerAlpha),
+                                Color.Transparent,
+                            )
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        MaterialTheme.colorScheme.onBackground.copy(
-                                            alpha = if (hasWallpaper) maxOf(glassStyle.borderAlpha * 0.70f, 0.10f) else 0.10f
-                                        ),
-                                        Color.Transparent,
-                                    )
-                                )
-                            )
+                            .background(headerDividerBrush)
                     )
                 }
             }
@@ -1390,7 +1391,7 @@ private fun ManageCategoriesDialog(
                         .height(300.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    item(key = "collections_tab_row") {
+                    item(key = "collections_tab_row", contentType = "collections_tab") {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
@@ -1468,7 +1469,7 @@ private fun ManageCategoriesDialog(
                             }
                         }
                     }
-                    itemsIndexed(categories, key = { _, cat -> cat.id }) { index, cat ->
+                    itemsIndexed(categories, key = { _, cat -> cat.id }, contentType = { _, _ -> "category_row" }) { index, cat ->
                         val count = categoryCounts[cat.id] ?: 0
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -1759,7 +1760,7 @@ private fun AssignCategoriesDialog(
                         modifier = Modifier.height(220.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(categories, key = { it.id }) { cat ->
+                        items(categories, key = { it.id }, contentType = { "category_assign_row" }) { cat ->
                             val assignedSet = assignments[cat.id].orEmpty()
                             val allAssigned = novelIds.isNotEmpty() && novelIds.all { it in assignedSet }
                             Surface(
@@ -2018,7 +2019,7 @@ private fun BatchMoveDialog(
                             ) { Text("Move") }
                         }
                     }
-                    items(packs, key = { "pack_${it.id}" }) { pack ->
+                    items(packs, key = { "pack_${it.id}" }, contentType = { "move_target_row" }) { pack ->
                         val enabled = !pack.isLocked
                         BatchMoveTargetRow(
                             iconRes = if (pack.isLocked) R.drawable.ic_outline_lock_24 else R.drawable.ic_baseline_collections_bookmark_24,
@@ -2031,7 +2032,7 @@ private fun BatchMoveDialog(
                         )
                     }
 
-                    item(key = "sec_custom") {
+                    item(key = "sec_custom", contentType = "section_header") {
                         Text(
                             text = "Bookmark Categories",
                             style = MaterialTheme.typography.labelMedium,
@@ -2040,7 +2041,7 @@ private fun BatchMoveDialog(
                             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                         )
                     }
-                    item(key = "new_cat_row") {
+                    item(key = "new_cat_row", contentType = "new_category_input") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2064,7 +2065,7 @@ private fun BatchMoveDialog(
                             ) { Text("Move") }
                         }
                     }
-                    items(customCategories, key = { "cat_${it.id}" }) { cat ->
+                    items(customCategories, key = { "cat_${it.id}" }, contentType = { "move_target_row" }) { cat ->
                         BatchMoveTargetRow(
                             iconRes = R.drawable.folder_24px,
                             title = cat.name,
@@ -2075,7 +2076,7 @@ private fun BatchMoveDialog(
                         )
                     }
 
-                    item(key = "sec_status") {
+                    item(key = "sec_status", contentType = "section_header") {
                         Text(
                             text = "Reading Status",
                             style = MaterialTheme.typography.labelMedium,
@@ -2084,7 +2085,7 @@ private fun BatchMoveDialog(
                             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                         )
                     }
-                    items(statusCategories, key = { "rt_${it.prefValue}" }) { readType ->
+                    items(statusCategories, key = { "rt_${it.prefValue}" }, contentType = { "move_target_row" }) { readType ->
                         BatchMoveTargetRow(
                             iconRes = R.drawable.ic_baseline_bookmark_24,
                             title = stringResource(readType.stringRes),
@@ -2237,7 +2238,7 @@ private fun BulkMigrateDialog(
                                         label = { Text("All (${dialog.allSourcesPool.size})", maxLines = 1) },
                                     )
                                 }
-                                items(dialog.sourceCounts, key = { it.first }) { (apiName, count) ->
+                                items(dialog.sourceCounts, key = { it.first }, contentType = { "source_filter_chip" }) { (apiName, count) ->
                                     FilterChip(
                                         selected = dialog.selectedSourceFilter == apiName,
                                         onClick = { onAction(DownloadPageAction.BulkMigrateSelectSource(apiName)) },
@@ -2260,7 +2261,7 @@ private fun BulkMigrateDialog(
                                     label = { Text("Auto (all)", maxLines = 1) },
                                 )
                             }
-                            items(dialog.availableDestinations, key = { it }) { provider ->
+                            items(dialog.availableDestinations, key = { it }, contentType = { "dest_filter_chip" }) { provider ->
                                 FilterChip(
                                     selected = dialog.targetProvider == provider,
                                     onClick = { onAction(DownloadPageAction.BulkMigrateSelectTarget(provider)) },
@@ -2344,7 +2345,7 @@ private fun BulkMigrateDialog(
                                 .weight(1f, fill = false),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            items(visiblePool, key = { it.sourceId }) { src ->
+                            items(visiblePool, key = { it.sourceId }, contentType = { "migrate_source_row" }) { src ->
                                 val checked = src.sourceId in dialog.selectedSourceIds
                                 Row(
                                     modifier = Modifier
@@ -2439,7 +2440,7 @@ private fun BulkMigrateDialog(
                                 .weight(1f, fill = false),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(dialog.entries, key = { it.source.sourceId }) { entry ->
+                            items(dialog.entries, key = { it.source.sourceId }, contentType = { "migrate_entry_row" }) { entry ->
                                 BulkMigrationEntryRow(
                                     entry = entry,
                                     showReviewControls = dialog.phase == BulkMigratePhase.Review,
@@ -2966,19 +2967,21 @@ private fun ContinueReadingSpotlight(
                 .matchParentSize()
                 .clip(cardShape),
         )
+        val cardSurface = MaterialTheme.colorScheme.surfaceContainer
+        val cardScrimBrush = remember(cardSurface) {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    cardSurface.copy(alpha = 0.62f),
+                    cardSurface.copy(alpha = 0.78f),
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .clip(cardShape)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
-                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
-                        )
-                    )
-                )
+                .background(cardScrimBrush)
         )
         Box(
             modifier = Modifier
@@ -2990,20 +2993,24 @@ private fun ContinueReadingSpotlight(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            val coverShape = remember { RoundedCornerShape(14.dp) }
+            val coverBorderBrush = remember(glowTint) {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.42f),
+                        glowTint.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.10f),
+                    )
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(width = 62.dp, height = 90.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(coverShape)
                     .border(
                         width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.42f),
-                                glowTint.copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.10f),
-                            )
-                        ),
-                        shape = RoundedCornerShape(14.dp),
+                        brush = coverBorderBrush,
+                        shape = coverShape,
                     )
                     .clickable(onClick = onOpenInfo),
             ) {
@@ -3014,12 +3021,17 @@ private fun ContinueReadingSpotlight(
                     modifier = Modifier.fillMaxSize(),
                     onSuccess = { state ->
                         if (auraEnabled && auraColor == Color.Unspecified) {
-                            val bmp = (state.result.image as? coil3.BitmapImage)?.bitmap
-                            if (bmp != null) {
-                                scope.launch {
-                                    val resolved = CoverAuraCache.extract(bmp, auraKey)
-                                    if (resolved != Color.Unspecified) {
-                                        auraColor = resolved
+                            val cached = CoverAuraCache.get(auraKey)
+                            if (cached != null) {
+                                auraColor = cached
+                            } else {
+                                val bmp = (state.result.image as? coil3.BitmapImage)?.bitmap
+                                if (bmp != null) {
+                                    scope.launch {
+                                        val resolved = CoverAuraCache.extract(bmp, auraKey)
+                                        if (resolved != Color.Unspecified) {
+                                            auraColor = resolved
+                                        }
                                     }
                                 }
                             }

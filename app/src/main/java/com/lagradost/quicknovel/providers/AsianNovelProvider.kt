@@ -78,14 +78,21 @@ object AsianNovelProvider : MainAPI() {
         "Yuri" to "yuri",
     )
 
+    private val SCRIPT_TAG_REGEX = Regex("<script.*?>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE)
+    private val STYLE_TAG_REGEX = Regex("<style.*?>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE)
+    private val SVG_TAG_REGEX = Regex("<svg.*?>[\\s\\S]*?</svg>", RegexOption.IGNORE_CASE)
+    private val IFRAME_TAG_REGEX = Regex("<iframe.*?>[\\s\\S]*?</iframe>", RegexOption.IGNORE_CASE)
+    private val NOSCRIPT_TAG_REGEX = Regex("<noscript.*?>[\\s\\S]*?</noscript>", RegexOption.IGNORE_CASE)
+
     //I use this before Jsoup to avoid out of memory
     private fun String.cleanRawHtml(): String {
-        return this
-            .replace(Regex("<script.*?>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<style.*?>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<svg.*?>[\\s\\S]*?</svg>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<iframe.*?>[\\s\\S]*?</iframe>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<noscript.*?>[\\s\\S]*?</noscript>", RegexOption.IGNORE_CASE), "")
+        var result = this
+        if (result.contains("<script", ignoreCase = true)) result = result.replace(SCRIPT_TAG_REGEX, "")
+        if (result.contains("<style", ignoreCase = true)) result = result.replace(STYLE_TAG_REGEX, "")
+        if (result.contains("<svg", ignoreCase = true)) result = result.replace(SVG_TAG_REGEX, "")
+        if (result.contains("<iframe", ignoreCase = true)) result = result.replace(IFRAME_TAG_REGEX, "")
+        if (result.contains("<noscript", ignoreCase = true)) result = result.replace(NOSCRIPT_TAG_REGEX, "")
+        return result
     }
 
     private fun extractPoster(element: org.jsoup.nodes.Element?): String? {

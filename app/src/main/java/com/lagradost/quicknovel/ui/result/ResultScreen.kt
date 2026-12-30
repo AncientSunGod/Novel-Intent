@@ -1109,6 +1109,7 @@ object ResultScreen {
                                     items(
                                         items = dialog.availableProviders,
                                         key = { it },
+                                        contentType = { "provider_filter_chip" },
                                     ) { providerName ->
                                         FilterChip(
                                             selected = dialog.selectedProviderFilter == providerName,
@@ -1209,6 +1210,7 @@ object ResultScreen {
                                         items(
                                             items = dialog.candidates,
                                             key = { "${it.apiName}|${it.url}" },
+                                            contentType = { "migration_candidate" },
                                         ) { candidate ->
                                             val rowMigrating = dialog.isMigrating && dialog.migratingUrl == candidate.url
                                             Row(
@@ -1409,7 +1411,9 @@ object ResultScreen {
                     )
                     .fillMaxWidth()
                     .height(height = 246.dp + padding.calculateTopPadding())
-                    .alpha(1.0f - scrollAlpha.value * 0.45f)
+                    .graphicsLayer {
+                        alpha = 1.0f - scrollAlpha.value * 0.45f
+                    }
             ) {
                 // Full-bleed atmospheric blurred backdrop that melts seamlessly into the page surface
                 AsyncImage(
@@ -1448,9 +1452,22 @@ object ResultScreen {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = padding.calculateTopPadding() + 14.dp, start = 16.dp, end = 16.dp, bottom = 24.dp)
-                        .scale(1.0f - scrollAlpha.value * 0.05f)
+                        .graphicsLayer {
+                            val s = 1.0f - scrollAlpha.value * 0.05f
+                            scaleX = s
+                            scaleY = s
+                        }
                 ) {
-                    val heroPosterShape = RoundedCornerShape(20.dp)
+                    val heroPosterShape = remember { RoundedCornerShape(20.dp) }
+                    val heroPosterBorderBrush = remember(auraTint) {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.46f),
+                                auraTint.copy(alpha = 0.32f),
+                                Color.White.copy(alpha = 0.12f),
+                            )
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .size(width = 114.dp, height = 168.dp)
@@ -1458,13 +1475,7 @@ object ResultScreen {
                             .clip(heroPosterShape)
                             .border(
                                 width = 1.2.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.46f),
-                                        auraTint.copy(alpha = 0.32f),
-                                        Color.White.copy(alpha = 0.12f),
-                                    )
-                                ),
+                                brush = heroPosterBorderBrush,
                                 shape = heroPosterShape,
                             )
                             .indication(
@@ -1479,12 +1490,17 @@ object ResultScreen {
                             contentDescription = stringResource(R.string.poster_descript),
                             onSuccess = { resultState ->
                                 if (auraEnabled && heroAura == Color.Unspecified) {
-                                    val bmp = (resultState.result.image as? coil3.BitmapImage)?.bitmap
-                                    if (bmp != null) {
-                                        scope.launch {
-                                            val resolved = CoverAuraCache.extract(bmp, auraKey)
-                                            if (resolved != Color.Unspecified) {
-                                                heroAura = resolved
+                                    val cached = CoverAuraCache.get(auraKey)
+                                    if (cached != null) {
+                                        heroAura = cached
+                                    } else {
+                                        val bmp = (resultState.result.image as? coil3.BitmapImage)?.bitmap
+                                        if (bmp != null) {
+                                            scope.launch {
+                                                val resolved = CoverAuraCache.extract(bmp, auraKey)
+                                                if (resolved != Color.Unspecified) {
+                                                    heroAura = resolved
+                                                }
                                             }
                                         }
                                     }
@@ -2221,12 +2237,12 @@ object ResultScreen {
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(color = MaterialTheme.colorScheme.background.copy(alpha = 0.8f * animatedAlpha))
+                        .graphicsLayer { alpha = animatedAlpha }
+                        .background(color = MaterialTheme.colorScheme.background.copy(alpha = 0.8f))
                         .clickable(
                             onClick = {
                                 isPosterShown.value = !isPosterShown.value
-                            })
-                        .alpha(animatedAlpha),
+                            }),
                     model = response.fullImageRequest(),
                     contentDescription = stringResource(R.string.poster_descript),
                 )
@@ -2240,6 +2256,15 @@ object ResultScreen {
         onAction: (ResultPageAction) -> Unit
     ) {
         val fabInteraction = remember { MutableInteractionSource() }
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val fabBorderBrush = remember(primaryColor) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.36f),
+                    primaryColor.copy(alpha = 0.25f),
+                )
+            )
+        }
         ExtendedFloatingActionButton(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -2247,12 +2272,7 @@ object ResultScreen {
                 .glassPressScale(fabInteraction, pressedScale = 0.94f)
                 .border(
                     width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.36f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                        )
-                    ),
+                    brush = fabBorderBrush,
                     shape = CircleShape,
                 ),
             interactionSource = fabInteraction,
@@ -2458,16 +2478,18 @@ object ResultScreen {
                 bottom = 80.dp + MaterialTheme.padding.medium * 2 + 20.dp
             )
         ) {
-            item(key = "sort header") {
+            item(key = "sort header", contentType = "sort_header") {
                 SortHeader(chapters = chapters, onAction = onAction)
             }
-            item(key = "filter header") {
+            item(key = "filter header", contentType = "filter_header") {
                 FilterHeader(chapters = chapters, onAction = onAction)
                 Spacer(Modifier.height(2.dp))
             }
-            items(chapters.sorted, key = { index ->
-                index
-            }) { index ->
+            items(
+                items = chapters.sorted,
+                key = { index -> index },
+                contentType = { "chapter_item" },
+            ) { index ->
                 ChapterItem(
                     response = response,
                     chapter = chapters.data[index]!!,
@@ -2805,13 +2827,15 @@ object ResultScreen {
                 .nestedScroll(nestedScrollConnection)
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            items(reviews, key = { item ->
-                item.randomUuid
-            }) { review ->
+            items(
+                items = reviews,
+                key = { item -> item.randomUuid },
+                contentType = { "review_item" },
+            ) { review ->
                 ReviewItem(review, modifier = Modifier.animateItem(), onAction = onAction)
             }
             if (loadingReviews) {
-                item("loading more reviews") {
+                item(key = "loading more reviews", contentType = "loading_reviews") {
                     if (reviews.isEmpty()) {
                         Column {
                             ReviewLoadingItem()

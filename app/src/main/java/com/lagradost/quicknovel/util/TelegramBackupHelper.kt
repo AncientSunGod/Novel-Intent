@@ -63,14 +63,17 @@ object TelegramBackupHelper {
         return message.replace(clean, "[REDACTED_TOKEN]")
     }
 
+    private val BOT_TOKEN_REGEX = Regex("""^\d{6,14}:[A-Za-z0-9_-]{20,}$""")
+    private val CHAT_ID_REGEX = Regex("""^-?\d{5,20}$|^@[A-Za-z0-9_]{4,}$""")
+
     fun isValidBotTokenFormat(token: String): Boolean {
         val trimmed = token.trim()
-        return trimmed.isNotEmpty() && Regex("""^\d{6,14}:[A-Za-z0-9_-]{20,}$""").matches(trimmed)
+        return trimmed.isNotEmpty() && BOT_TOKEN_REGEX.matches(trimmed)
     }
 
     fun isValidChatIdFormat(chatId: String): Boolean {
         val trimmed = chatId.trim()
-        return trimmed.isNotEmpty() && Regex("""^-?\d{5,20}$|^@[A-Za-z0-9_]{4,}$""").matches(trimmed)
+        return trimmed.isNotEmpty() && CHAT_ID_REGEX.matches(trimmed)
     }
 
     suspend fun testConnection(

@@ -955,6 +955,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             ?: 0
     }
 
+    private var cachedProgressItemsRef: List<SpanDisplay>? = null
+    private var cachedProgressFirstId: Long = Long.MIN_VALUE
+    private var cachedProgressLastId: Long = Long.MIN_VALUE
+    private var cachedProgressItemIndices: List<Int> = emptyList()
+
     private fun updateChapterReadingProgress() {
         if (!::textAdapter.isInitialized || !::textLayoutManager.isInitialized) return
         if (!viewModel.isReaderReady()) {
@@ -978,7 +983,23 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             0f
         }
 
-        val itemIndices = items.map { it.index }
+        val firstId = items.firstOrNull()?.id ?: Long.MIN_VALUE
+        val lastId = items.lastOrNull()?.id ?: Long.MIN_VALUE
+        val itemIndices = if (
+            cachedProgressItemsRef === items &&
+            cachedProgressItemIndices.size == items.size &&
+            cachedProgressFirstId == firstId &&
+            cachedProgressLastId == lastId
+        ) {
+            cachedProgressItemIndices
+        } else {
+            items.map { it.index }.also { mapped ->
+                cachedProgressItemsRef = items
+                cachedProgressFirstId = firstId
+                cachedProgressLastId = lastId
+                cachedProgressItemIndices = mapped
+            }
+        }
         val activeChapterIndex = resolveActiveProgressChapterIndex(
             itemIndices = itemIndices,
             firstVisiblePosition = firstVisible,
@@ -3532,6 +3553,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             layoutManager = textLayoutManager
             adapter = textAdapter
             itemAnimator = null
+            setItemViewCacheSize(16)
 
             // Monitor raw touch lifecycle before selectable TextView children can intercept it,
             // so isUserTouchingReader never gets stuck or drops fast drag releases.

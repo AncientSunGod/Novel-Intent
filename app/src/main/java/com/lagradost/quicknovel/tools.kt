@@ -25,9 +25,18 @@ import org.jsoup.nodes.Document
 //    }
 //}
 
+private val NON_DOT_DIGIT_REGEX = Regex("[^.0-9]")
+private val NON_DIGIT_REGEX = Regex("[^0-9]")
+private val LINE_BREAK_TAB_REGEX = Regex("[\\n\\t\\r]")
+private val TAB_CR_REGEX = Regex("[\\t\\r]")
+private val MULTI_SPACE_REGEX = Regex("[ ]{2,}")
+private val SENTENCE_BREAK_REGEX = Regex("(\\. )")
+private val SINGLE_NEWLINE_REGEX = Regex("\\n{1}")
+private val MULTI_NEWLINE_REGEX = Regex("\\n{3,}")
+
 fun String.toRate(maxRate: Int = 10): Int {
     return this
-        .replace(Regex("[^.0-9]"), "")
+        .replace(NON_DOT_DIGIT_REGEX, "")
         .toFloatOrNull()
         ?.times(1000 / maxRate)
         ?.toInt() ?: 0
@@ -36,28 +45,28 @@ fun String.toRate(maxRate: Int = 10): Int {
 fun String.toVote(): Int {
     val k = this.contains("K", true)
     return this
-        .replace(Regex("[^.0-9]"), "")
+        .replace(NON_DOT_DIGIT_REGEX, "")
         .toFloatOrNull()
         ?.times(if (k) 1000 else 1)
         ?.toInt() ?: 0
 }
 
-fun String.toChapters(): String = this.replace(Regex("[^0-9]"), "")
+fun String.toChapters(): String = this.replace(NON_DIGIT_REGEX, "")
 
 
 fun String.clean(): String {
     return this
-        .replace(Regex("[\\n\\t\\r]"), "")
-        .replace(Regex("[ ]{2,}"), " ")
+        .replace(LINE_BREAK_TAB_REGEX, "")
+        .replace(MULTI_SPACE_REGEX, " ")
 }
 
 fun String.synopsis(): String {
     return this
-        .replace(Regex("(\\. )"), ".\n\n")
-        .replace(Regex("[\\t\\r]"), "")
-        .replace(Regex("\\n{1}"), "\n\n")
-        .replace(Regex("\\n{3,}"), "\n\n")
-        .replace(Regex("[ ]{2,}"), " ")
+        .replace(SENTENCE_BREAK_REGEX, ".\n\n")
+        .replace(TAB_CR_REGEX, "")
+        .replace(SINGLE_NEWLINE_REGEX, "\n\n")
+        .replace(MULTI_NEWLINE_REGEX, "\n\n")
+        .replace(MULTI_SPACE_REGEX, " ")
 }
 
 fun String.toUrl(): Uri? = runCatching { Uri.parse(this) }.getOrNull()

@@ -224,8 +224,10 @@ abstract class AbstractBook {
     fun loadPoster() = ioSafe {
         try {
             poster = posterBytes()?.let { byteArray ->
-                BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
+                BookDownloader2Helper.decodeSafeBitmap(data = byteArray, maxRes = 512)
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (error: Throwable) {
             logError(error)
         }
@@ -237,6 +239,8 @@ abstract class AbstractBook {
 
     abstract fun author(): String?
 }
+
+private val QUICK_BOOK_PUNCTUATION_REGEX = Regex("[\\[\\]().,|{}<>]")
 
 class QuickBook(val data: QuickStreamData) : AbstractBook() {
     override fun resolveUrl(url: String): String {
@@ -284,7 +288,7 @@ class QuickBook(val data: QuickStreamData) : AbstractBook() {
                 val href = element.attr("href") ?: continue
 
                 val text =
-                    element.ownText().replace(Regex("[\\[\\]().,|{}<>]"), "").trim()
+                    element.ownText().replace(QUICK_BOOK_PUNCTUATION_REGEX, "").trim()
                 if (text.equals("next", true) || text.equals(
                         "next chapter",
                         true
@@ -1284,23 +1288,39 @@ class ReadActivityViewModel : ViewModel() {
                 try {
                     if (mlSettings.isInvalid()) {
                         // Instant in-memory refresh across ALL loaded chapters (no restart, no reload lag).
-                        var updatedCount = 0
-                        chapterMutex.withLock {
-                            val entries = chapterData.entries.toList()
-                            for ((idx, resource) in entries) {
-                                val existing = (resource as? Resource.Success)?.value ?: continue
-                                val (replacedRender, replacedSpans) = applyTextReplacementRules(
-                                    existing.originalRendered,
-                                    existing.originalSpans,
-                                    activeRules,
-                                )
-                                chapterData[idx] = Resource.Success(
+                        val snapshot = chapterMutex.withLock {
+                            chapterData.entries.mapNotNull { (idx, resource) ->
+                                val existing = (resource as? Resource.Success)?.value ?: return@mapNotNull null
+                                idx to existing
+                            }
+                        }
+                        val updatedEntries = snapshot.map { (idx, existing) ->
+                            val (replacedRender, replacedSpans) = applyTextReplacementRules(
+                                existing.originalRendered,
+                                existing.originalSpans,
+                                activeRules,
+                            )
+                            Triple(
+                                idx,
+                                existing,
+                                Resource.Success(
                                     existing.copy(
                                         rendered = replacedRender,
                                         spans = replacedSpans,
                                     )
-                                )
-                                updatedCount++
+                                ),
+                            )
+                        }
+                        var updatedCount = 0
+                        if (updatedEntries.isNotEmpty()) {
+                            chapterMutex.withLock {
+                                for ((idx, expected, replacement) in updatedEntries) {
+                                    val current = (chapterData[idx] as? Resource.Success)?.value
+                                    if (current === expected) {
+                                        chapterData[idx] = replacement
+                                        updatedCount++
+                                    }
+                                }
                             }
                         }
                         if (updatedCount > 0) {
@@ -1519,6 +1539,8 @@ class ReadActivityViewModel : ViewModel() {
             showToast(R.string.unable_to_download_language)
             translationManager.release()
             isTranslationActiveLive.postValue(false)
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             logError(t)
             isTranslationActiveLive.postValue(false)
@@ -2192,7 +2214,9 @@ class ReadActivityViewModel : ViewModel() {
                         }
 
                         if (ttsSession.isValidTTS() && !wasInterrupted && pendingTTSSkip == 0 && ::book.isInitialized) {
-                            persistTtsLineProgress(index, line)
+                            persistTtsLineProgress(index, line, forceFlush = currentTTSStatus != TTSHelper.TTSStatus.IsRunning)
+                        } else if (wasInterrupted || !ttsSession.isValidTTS() || pendingTTSSkip != 0) {
+                            persistTtsLineProgress(index, line, forceFlush = true)
                         }
 
                         // wait for pause
@@ -2291,13 +2315,33 @@ class ReadActivityViewModel : ViewModel() {
         return true
     }
 
+    private fun findInnerIndexForChar(spans: List<TextSpan>, char: Int): Int? {
+        if (spans.isEmpty()) return null
+        var low = 0
+        var high = spans.lastIndex
+        var result = -1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (spans[mid].end > char) {
+                result = mid
+                high = mid - 1
+            } else {
+                low = mid + 1
+            }
+        }
+        return if (result >= 0) spans[result].innerIndex else spans.last().innerIndex
+    }
+
+    suspend fun innerCharToIndexSuspend(index: Int, char: Int): Int? {
+        return chapterMutex.withLock { chapterData[index] }?.letInner { live ->
+            findInnerIndexForChar(live.spans, char)
+        }
+    }
+
     fun innerCharToIndex(index: Int, char: Int): Int? {
         // the lock is so short it does not matter I *hope*
         return runBlocking {
-            chapterMutex.withLock { chapterData[index] }?.letInner { live ->
-                live.spans.firstOrNull { it.end > char }?.innerIndex
-                    ?: live.spans.lastOrNull()?.innerIndex
-            }
+            innerCharToIndexSuspend(index, char)
         }
     }
 
@@ -2305,22 +2349,41 @@ class ReadActivityViewModel : ViewModel() {
     private var lastChangeIndex: ScrollIndex? = null
     private var lastScrollMs: Long = 0
 
-    private fun persistTtsLineProgress(chapterIndex: Int, line: TTSHelper.TTSLine) {
+    private var lastTtsPersistedChapter: Int = -1
+    private var lastTtsPersistedChar: Int = -1
+    private var lastTtsFlushedMs: Long = 0L
+
+    private suspend fun persistTtsLineProgress(
+        chapterIndex: Int,
+        line: TTSHelper.TTSLine,
+        forceFlush: Boolean = false,
+    ) {
         if (!::book.isInitialized) return
         val now = System.currentTimeMillis()
         lastTtsSavedAtMs = now
         val bookTitle = book.title()
-        val resolvedInner = innerCharToIndex(chapterIndex, line.startChar) ?: 0
+        val resolvedInner = innerCharToIndexSuspend(chapterIndex, line.startChar) ?: 0
         val scrollTarget = ScrollIndex(chapterIndex, resolvedInner, line.startChar)
 
         if (!isInApp || ttsScrollMode == TtsScrollMode.MANUAL) {
             desiredTTSIndex = scrollTarget
         }
+        val chapterChanged = chapterIndex != lastTtsPersistedChapter
         if (!isInApp) {
             desiredIndex = scrollTarget
             currentIndex = chapterIndex
-            _chapterTile.postValue(chaptersTitlesInternal.getOrNull(chapterIndex))
+            if (chapterChanged) {
+                _chapterTile.postValue(chaptersTitlesInternal.getOrNull(chapterIndex))
+            }
         }
+
+        val sameTarget = !chapterChanged && line.startChar == lastTtsPersistedChar
+        val shouldFlush = forceFlush || chapterChanged || (!sameTarget && (now - lastTtsFlushedMs >= 1_500L))
+        if (!shouldFlush) return
+
+        lastTtsPersistedChapter = chapterIndex
+        lastTtsPersistedChar = line.startChar
+        lastTtsFlushedMs = now
 
         setScrollKeys(scrollTarget, fromTts = true, timestampMs = now)
 

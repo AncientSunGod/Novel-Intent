@@ -123,15 +123,24 @@ fun MainAPI.fixUrl(url: String): String {
     }
 }
 
+private val TEXT_CLEAN_DOT_REGEX = Regex("\\.([A-z]|\\+)")
+private val TEXT_CLEAN_PLUS_REGEX = Regex("\\+([A-z])")
+
 //\.([A-z]) instead of \.([^-\s]) to preserve numbers like 17.4
 val String?.textClean: String?
-    get() = (this
-        ?.replace(
-            "\\.([A-z]|\\+)".toRegex(),
-            "$1"
-        ) //\.([^-\s]) BECAUSE + COMES AFTER YOU HAVE TO ADD \+ for stuff like shapes.h.i.+fted
-        ?.replace("\\+([A-z])".toRegex(), "$1") //\+([^-\s])
-            )
+    get() {
+        val raw = this ?: return null
+        val dotCleaned = if (raw.indexOf('.') >= 0) {
+            raw.replace(TEXT_CLEAN_DOT_REGEX, "$1") //\.([^-\s]) BECAUSE + COMES AFTER YOU HAVE TO ADD \+ for stuff like shapes.h.i.+fted
+        } else {
+            raw
+        }
+        return if (dotCleaned.indexOf('+') >= 0) {
+            dotCleaned.replace(TEXT_CLEAN_PLUS_REGEX, "$1") //\+([^-\s])
+        } else {
+            dotCleaned
+        }
+    }
 
 fun packageAsXHtml(title: String, bodyHtml: String): String {
     return """

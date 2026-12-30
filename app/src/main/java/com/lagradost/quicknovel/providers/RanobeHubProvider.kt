@@ -107,6 +107,7 @@ open class RanobeHubAPI : MainAPI() {
         val chaptersUrl = "$mainUrl/api/ranobe/$id/contents"
         val chaptersResponse = app.get(chaptersUrl).parsed<ChaptersResponse>()
 
+        val dateFormatter = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
         chaptersResponse.volumes.forEach { volume ->
             val volNum = volume.num
             volume.chapters.forEach { chapter ->
@@ -115,10 +116,7 @@ open class RanobeHubAPI : MainAPI() {
                 val timestamp = chapter.changedAt
 
                 val dateStr = if (timestamp > 0) {
-                    SimpleDateFormat(
-                        "dd.MM.yyyy",
-                        Locale.getDefault()
-                    ).format(Date(timestamp * 1000))
+                    dateFormatter.format(Date(timestamp * 1000))
                 } else null
 
                 chapters.add(
@@ -231,13 +229,14 @@ open class RanobeHubAPI : MainAPI() {
 
         val commentersMap = response.commenters?.associateBy { it.id } ?: emptyMap()
 
+        val commentDateFormatter = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
         return response.comments?.mapNotNull { comment ->
             val user = commentersMap[comment.commenterId]
 
             newReview(comment.comment?.let { Jsoup.parse(it).text() } ?: return@mapNotNull null) {
                 username = user?.name ?: "User"
                 date = comment.createdAt?.let {
-                    SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(it * 1000L))
+                    commentDateFormatter.format(Date(it * 1000L))
                 }
                 avatarUrl = user?.avatar?.thumb?.let { fixUrlNull(it) }
                 rating = comment.rating?.times(10)

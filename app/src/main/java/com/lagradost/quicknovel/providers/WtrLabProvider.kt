@@ -103,9 +103,12 @@ internal fun extractWtrLabAesKeyFromSource(source: String): String? {
     return if (key.toByteArray(Charsets.UTF_8).size >= 32) key.substring(0, 32) else null
 }
 
+private val WTR_CHAPTER_NO_REGEX = Regex("""(?:chapter-|/)(\d+)(?:[/?#]|$)""")
+private val WTR_GLOSSARY_TERM_REGEX = Regex("""(?:wtr-lab\s+)?※([0-9]+)[⛬〓]""")
+
 internal fun extractWtrLabChapterNo(order: Long, url: String): Long {
     if (order > 0L) return order
-    return Regex("""(?:chapter-|/)(\d+)(?:[/?#]|$)""")
+    return WTR_CHAPTER_NO_REGEX
         .find(url)
         ?.groupValues
         ?.getOrNull(1)
@@ -133,7 +136,7 @@ internal fun resolveWtrLabPlaceholderTokens(text: String): String {
 
 internal fun resolveWtrLabGlossaryTerms(text: String, terms: List<String>): String {
     if (terms.isEmpty() || !text.contains('※')) return text
-    return Regex("""(?:wtr-lab\s+)?※([0-9]+)[⛬〓]""").replace(text) { match ->
+    return WTR_GLOSSARY_TERM_REGEX.replace(text) { match ->
         val idx = match.groupValues[1].toIntOrNull()
         val replacement = if (idx != null) terms.getOrNull(idx) else null
         replacement?.takeIf { it.isNotBlank() } ?: match.value

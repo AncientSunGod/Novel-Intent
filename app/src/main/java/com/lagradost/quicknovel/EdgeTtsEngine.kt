@@ -34,13 +34,14 @@ import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Collections
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.floor
@@ -67,12 +68,16 @@ data class EdgeTtsVoice(
     @param:JsonProperty("LocaleName")
     val localeName: String = "",
 ) {
+    companion object {
+        private val CAMEL_SPACE_REGEX = Regex("([a-z])([A-Z])")
+    }
+
     /** Compact human-readable name, e.g. "Emma Multilingual (Female · en-US)". */
     fun displayLabel(): String {
         val baseName = shortName
             .removePrefix("$locale-")
             .removeSuffix("Neural")
-            .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+            .replace(CAMEL_SPACE_REGEX, "$1 $2")
             .trim()
             .ifEmpty { friendlyName.ifEmpty { shortName } }
         val meta = listOfNotNull(
@@ -87,7 +92,7 @@ data class EdgeTtsVoice(
         val baseName = shortName
             .removePrefix("$locale-")
             .removeSuffix("Neural")
-            .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+            .replace(CAMEL_SPACE_REGEX, "$1 $2")
             .trim()
             .ifEmpty { shortName }
         return if (locale.isNotBlank()) "$baseName ($locale)" else baseName
@@ -187,10 +192,33 @@ object EdgeTtsDrm {
     private const val CS64_ADJUSTMENT0 = 0xF2F90B1AL
     private const val CS64_ADJUSTMENT1 = 0x0B1A0000L
 
+    private val HEX_CHARS = "0123456789ABCDEF".toCharArray()
+    private val GMT_TZ: TimeZone = TimeZone.getTimeZone("GMT")
+    private val RFC_DATE_PATTERNS = arrayOf(
+        "EEE, dd MMM yyyy HH:mm:ss zzz",
+        "EEEE, dd-MMM-yy HH:mm:ss zzz",
+        "EEE MMM d HH:mm:ss yyyy",
+        "EEE, dd MMM yyyy HH:mm:ss Z",
+    )
+    private val rfcDateParsers = object : ThreadLocal<Array<SimpleDateFormat>>() {
+        override fun initialValue(): Array<SimpleDateFormat> = Array(RFC_DATE_PATTERNS.size) { i ->
+            SimpleDateFormat(RFC_DATE_PATTERNS[i], Locale.US).apply {
+                timeZone = GMT_TZ
+                isLenient = true
+            }
+        }
+    }
+
     private val secureRandom = SecureRandom()
 
     @Volatile
     private var clockSkewSeconds: Double = 0.0
+
+    @Volatile
+    private var cachedGecBucket: Long = Long.MIN_VALUE
+
+    @Volatile
+    private var cachedGecToken: String = ""
 
     fun getUnixTimestamp(): Double = (System.currentTimeMillis() / 1000.0) + clockSkewSeconds
 
@@ -198,24 +226,16 @@ object EdgeTtsDrm {
         val serverUnix = parseRfcDateToUnixSeconds(serverDateHeader) ?: return false
         val clientUnix = getUnixTimestamp()
         clockSkewSeconds += (serverUnix - clientUnix)
+        cachedGecBucket = Long.MIN_VALUE
         return true
     }
 
     fun parseRfcDateToUnixSeconds(dateHeader: String?): Double? {
         if (dateHeader.isNullOrBlank()) return null
         val trimmed = dateHeader.trim()
-        val patterns = arrayOf(
-            "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "EEEE, dd-MMM-yy HH:mm:ss zzz",
-            "EEE MMM d HH:mm:ss yyyy",
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-        )
-        for (pattern in patterns) {
+        val parsers = rfcDateParsers.get() ?: return null
+        for (parser in parsers) {
             try {
-                val parser = SimpleDateFormat(pattern, Locale.US).apply {
-                    timeZone = TimeZone.getTimeZone("GMT")
-                    isLenient = true
-                }
                 val parsed = parser.parse(trimmed) ?: continue
                 return parsed.time / 1000.0
             } catch (_: Exception) {
@@ -235,6 +255,10 @@ object EdgeTtsDrm {
         val rawUnix = unixTimestamp ?: getUnixTimestamp()
         val winSeconds = rawUnix + EdgeTtsConstants.WIN_EPOCH_SECONDS.toDouble()
         val roundedSeconds = floor(winSeconds / 300.0).toLong() * 300L
+        if (unixTimestamp == null && roundedSeconds == cachedGecBucket) {
+            val cached = cachedGecToken
+            if (cached.isNotEmpty()) return cached
+        }
         val ticks = roundedSeconds * EdgeTtsConstants.TICKS_PER_SECOND
         val data = "${ticks}${EdgeTtsConstants.TRUSTED_CLIENT_TOKEN}"
             .toByteArray(StandardCharsets.US_ASCII)
@@ -243,7 +267,12 @@ object EdgeTtsDrm {
         val csBytes = ByteArray(8)
         writeLe32(csBytes, 0, csA)
         writeLe32(csBytes, 4, csB)
-        return "${bytesToUpperHex(csBytes)}-${bytesToUpperHex(shaDigest)}"
+        val token = "${bytesToUpperHex(csBytes)}-${bytesToUpperHex(shaDigest)}"
+        if (unixTimestamp == null) {
+            cachedGecToken = token
+            cachedGecBucket = roundedSeconds
+        }
+        return token
     }
 
     private fun rotr32(value: Long, bits: Int): Long {
@@ -482,7 +511,7 @@ object EdgeTtsDrm {
     }
 
     private fun bytesToUpperHex(bytes: ByteArray): String {
-        val hexChars = "0123456789ABCDEF"
+        val hexChars = HEX_CHARS
         val out = CharArray(bytes.size * 2)
         for (i in bytes.indices) {
             val v = bytes[i].toInt() and 0xFF
@@ -505,24 +534,40 @@ object EdgeTtsProtocol {
     private val SHORT_VOICE_REGEX =
         Regex("^([a-z]{2,}(?:-[A-Z][a-z]{3})?)-([A-Z]{2,})-(.+Neural)$")
 
+    private val UTC_TZ: TimeZone = TimeZone.getTimeZone("UTC")
+    private val utcCalendarLocal = object : ThreadLocal<Calendar>() {
+        override fun initialValue(): Calendar = Calendar.getInstance(UTC_TZ, Locale.US)
+    }
+    private const val PATH_AUDIO_LOWER = "path:audio"
+    private const val PATH_TURN_END = "Path:turn.end"
+
     fun newRequestId(): String = UUID.randomUUID().toString().replace("-", "")
 
+    private fun appendTwoDigits(sb: StringBuilder, value: Int) {
+        if (value < 10) sb.append('0')
+        sb.append(value)
+    }
+
     fun formatJsUtcDate(epochMillis: Long = System.currentTimeMillis()): String {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply {
-            timeInMillis = epochMillis
-        }
-        val day = DAYS[cal.get(Calendar.DAY_OF_WEEK) - 1]
-        val month = MONTHS[cal.get(Calendar.MONTH)]
-        val date = cal.get(Calendar.DAY_OF_MONTH)
+        val cal = utcCalendarLocal.get() ?: Calendar.getInstance(UTC_TZ, Locale.US)
+        cal.timeInMillis = epochMillis
+        val sb = StringBuilder(64)
+        sb.append(DAYS[cal.get(Calendar.DAY_OF_WEEK) - 1]).append(' ')
+        sb.append(MONTHS[cal.get(Calendar.MONTH)]).append(' ')
+        appendTwoDigits(sb, cal.get(Calendar.DAY_OF_MONTH))
+        sb.append(' ')
         val year = cal.get(Calendar.YEAR)
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        val minute = cal.get(Calendar.MINUTE)
-        val second = cal.get(Calendar.SECOND)
-        return String.format(
-            Locale.US,
-            "%s %s %02d %04d %02d:%02d:%02d GMT+0000 (Coordinated Universal Time)",
-            day, month, date, year, hour, minute, second,
-        )
+        if (year < 1000) sb.append('0')
+        if (year < 100) sb.append('0')
+        if (year < 10) sb.append('0')
+        sb.append(year).append(' ')
+        appendTwoDigits(sb, cal.get(Calendar.HOUR_OF_DAY))
+        sb.append(':')
+        appendTwoDigits(sb, cal.get(Calendar.MINUTE))
+        sb.append(':')
+        appendTwoDigits(sb, cal.get(Calendar.SECOND))
+        sb.append(" GMT+0000 (Coordinated Universal Time)")
+        return sb.toString()
     }
 
     /** Formats Android TTS speed multiplier (1.0f = normal) into Edge SSML rate (e.g. "+25%", "-20%"). */
@@ -541,8 +586,20 @@ object EdgeTtsProtocol {
 
     /** Replaces control characters rejected by Edge TTS (ASCII 0..8, 11, 12, 14..31) with spaces. */
     fun stripIncompatibleEdgeChars(text: String): String {
+        var firstBad = -1
+        for (i in text.indices) {
+            val code = text[i].code
+            if (code in 0..8 || code == 11 || code == 12 || code in 14..31) {
+                firstBad = i
+                break
+            }
+        }
+        if (firstBad < 0) return text
         val sb = StringBuilder(text.length)
-        for (ch in text) {
+        sb.append(text, 0, firstBad)
+        sb.append(' ')
+        for (i in (firstBad + 1) until text.length) {
+            val ch = text[i]
             val code = ch.code
             if (code in 0..8 || code == 11 || code == 12 || code in 14..31) {
                 sb.append(' ')
@@ -554,9 +611,20 @@ object EdgeTtsProtocol {
     }
 
     fun escapeXml(text: String): String {
+        var firstSpecial = -1
+        for (i in text.indices) {
+            when (text[i]) {
+                '&', '<', '>', '"', '\'' -> {
+                    firstSpecial = i
+                    break
+                }
+            }
+        }
+        if (firstSpecial < 0) return text
         val sb = StringBuilder(text.length + 16)
-        for (ch in text) {
-            when (ch) {
+        sb.append(text, 0, firstSpecial)
+        for (i in firstSpecial until text.length) {
+            when (val ch = text[i]) {
                 '&' -> sb.append("&amp;")
                 '<' -> sb.append("&lt;")
                 '>' -> sb.append("&gt;")
@@ -705,18 +773,29 @@ object EdgeTtsProtocol {
 
         var firstActiveFrame = -1
         var lastActiveFrame = -1
-        for (frame in 0 until totalFrames) {
-            val base = frame * channels
-            var active = false
-            for (ch in 0 until channels) {
-                if (abs(samples[base + ch].toInt()) > silenceThreshold) {
-                    active = true
-                    break
+        if (channels == 1) {
+            for (i in 0 until totalFrames) {
+                val v = samples[i].toInt()
+                if (v > silenceThreshold || v < -silenceThreshold) {
+                    if (firstActiveFrame == -1) firstActiveFrame = i
+                    lastActiveFrame = i
                 }
             }
-            if (active) {
-                if (firstActiveFrame == -1) firstActiveFrame = frame
-                lastActiveFrame = frame
+        } else {
+            for (frame in 0 until totalFrames) {
+                val base = frame * channels
+                var active = false
+                for (ch in 0 until channels) {
+                    val v = samples[base + ch].toInt()
+                    if (v > silenceThreshold || v < -silenceThreshold) {
+                        active = true
+                        break
+                    }
+                }
+                if (active) {
+                    if (firstActiveFrame == -1) firstActiveFrame = frame
+                    lastActiveFrame = frame
+                }
             }
         }
         if (firstActiveFrame == -1 || lastActiveFrame < firstActiveFrame) {
@@ -745,11 +824,19 @@ object EdgeTtsProtocol {
         // Smooth fade-in over preserved lead-in margin
         val actualLead = (firstActiveFrame - startFrame).coerceAtMost(activeFrameCount)
         if (actualLead > 1) {
-            for (f in 0 until actualLead) {
-                val gain = (f + 1).toFloat() / actualLead.toFloat()
-                val base = f * channels
-                for (ch in 0 until channels) {
-                    out[base + ch] = (out[base + ch] * gain).roundToInt().toShort()
+            val invLead = 1.0f / actualLead.toFloat()
+            if (channels == 1) {
+                for (f in 0 until actualLead) {
+                    val gain = (f + 1).toFloat() * invLead
+                    out[f] = (out[f] * gain).roundToInt().toShort()
+                }
+            } else {
+                for (f in 0 until actualLead) {
+                    val gain = (f + 1).toFloat() * invLead
+                    val base = f * channels
+                    for (ch in 0 until channels) {
+                        out[base + ch] = (out[base + ch] * gain).roundToInt().toShort()
+                    }
                 }
             }
         }
@@ -757,12 +844,22 @@ object EdgeTtsProtocol {
         // Smooth fade-out over preserved tail margin
         val actualTail = (endFrame - lastActiveFrame).coerceAtMost(activeFrameCount)
         if (actualTail > 1) {
-            for (i in 0 until actualTail) {
-                val frameIdx = activeFrameCount - actualTail + i
-                val gain = (actualTail - 1 - i).toFloat() / actualTail.toFloat()
-                val base = frameIdx * channels
-                for (ch in 0 until channels) {
-                    out[base + ch] = (out[base + ch] * gain).roundToInt().toShort()
+            val invTail = 1.0f / actualTail.toFloat()
+            if (channels == 1) {
+                val tailStart = activeFrameCount - actualTail
+                for (i in 0 until actualTail) {
+                    val gain = (actualTail - 1 - i).toFloat() * invTail
+                    val idx = tailStart + i
+                    out[idx] = (out[idx] * gain).roundToInt().toShort()
+                }
+            } else {
+                for (i in 0 until actualTail) {
+                    val frameIdx = activeFrameCount - actualTail + i
+                    val gain = (actualTail - 1 - i).toFloat() * invTail
+                    val base = frameIdx * channels
+                    for (ch in 0 until channels) {
+                        out[base + ch] = (out[base + ch] * gain).roundToInt().toShort()
+                    }
                 }
             }
         }
@@ -849,25 +946,109 @@ object EdgeTtsProtocol {
             ssml
     }
 
+    private fun isAsciiWhitespace(b: Int): Boolean =
+        b == ' '.code || b == '\t'.code || b == '\r'.code
+
+    private fun hasPathAudioHeader(bytes: ByteArray, start: Int, end: Int): Boolean {
+        val target = PATH_AUDIO_LOWER
+        val targetLen = target.length
+        var i = start
+        while (i < end) {
+            var lineEnd = i
+            while (lineEnd < end && bytes[lineEnd] != '\n'.code.toByte()) {
+                lineEnd++
+            }
+            var s = i
+            var e = lineEnd
+            while (s < e && isAsciiWhitespace(bytes[s].toInt() and 0xFF)) s++
+            while (e > s && isAsciiWhitespace(bytes[e - 1].toInt() and 0xFF)) e--
+            if (e - s == targetLen) {
+                var matched = true
+                for (k in 0 until targetLen) {
+                    val c = bytes[s + k].toInt() and 0xFF
+                    val lower = if (c in 'A'.code..'Z'.code) c or 0x20 else c
+                    if (lower != target[k].code) {
+                        matched = false
+                        break
+                    }
+                }
+                if (matched) return true
+            }
+            i = lineEnd + 1
+        }
+        return false
+    }
+
+    private fun hasPathAudioHeader(bytes: ByteString, start: Int, end: Int): Boolean {
+        val target = PATH_AUDIO_LOWER
+        val targetLen = target.length
+        var i = start
+        while (i < end) {
+            var lineEnd = i
+            while (lineEnd < end && bytes[lineEnd] != '\n'.code.toByte()) {
+                lineEnd++
+            }
+            var s = i
+            var e = lineEnd
+            while (s < e && isAsciiWhitespace(bytes[s].toInt() and 0xFF)) s++
+            while (e > s && isAsciiWhitespace(bytes[e - 1].toInt() and 0xFF)) e--
+            if (e - s == targetLen) {
+                var matched = true
+                for (k in 0 until targetLen) {
+                    val c = bytes[s + k].toInt() and 0xFF
+                    val lower = if (c in 'A'.code..'Z'.code) c or 0x20 else c
+                    if (lower != target[k].code) {
+                        matched = false
+                        break
+                    }
+                }
+                if (matched) return true
+            }
+            i = lineEnd + 1
+        }
+        return false
+    }
+
+    /** Returns the payload byte offset of an audio binary frame without copying headers, or -1 if non-audio. */
+    internal fun findAudioPayloadOffset(bytes: ByteString): Int {
+        val size = bytes.size
+        if (size < 2) return -1
+        val headerLength = ((bytes[0].toInt() and 0xFF) shl 8) or (bytes[1].toInt() and 0xFF)
+        val payloadStart = 2 + headerLength
+        if (payloadStart >= size) return -1
+        return if (hasPathAudioHeader(bytes, 2, payloadStart)) payloadStart else -1
+    }
+
     /** Extracts raw MP3 bytes from a binary Edge WebSocket frame, or null if not an audio frame. */
     fun extractAudioFromBinaryFrame(bytes: ByteArray): ByteArray? {
         if (bytes.size < 2) return null
         val headerLength = ((bytes[0].toInt() and 0xFF) shl 8) or (bytes[1].toInt() and 0xFF)
         val payloadStart = 2 + headerLength
-        if (payloadStart > bytes.size) return null
-        val headersText = String(bytes, 2, headerLength, StandardCharsets.UTF_8)
-        if (!headersText.lineSequence().any { it.trim().equals("Path:audio", ignoreCase = true) }) {
-            return null
-        }
         if (payloadStart >= bytes.size) return null
+        if (!hasPathAudioHeader(bytes, 2, payloadStart)) return null
         return bytes.copyOfRange(payloadStart, bytes.size)
     }
 
     /** Returns true when a text WebSocket frame signals the end of the synthesis turn. */
     fun isTurnEndMessage(text: String): Boolean {
         val headerEnd = text.indexOf("\r\n\r\n")
-        val headers = if (headerEnd >= 0) text.substring(0, headerEnd) else text
-        return headers.lineSequence().any { it.trim().equals("Path:turn.end", ignoreCase = true) }
+        val end = if (headerEnd >= 0) headerEnd else text.length
+        val target = PATH_TURN_END
+        val targetLen = target.length
+        var i = 0
+        while (i < end) {
+            var lineEnd = text.indexOf('\n', i)
+            if (lineEnd < 0 || lineEnd > end) lineEnd = end
+            var s = i
+            var e = lineEnd
+            while (s < e && text[s].isWhitespace()) s++
+            while (e > s && text[e - 1].isWhitespace()) e--
+            if (e - s == targetLen && text.regionMatches(s, target, 0, targetLen, ignoreCase = true)) {
+                return true
+            }
+            i = lineEnd + 1
+        }
+        return false
     }
 }
 
@@ -877,8 +1058,11 @@ object EdgeTtsProtocol {
 object EdgeTtsVoiceCatalog {
     private val voiceListType = object : TypeReference<List<EdgeTtsVoice>>() {}
 
+    internal val sharedConnectionPool: ConnectionPool = ConnectionPool(8, 120, TimeUnit.SECONDS)
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
@@ -907,8 +1091,20 @@ object EdgeTtsVoiceCatalog {
         EdgeTtsVoice("en-IN-PrabhatNeural", "Microsoft Prabhat Online (Natural) - English (India)", "Male", "en-IN", "English (India)"),
     )
 
+    private val fallbackLookupMap: Map<String, EdgeTtsVoice> by lazy {
+        fallbackVoices.associateBy { it.shortName.lowercase(Locale.US) }
+    }
+
     @Volatile
     private var memoryVoices: List<EdgeTtsVoice>? = null
+
+    @Volatile
+    private var memoryVoiceLookupMap: Map<String, EdgeTtsVoice> = emptyMap()
+
+    private fun storeMemoryVoices(voices: List<EdgeTtsVoice>) {
+        memoryVoiceLookupMap = voices.associateBy { it.shortName.lowercase(Locale.US) }
+        memoryVoices = voices
+    }
 
     fun parseVoicesJson(json: String): List<EdgeTtsVoice> {
         if (json.isBlank()) return emptyList()
@@ -927,7 +1123,7 @@ object EdgeTtsVoiceCatalog {
         if (!cachedJson.isNullOrBlank()) {
             val parsed = parseVoicesJson(cachedJson)
             if (parsed.isNotEmpty()) {
-                memoryVoices = parsed
+                storeMemoryVoices(parsed)
                 return parsed
             }
         }
@@ -944,7 +1140,7 @@ object EdgeTtsVoiceCatalog {
                 if (!cachedJson.isNullOrBlank()) {
                     val parsed = parseVoicesJson(cachedJson)
                     if (parsed.isNotEmpty()) {
-                        memoryVoices = parsed
+                        storeMemoryVoices(parsed)
                         return@withContext parsed
                     }
                 }
@@ -973,7 +1169,7 @@ object EdgeTtsVoiceCatalog {
                         val body = response.body?.string().orEmpty()
                         val parsed = parseVoicesJson(body)
                         if (parsed.isNotEmpty()) {
-                            memoryVoices = parsed
+                            storeMemoryVoices(parsed)
                             runCatching { BaseApplication.setKey(EPUB_EDGE_VOICES_CACHE, body) }
                             return@withContext parsed
                         }
@@ -1011,8 +1207,11 @@ object EdgeTtsVoiceCatalog {
 
     fun findVoice(shortName: String?): EdgeTtsVoice? {
         if (shortName.isNullOrBlank()) return null
-        return getCachedVoices().firstOrNull { it.shortName.equals(shortName, ignoreCase = true) }
-            ?: fallbackVoices.firstOrNull { it.shortName.equals(shortName, ignoreCase = true) }
+        val key = shortName.lowercase(Locale.US)
+        if (memoryVoices == null) {
+            getCachedVoices()
+        }
+        return memoryVoiceLookupMap[key] ?: fallbackLookupMap[key]
     }
 
     /** Sorts voices with English (and preferred locale) first, then alphabetically by locale and name. */
@@ -1061,21 +1260,57 @@ class EdgeTtsSynthesizer {
                 maxRequestsPerHost = 8
             }
         )
-        .connectionPool(ConnectionPool(8, 120, TimeUnit.SECONDS))
+        .connectionPool(EdgeTtsVoiceCatalog.sharedConnectionPool)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS)
         .build()
 
-    private val maxCacheEntries = 64
-    private val audioCache: MutableMap<CacheKey, EdgeSynthAudio> = Collections.synchronizedMap(
-        object : LinkedHashMap<CacheKey, EdgeSynthAudio>(maxCacheEntries + 2, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, EdgeSynthAudio>?): Boolean {
-                return size > maxCacheEntries
+    private val sessionMuid: String by lazy { EdgeTtsDrm.generateMuid() }
+    private val maxCacheEntries = 128
+    private val maxCacheBytes = 8L * 1024L * 1024L
+    private var cachedAudioBytes = 0L
+    private val cacheLock = Any()
+    private val audioCache = object : LinkedHashMap<CacheKey, EdgeSynthAudio>(maxCacheEntries + 2, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, EdgeSynthAudio>?): Boolean {
+            val shouldEvict = size > maxCacheEntries || cachedAudioBytes > maxCacheBytes
+            if (shouldEvict && eldest != null) {
+                cachedAudioBytes = (cachedAudioBytes - eldest.value.mp3Bytes.size.toLong()).coerceAtLeast(0L)
             }
+            return shouldEvict
         }
-    )
+    }
+
+    private fun getCachedEntry(key: CacheKey): EdgeSynthAudio? = synchronized(cacheLock) {
+        audioCache[key]
+    }
+
+    private fun hasCachedEntry(key: CacheKey): Boolean = synchronized(cacheLock) {
+        audioCache.containsKey(key)
+    }
+
+    private fun putCachedEntry(key: CacheKey, audio: EdgeSynthAudio) = synchronized(cacheLock) {
+        audioCache.remove(key)?.let { old ->
+            cachedAudioBytes = (cachedAudioBytes - old.mp3Bytes.size.toLong()).coerceAtLeast(0L)
+        }
+        cachedAudioBytes += audio.mp3Bytes.size.toLong()
+        audioCache[key] = audio
+        while (cachedAudioBytes > maxCacheBytes && audioCache.size > 1) {
+            val it = audioCache.entries.iterator()
+            if (!it.hasNext()) break
+            val oldest = it.next()
+            cachedAudioBytes = (cachedAudioBytes - oldest.value.mp3Bytes.size.toLong()).coerceAtLeast(0L)
+            it.remove()
+        }
+    }
+
+    private val maxIdleSockets = 3
+    private val maxIdleSocketAgeMs = 45_000L
+    private val maxTurnsPerSocket = 20
+    private val idleSockets = ConcurrentLinkedQueue<PooledSocket>()
+    private val idleSocketCount = AtomicInteger(0)
+    private val released = AtomicBoolean(false)
 
     private val inFlight = ConcurrentHashMap<CacheKey, CompletableDeferred<ByteArray>>()
     private val inFlightRequested = ConcurrentHashMap<CacheKey, CompletableDeferred<EdgeSynthAudio>>()
@@ -1084,7 +1319,10 @@ class EdgeTtsSynthesizer {
     private val prefetchSemaphore = Semaphore(4)
 
     fun clearCache() {
-        audioCache.clear()
+        synchronized(cacheLock) {
+            audioCache.clear()
+            cachedAudioBytes = 0L
+        }
     }
 
     fun getCachedAudio(text: String, voice: String, speed: Float, pitch: Float): ByteArray? {
@@ -1100,7 +1338,7 @@ class EdgeTtsSynthesizer {
             pitch = EdgeTtsProtocol.formatEdgePitch(pitch),
             text = cleaned,
         )
-        return audioCache[key]
+        return getCachedEntry(key)
     }
 
     fun prefetch(text: String, voice: String, speed: Float, pitch: Float) {
@@ -1109,12 +1347,12 @@ class EdgeTtsSynthesizer {
         val rate = EdgeTtsProtocol.formatEdgeRate(speed)
         val pitchStr = EdgeTtsProtocol.formatEdgePitch(pitch)
         val key = CacheKey(voice, rate, pitchStr, cleaned)
-        if (audioCache.containsKey(key) || inFlightRequested.containsKey(key)) return
+        if (hasCachedEntry(key) || inFlightRequested.containsKey(key)) return
         prefetchScope.launch {
             prefetchSemaphore.withPermit {
                 try {
-                    if (audioCache.containsKey(key) || inFlightRequested.containsKey(key)) return@withPermit
-                    synthesizeWithMeta(cleaned, voice, speed, pitch) { !isActive }
+                    if (released.get() || hasCachedEntry(key) || inFlightRequested.containsKey(key)) return@withPermit
+                    synthesizeWithMeta(cleaned, voice, speed, pitch) { !isActive || released.get() }
                 } catch (_: Throwable) {
                     // Best-effort prefetch; errors are surfaced when playback actually requests this line
                 }
@@ -1208,7 +1446,7 @@ class EdgeTtsSynthesizer {
         val reqPitchKey = EdgeTtsProtocol.formatEdgePitch(pitch)
         val requestedKey = CacheKey(voice, reqRateKey, reqPitchKey, cleaned)
 
-        audioCache[requestedKey]?.let { return@withContext it }
+        getCachedEntry(requestedKey)?.let { return@withContext it }
 
         // Deduplicate concurrent synthesis requests for the exact same (voice, rate, pitch, text)
         // so prefetch, pre-decode, and foreground playback never open redundant WebSockets.
@@ -1252,7 +1490,7 @@ class EdgeTtsSynthesizer {
                                 appliedServerPitch = serverPitchValue,
                             )
                             preferredModeByVoice[candidateVoice] = mode
-                            audioCache[requestedKey] = synthAudio
+                            putCachedEntry(requestedKey, synthAudio)
                             newDeferred.complete(synthAudio)
                             return@withContext synthAudio
                         } catch (e: CancellationException) {
@@ -1305,6 +1543,9 @@ class EdgeTtsSynthesizer {
         deferred: CompletableDeferred<EdgeSynthAudio>,
         shouldAbort: () -> Boolean,
     ): EdgeSynthAudio = withTimeout(12_000L) {
+        if (shouldAbort()) {
+            throw CancellationException("Edge TTS aborted")
+        }
         val result = CompletableDeferred<EdgeSynthAudio>()
         coroutineScope {
             val relay = launch {
@@ -1341,24 +1582,191 @@ class EdgeTtsSynthesizer {
         message: String,
     ) : IOException(message)
 
-    private suspend fun synthesizeOnce(
-        cacheKey: CacheKey,
-        voiceForSsml: String,
-        rate: String,
-        pitch: String,
-        text: String,
-        mode: EdgeTtsProtocol.SsmlMode,
-        shouldAbort: () -> Boolean,
-    ): ByteArray {
-        val deferred = CompletableDeferred<ByteArray>()
-        val existing = inFlight.putIfAbsent(cacheKey, deferred)
-        if (existing != null) {
-            return awaitDeferred(existing, shouldAbort)
+    private class TurnState(
+        val deferred: CompletableDeferred<ByteArray>,
+        val voiceForSsml: String,
+        val mode: EdgeTtsProtocol.SsmlMode,
+        val ssml: String,
+        val audioStream: ByteArrayOutputStream = ByteArrayOutputStream(32_768),
+        val chunkScratch: ByteArray = ByteArray(4096),
+        val completed: AtomicBoolean = AtomicBoolean(false),
+        val sentSsml: AtomicBoolean = AtomicBoolean(false),
+    )
+
+    private class PooledSocket(
+        val createdAtMs: Long,
+        @Volatile var turnsUsed: Int = 0,
+        @Volatile var closedOrFailed: Boolean = false,
+        val activeTurn: AtomicReference<TurnState?> = AtomicReference(null),
+        @Volatile var webSocket: WebSocket? = null,
+    ) {
+        fun isReusable(nowMs: Long, maxAgeMs: Long, maxTurns: Int): Boolean {
+            return !closedOrFailed &&
+                turnsUsed < maxTurns &&
+                (nowMs - createdAtMs) < maxAgeMs &&
+                webSocket != null &&
+                activeTurn.get() == null
         }
 
-        val audioStream = ByteArrayOutputStream(16_384)
-        val completed = AtomicBoolean(false)
-        val wsRef = AtomicReference<WebSocket?>()
+        fun closeQuietly() {
+            closedOrFailed = true
+            runCatching { webSocket?.close(1000, null) }
+        }
+
+        fun cancelQuietly() {
+            closedOrFailed = true
+            runCatching { webSocket?.cancel() }
+        }
+    }
+
+    private fun pollReusableSocket(): PooledSocket? {
+        val now = System.currentTimeMillis()
+        while (true) {
+            val socket = idleSockets.poll() ?: return null
+            idleSocketCount.decrementAndGet()
+            if (!released.get() && socket.isReusable(now, maxIdleSocketAgeMs, maxTurnsPerSocket)) {
+                return socket
+            }
+            socket.closeQuietly()
+        }
+    }
+
+    private fun returnSocketToPool(pooled: PooledSocket) {
+        if (released.get() ||
+            !pooled.isReusable(System.currentTimeMillis(), maxIdleSocketAgeMs, maxTurnsPerSocket)
+        ) {
+            pooled.closeQuietly()
+            return
+        }
+        if (idleSocketCount.incrementAndGet() <= maxIdleSockets) {
+            idleSockets.offer(pooled)
+        } else {
+            idleSocketCount.decrementAndGet()
+            pooled.closeQuietly()
+        }
+    }
+
+    private fun createSocketListener(pooled: PooledSocket): WebSocketListener = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            pooled.webSocket = webSocket
+            val timestamp = EdgeTtsProtocol.formatJsUtcDate()
+            if (!webSocket.send(EdgeTtsProtocol.buildSpeechConfigMessage(timestamp))) {
+                pooled.closedOrFailed = true
+                val turn = pooled.activeTurn.getAndSet(null)
+                if (turn != null && turn.completed.compareAndSet(false, true)) {
+                    turn.deferred.completeExceptionally(IOException("Failed to send Edge speech.config"))
+                }
+                webSocket.cancel()
+                return
+            }
+            val turn = pooled.activeTurn.get()
+            if (turn != null && turn.sentSsml.compareAndSet(false, true)) {
+                val ssmlMsg = EdgeTtsProtocol.buildSsmlMessage(
+                    requestId = EdgeTtsProtocol.newRequestId(),
+                    ssml = turn.ssml,
+                    timestamp = timestamp,
+                )
+                if (!webSocket.send(ssmlMsg)) {
+                    pooled.closedOrFailed = true
+                    pooled.activeTurn.compareAndSet(turn, null)
+                    if (turn.completed.compareAndSet(false, true)) {
+                        turn.deferred.completeExceptionally(IOException("Failed to send Edge SSML"))
+                    }
+                    webSocket.cancel()
+                }
+            }
+        }
+
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            val turn = pooled.activeTurn.get() ?: return
+            if (turn.completed.get()) return
+            val payloadStart = EdgeTtsProtocol.findAudioPayloadOffset(bytes)
+            if (payloadStart < 0) return
+            val payloadLen = bytes.size - payloadStart
+            val buf = bytes.asByteBuffer()
+            buf.position(payloadStart)
+            // Okio's asByteBuffer() is read-only (hasArray() == false), so copy only the payload slice once.
+            synchronized(turn.audioStream) {
+                var remaining = payloadLen
+                val scratch = turn.chunkScratch
+                while (remaining > 0) {
+                    val toRead = minOf(remaining, scratch.size)
+                    buf.get(scratch, 0, toRead)
+                    turn.audioStream.write(scratch, 0, toRead)
+                    remaining -= toRead
+                }
+            }
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            if (!EdgeTtsProtocol.isTurnEndMessage(text)) return
+            val turn = pooled.activeTurn.get() ?: return
+            if (!turn.completed.compareAndSet(false, true)) return
+            val result = synchronized(turn.audioStream) { turn.audioStream.toByteArray() }
+            pooled.activeTurn.compareAndSet(turn, null)
+            pooled.turnsUsed++
+            if (result.isEmpty()) {
+                pooled.closeQuietly()
+                turn.deferred.completeExceptionally(
+                    EdgeRejectedOrEmptyException("Edge TTS returned empty audio for ${turn.voiceForSsml} (${turn.mode})")
+                )
+            } else {
+                returnSocketToPool(pooled)
+                turn.deferred.complete(result)
+            }
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            pooled.closedOrFailed = true
+            webSocket.close(code, reason)
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            pooled.closedOrFailed = true
+            val turn = pooled.activeTurn.getAndSet(null) ?: return
+            if (!turn.completed.compareAndSet(false, true)) return
+            val result = synchronized(turn.audioStream) { turn.audioStream.toByteArray() }
+            if (result.isNotEmpty() && code == 1000) {
+                turn.deferred.complete(result)
+            } else {
+                turn.deferred.completeExceptionally(
+                    EdgeRejectedOrEmptyException("Edge TTS connection closed ($code): $reason")
+                )
+            }
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            pooled.closedOrFailed = true
+            val turn = pooled.activeTurn.getAndSet(null) ?: return
+            if (!turn.completed.compareAndSet(false, true)) return
+            if (response?.code == 403) {
+                turn.deferred.completeExceptionally(
+                    Http403Exception(
+                        serverDateHeader = response.header("Date"),
+                        message = "Edge TTS rejected handshake (HTTP 403)",
+                    )
+                )
+            } else {
+                turn.deferred.completeExceptionally(t)
+            }
+        }
+    }
+
+    private suspend fun executeTurnOnFreshSocket(
+        voiceForSsml: String,
+        mode: EdgeTtsProtocol.SsmlMode,
+        ssml: String,
+        shouldAbort: () -> Boolean,
+    ): ByteArray {
+        val turnDeferred = CompletableDeferred<ByteArray>()
+        val turn = TurnState(
+            deferred = turnDeferred,
+            voiceForSsml = voiceForSsml,
+            mode = mode,
+            ssml = ssml,
+        )
+        val pooled = PooledSocket(createdAtMs = System.currentTimeMillis())
+        pooled.activeTurn.set(turn)
 
         val connectId = EdgeTtsProtocol.newRequestId()
         val gec = EdgeTtsDrm.generateSecMsGecV2()
@@ -1375,8 +1783,78 @@ class EdgeTtsSynthesizer {
             .header("Sec-WebSocket-Version", "13")
             .header("User-Agent", EdgeTtsConstants.USER_AGENT)
             .header("Accept-Language", "en-US,en;q=0.9")
-            .header("Cookie", "muid=${EdgeTtsDrm.generateMuid()};")
+            .header("Cookie", "muid=$sessionMuid;")
             .build()
+
+        val wsRef = AtomicReference<WebSocket?>()
+        return try {
+            val ws = client.newWebSocket(request, createSocketListener(pooled))
+            pooled.webSocket = ws
+            wsRef.set(ws)
+            awaitDeferred(turnDeferred, shouldAbort, wsRef, pooled)
+        } finally {
+            if (!turnDeferred.isCompleted) {
+                pooled.activeTurn.compareAndSet(turn, null)
+                pooled.cancelQuietly()
+            }
+        }
+    }
+
+    private suspend fun executeTurnOnPooledSocket(
+        pooled: PooledSocket,
+        voiceForSsml: String,
+        mode: EdgeTtsProtocol.SsmlMode,
+        ssml: String,
+        shouldAbort: () -> Boolean,
+    ): ByteArray {
+        val ws = pooled.webSocket ?: throw IOException("Pooled Edge WebSocket missing")
+        val turnDeferred = CompletableDeferred<ByteArray>()
+        val turn = TurnState(
+            deferred = turnDeferred,
+            voiceForSsml = voiceForSsml,
+            mode = mode,
+            ssml = ssml,
+        )
+        turn.sentSsml.set(true)
+        pooled.activeTurn.set(turn)
+        val wsRef = AtomicReference<WebSocket?>(ws)
+
+        val timestamp = EdgeTtsProtocol.formatJsUtcDate()
+        val ssmlMsg = EdgeTtsProtocol.buildSsmlMessage(
+            requestId = EdgeTtsProtocol.newRequestId(),
+            ssml = ssml,
+            timestamp = timestamp,
+        )
+        if (!ws.send(ssmlMsg)) {
+            pooled.activeTurn.compareAndSet(turn, null)
+            pooled.cancelQuietly()
+            throw IOException("Pooled Edge WebSocket send failed")
+        }
+
+        return try {
+            awaitDeferred(turnDeferred, shouldAbort, wsRef, pooled)
+        } finally {
+            if (!turnDeferred.isCompleted) {
+                pooled.activeTurn.compareAndSet(turn, null)
+                pooled.cancelQuietly()
+            }
+        }
+    }
+
+    private suspend fun synthesizeOnce(
+        cacheKey: CacheKey,
+        voiceForSsml: String,
+        rate: String,
+        pitch: String,
+        text: String,
+        mode: EdgeTtsProtocol.SsmlMode,
+        shouldAbort: () -> Boolean,
+    ): ByteArray {
+        val outerDeferred = CompletableDeferred<ByteArray>()
+        val existing = inFlight.putIfAbsent(cacheKey, outerDeferred)
+        if (existing != null) {
+            return awaitDeferred(existing, shouldAbort)
+        }
 
         val locale = EdgeTtsVoiceCatalog.findVoice(voiceForSsml)?.locale
             ?: EdgeTtsProtocol.inferLocaleFromVoice(voiceForSsml)
@@ -1390,82 +1868,29 @@ class EdgeTtsSynthesizer {
             mode = mode,
         )
 
-        val listener = object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                val timestamp = EdgeTtsProtocol.formatJsUtcDate()
-                webSocket.send(EdgeTtsProtocol.buildSpeechConfigMessage(timestamp))
-                webSocket.send(
-                    EdgeTtsProtocol.buildSsmlMessage(
-                        requestId = EdgeTtsProtocol.newRequestId(),
-                        ssml = ssml,
-                        timestamp = timestamp,
-                    )
-                )
-            }
-
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                val audio = EdgeTtsProtocol.extractAudioFromBinaryFrame(bytes.toByteArray()) ?: return
-                synchronized(audioStream) {
-                    audioStream.write(audio)
-                }
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                if (EdgeTtsProtocol.isTurnEndMessage(text) && completed.compareAndSet(false, true)) {
-                    val result = synchronized(audioStream) { audioStream.toByteArray() }
-                    webSocket.close(1000, null)
-                    if (result.isEmpty()) {
-                        deferred.completeExceptionally(
-                            EdgeRejectedOrEmptyException("Edge TTS returned empty audio for $voiceForSsml ($mode)")
-                        )
-                    } else {
-                        deferred.complete(result)
-                    }
-                }
-            }
-
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(code, reason)
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (completed.compareAndSet(false, true)) {
-                    val result = synchronized(audioStream) { audioStream.toByteArray() }
-                    if (result.isNotEmpty() && code == 1000) {
-                        deferred.complete(result)
-                    } else {
-                        deferred.completeExceptionally(
-                            EdgeRejectedOrEmptyException("Edge TTS connection closed ($code): $reason")
-                        )
-                    }
-                }
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (completed.compareAndSet(false, true)) {
-                    if (response?.code == 403) {
-                        deferred.completeExceptionally(
-                            Http403Exception(
-                                serverDateHeader = response.header("Date"),
-                                message = "Edge TTS rejected handshake (HTTP 403)",
-                            )
-                        )
-                    } else {
-                        deferred.completeExceptionally(t)
-                    }
-                }
-            }
-        }
-
         return try {
-            val ws = client.newWebSocket(request, listener)
-            wsRef.set(ws)
-            awaitDeferred(deferred, shouldAbort, wsRef)
-        } finally {
-            inFlight.remove(cacheKey, deferred)
-            if (!deferred.isCompleted) {
-                wsRef.get()?.cancel()
+            val pooled = pollReusableSocket()
+            val bytes = if (pooled != null) {
+                try {
+                    executeTurnOnPooledSocket(pooled, voiceForSsml, mode, ssml, shouldAbort)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Http403Exception) {
+                    throw e
+                } catch (_: Throwable) {
+                    if (shouldAbort()) throw CancellationException("Edge TTS aborted")
+                    executeTurnOnFreshSocket(voiceForSsml, mode, ssml, shouldAbort)
+                }
+            } else {
+                executeTurnOnFreshSocket(voiceForSsml, mode, ssml, shouldAbort)
             }
+            outerDeferred.complete(bytes)
+            bytes
+        } catch (t: Throwable) {
+            outerDeferred.completeExceptionally(t)
+            throw t
+        } finally {
+            inFlight.remove(cacheKey, outerDeferred)
         }
     }
 
@@ -1473,11 +1898,19 @@ class EdgeTtsSynthesizer {
         deferred: CompletableDeferred<ByteArray>,
         shouldAbort: () -> Boolean,
         wsRef: AtomicReference<WebSocket?>? = null,
+        pooled: PooledSocket? = null,
     ): ByteArray = withTimeout(12_000L) {
+        if (shouldAbort()) {
+            pooled?.closedOrFailed = true
+            wsRef?.get()?.cancel()
+            deferred.cancel(CancellationException("Edge TTS aborted"))
+            throw CancellationException("Edge TTS aborted")
+        }
         coroutineScope {
             val watcher = launch {
-                while (isActive) {
+                while (isActive && !deferred.isCompleted) {
                     if (shouldAbort()) {
+                        pooled?.closedOrFailed = true
                         wsRef?.get()?.cancel()
                         deferred.cancel(CancellationException("Edge TTS aborted"))
                         break
@@ -1494,8 +1927,14 @@ class EdgeTtsSynthesizer {
     }
 
     fun release() {
+        released.set(true)
         prefetchScope.cancel()
-        audioCache.clear()
+        clearCache()
+        while (true) {
+            val socket = idleSockets.poll() ?: break
+            idleSocketCount.decrementAndGet()
+            socket.cancelQuietly()
+        }
         inFlightRequested.values.forEach { it.cancel() }
         inFlightRequested.clear()
         inFlight.values.forEach { it.cancel() }

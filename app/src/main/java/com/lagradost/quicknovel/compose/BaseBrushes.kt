@@ -14,7 +14,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -29,7 +29,7 @@ import com.lagradost.cloudstream4.compose.RoundedShape
 
 @Composable
 fun Modifier.animatedOutline(width: Dp = 2.dp, defaultPalette: List<Color>): Modifier {
-    val imageShape = RoundedShape()
+    val imageShape = remember { RoundedShape() }
     val transition = rememberInfiniteTransition(label = "AnimatedOutline")
 
     val rotation = transition.animateFloat(
@@ -41,23 +41,28 @@ fun Modifier.animatedOutline(width: Dp = 2.dp, defaultPalette: List<Color>): Mod
         ),
         label = "scale"
     )
-    return drawWithContent {
-        drawContent()
+    return drawWithCache {
         val shader = SweepGradientShader(
             center = center,
             colors = defaultPalette
         )
-        shader.setLocalMatrix(Matrix().apply {
-            postRotate(rotation.value, center.x, center.y)
-        })
+        val matrix = Matrix()
         val rotatingBrush = object : ShaderBrush() {
             override fun createShader(size: Size): Shader = shader
         }
-        drawOutline(
-            outline = imageShape.createOutline(size, layoutDirection, this),
-            brush = rotatingBrush,
-            style = Stroke(width = width.toPx())
-        )
+        val outline = imageShape.createOutline(size, layoutDirection, this)
+        val stroke = Stroke(width = width.toPx())
+        onDrawWithContent {
+            drawContent()
+            matrix.reset()
+            matrix.postRotate(rotation.value, center.x, center.y)
+            shader.setLocalMatrix(matrix)
+            drawOutline(
+                outline = outline,
+                brush = rotatingBrush,
+                style = stroke
+            )
+        }
     }
 }
 /*
@@ -117,15 +122,18 @@ fun Modifier.gradientEffect(
         )
     }
 
-    return drawWithContent {
-        drawContent()
-        gradientBrush.transform {
-            val x = progress * 1000.toDp().toPx() * 5.0f
-            setScale(1000.toDp().toPx(), 1f)
-            postTranslate(x, 0f)
+    return drawWithCache {
+        val scalePx = 1000.toDp().toPx()
+        onDrawWithContent {
+            drawContent()
+            gradientBrush.transform {
+                val x = progress * scalePx * 5.0f
+                setScale(scalePx, 1f)
+                postTranslate(x, 0f)
+            }
+            drawRect(gradientBrush)
+            // drawOutline(brush = gradientBrush, outline = Outline.Rounded(RoundRect(rect = this.size.toRect())))
         }
-        drawRect(gradientBrush)
-        // drawOutline(brush = gradientBrush, outline = Outline.Rounded(RoundRect(rect = this.size.toRect())))
     }
 }
 

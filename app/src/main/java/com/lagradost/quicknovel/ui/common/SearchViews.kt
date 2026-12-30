@@ -100,6 +100,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
+private val POSTER_BOTTOM_SCRIM_BRUSH = Brush.verticalGradient(
+    colors = listOf(
+        Color.Transparent,
+        Color.Black.copy(alpha = 0.56f),
+    )
+)
+
 @Composable
 fun SearchList(
     isRow: Boolean,
@@ -197,9 +204,10 @@ fun SearchListRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(
-            items = items, key = { item ->
-                item.randomUuid
-            }) { item ->
+            items = items,
+            key = { item -> item.randomUuid },
+            contentType = { "search_row" },
+        ) { item ->
             SearchResponseRow(
                 response = item, action = searchAction, modifier = Modifier
             )
@@ -235,12 +243,15 @@ fun SearchListRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (header != null) {
-            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
                 header()
             }
         }
         items(
-            state.sorted, key = { id -> id }) { id ->
+            items = state.sorted,
+            key = { id -> id },
+            contentType = { "search_row" },
+        ) { id ->
             val item = state.data[id] ?: return@items
             val siblingBlur = if (activeDragKey != null && activeDragKey != id) activeDragProgress else 0f
             SearchResponseRow(
@@ -265,7 +276,7 @@ fun SearchListRow(
             )
         }
         if (footer != null) {
-            item(key = "footer") {
+            item(key = "footer", contentType = "footer") {
                 footer()
             }
         }
@@ -1064,6 +1075,7 @@ fun SearchResponseItem(
         Modifier
     }
 
+    val posterShape = remember { PosterShape() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
@@ -1093,10 +1105,9 @@ fun SearchResponseItem(
                     action(SearchResponseAction(response, SearchResponseOperation.Metadata))
                 }
             })
-            .clip(PosterShape())
+            .clip(posterShape)
     ) {
-        val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-        val posterShape = PosterShape()
+        val coroutineScope = if (auraEnabled) androidx.compose.runtime.rememberCoroutineScope() else null
         val primaryColor = MaterialTheme.colorScheme.primary
         val outlineColor = MaterialTheme.colorScheme.outlineVariant
         val borderBrush = remember(isSelected, primaryColor, outlineColor) {
@@ -1143,12 +1154,17 @@ fun SearchResponseItem(
                     contentDescription = response.name,
                     onSuccess = { state ->
                         if (auraEnabled && auraColor == Color.Unspecified) {
-                            val bmp = (state.result.image as? coil3.BitmapImage)?.bitmap
-                            if (bmp != null) {
-                                coroutineScope.launch {
-                                    val resolved = com.lagradost.cloudstream4.compose.CoverAuraCache.extract(bmp, auraCacheKey)
-                                    if (resolved != Color.Unspecified) {
-                                        auraColor = resolved
+                            val cached = com.lagradost.cloudstream4.compose.CoverAuraCache.get(auraCacheKey)
+                            if (cached != null) {
+                                auraColor = cached
+                            } else {
+                                val bmp = (state.result.image as? coil3.BitmapImage)?.bitmap
+                                if (bmp != null && coroutineScope != null) {
+                                    coroutineScope.launch {
+                                        val resolved = com.lagradost.cloudstream4.compose.CoverAuraCache.extract(bmp, auraCacheKey)
+                                        if (resolved != Color.Unspecified) {
+                                            auraColor = resolved
+                                        }
                                     }
                                 }
                             }
@@ -1257,14 +1273,7 @@ fun SearchResponseItem(
                     .fillMaxWidth()
                     .fillMaxHeight(0.38f)
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.56f),
-                            )
-                        )
-                    )
+                    .background(POSTER_BOTTOM_SCRIM_BRUSH)
             )
 
             Column(
@@ -1398,13 +1407,14 @@ fun SearchResponseGrid(
         horizontalArrangement = Arrangement.spacedBy(spacing),
     ) {
         if (header != null) {
-            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
                 header()
             }
         }
         items(
             items = state.sorted,
             key = { id -> id },
+            contentType = { "poster_card" },
         ) { id ->
             val item = state.data[id] ?: return@items
             SearchResponseItem(
@@ -1421,7 +1431,7 @@ fun SearchResponseGrid(
             )
         }
         if (footer != null) {
-            item(key = "footer") {
+            item(key = "footer", contentType = "footer") {
                 footer()
             }
         }
@@ -1445,9 +1455,10 @@ fun SearchResponseGrid(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(
-            items = items, key = { item ->
-                item.randomUuid
-            }) { response ->
+            items = items,
+            key = { item -> item.randomUuid },
+            contentType = { "poster_card" },
+        ) { response ->
             SearchResponseItem(
                 response = response,
                 action = searchAction,

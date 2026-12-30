@@ -39,6 +39,7 @@ object DictionaryLookupParser {
 
     private val edgePunctRegex = Regex("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$")
     private val whitespaceRegex = Regex("\\s+")
+    private val possessiveRegex = Regex("['’]s$", RegexOption.IGNORE_CASE)
 
     fun normalizeLookupWord(raw: String): String {
         val trimmed = raw.trim()
@@ -48,7 +49,7 @@ object DictionaryLookupParser {
         } ?: trimmed.split(whitespaceRegex).firstOrNull().orEmpty()
         var cleaned = edgePunctRegex.replace(firstToken, "")
         // Strip English possessives such as "king's" or "king’s".
-        cleaned = cleaned.replace(Regex("['’]s$", RegexOption.IGNORE_CASE), "")
+        cleaned = cleaned.replace(possessiveRegex, "")
         return cleaned.trim().lowercase(Locale.ROOT)
     }
 

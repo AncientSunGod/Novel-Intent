@@ -214,18 +214,24 @@ object UpdatesScreen : Screen {
             topBar = {
                 val topBarSurface = MaterialTheme.colorScheme.background
                 val dividerColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
+                val topBarBrush = remember(topBarSurface, hasWallpaper) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            topBarSurface.copy(alpha = if (hasWallpaper) 0.78f else 0.96f),
+                            topBarSurface.copy(alpha = if (hasWallpaper) 0.64f else 0.92f),
+                            topBarSurface.copy(alpha = if (hasWallpaper) 0.28f else 0.84f),
+                        )
+                    )
+                }
+                val topBarDividerBrush = remember(dividerColor) {
+                    Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, dividerColor, Color.Transparent)
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    topBarSurface.copy(alpha = if (hasWallpaper) 0.78f else 0.96f),
-                                    topBarSurface.copy(alpha = if (hasWallpaper) 0.64f else 0.92f),
-                                    topBarSurface.copy(alpha = if (hasWallpaper) 0.28f else 0.84f),
-                                )
-                            )
-                        )
+                        .background(topBarBrush)
                         .statusBarsPadding()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -405,19 +411,35 @@ object UpdatesScreen : Screen {
                         },
                     )
 
+                    val (unreadBadge, allBadge, readBadge, followedBadge, errorBadge) = remember(snapshot.entries, snapshot.followed) {
+                        var unread = 0
+                        var all = 0
+                        var read = 0
+                        for (e in snapshot.entries) {
+                            if (!e.isDismissed) {
+                                all++
+                                if (e.isRead) read++ else unread++
+                            }
+                        }
+                        var errors = 0
+                        for (f in snapshot.followed) {
+                            if (!f.lastError.isNullOrBlank()) errors++
+                        }
+                        listOf(unread, all, read, snapshot.followed.size, errors)
+                    }
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(end = 8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            items(UpdatesTab.entries, key = { it.name }) { tab ->
+                            items(UpdatesTab.entries, key = { it.name }, contentType = { "updates_tab_pill" }) { tab ->
                                 val badge = when (tab) {
-                                    UpdatesTab.Unread -> snapshot.entries.count { !it.isRead && !it.isDismissed }
-                                    UpdatesTab.All -> snapshot.entries.count { !it.isDismissed }
-                                    UpdatesTab.Read -> snapshot.entries.count { it.isRead && !it.isDismissed }
-                                    UpdatesTab.Followed -> snapshot.followed.size
-                                    UpdatesTab.Errors -> snapshot.followed.count { !it.lastError.isNullOrBlank() }
+                                    UpdatesTab.Unread -> unreadBadge
+                                    UpdatesTab.All -> allBadge
+                                    UpdatesTab.Read -> readBadge
+                                    UpdatesTab.Followed -> followedBadge
+                                    UpdatesTab.Errors -> errorBadge
                                 }
                                 UpdatesFilterPill(
                                     label = tab.label,
@@ -467,11 +489,7 @@ object UpdatesScreen : Screen {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(0.75.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(Color.Transparent, dividerColor, Color.Transparent)
-                                )
-                            )
+                            .background(topBarDividerBrush)
                     )
                 }
             },
@@ -524,7 +542,7 @@ object UpdatesScreen : Screen {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (showFollowedList) {
-                            items(filteredFollowed, key = { it.key }) { novel ->
+                            items(filteredFollowed, key = { it.key }, contentType = { "followed_novel" }) { novel ->
                                 FollowedNovelCard(
                                     novel = novel,
                                     onOpen = {
@@ -539,7 +557,7 @@ object UpdatesScreen : Screen {
                                 )
                             }
                         } else {
-                            items(filteredEntries, key = { it.id }) { entry ->
+                            items(filteredEntries, key = { it.id }, contentType = { "update_entry" }) { entry ->
                                 val siblingBlur = if (activeDragKey != null && activeDragKey != entry.id) activeDragProgress else 0f
                                 UpdateEntryCard(
                                     entry = entry,

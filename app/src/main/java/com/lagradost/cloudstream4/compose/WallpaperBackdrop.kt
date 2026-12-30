@@ -13,6 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,10 +55,28 @@ object CoverAuraCache {
     suspend fun extract(bitmap: Bitmap, key: String): Color {
         map[key]?.let { return it }
         return withContext(Dispatchers.Default) {
+            map[key]?.let { return@withContext it }
             if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
                 return@withContext Color.Unspecified
             }
-            val color = extractDominantAccentColor(bitmap)
+            val readableBitmap = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
+                    bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } else {
+                    bitmap
+                }
+            } catch (_: Throwable) {
+                null
+            } ?: return@withContext Color.Unspecified
+            val color = try {
+                extractDominantAccentColor(readableBitmap)
+            } catch (_: Throwable) {
+                Color.Unspecified
+            } finally {
+                if (readableBitmap !== bitmap && !readableBitmap.isRecycled) {
+                    readableBitmap.recycle()
+                }
+            }
             if (color != Color.Unspecified) {
                 map[key] = color
             }
@@ -261,18 +280,21 @@ fun AmbientCrystalBackdrop(
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
 
-    Canvas(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    primary.copy(alpha = (intensity * factor).coerceAtMost(0.085f)),
-                    secondary.copy(alpha = (intensity * 0.45f * factor).coerceAtMost(0.045f)),
-                    Color.Transparent,
-                    tertiary.copy(alpha = (intensity * 0.35f * factor).coerceAtMost(0.035f)),
-                ),
-            ),
-        )
-    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val gradient = Brush.linearGradient(
+                    colors = listOf(
+                        primary.copy(alpha = (intensity * factor).coerceAtMost(0.085f)),
+                        secondary.copy(alpha = (intensity * 0.45f * factor).coerceAtMost(0.045f)),
+                        Color.Transparent,
+                        tertiary.copy(alpha = (intensity * 0.35f * factor).coerceAtMost(0.035f)),
+                    ),
+                )
+                onDrawBehind {
+                    drawRect(brush = gradient)
+                }
+            },
+    )
 }

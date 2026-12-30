@@ -17,9 +17,18 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+private val logcatDateFormatLocal = ThreadLocal<Pair<Locale, SimpleDateFormat>>()
+
 fun Instant.toHumanReadable(): String {
-    val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).apply {
-        timeZone = TimeZone.getDefault()
+    val locale = Locale.getDefault()
+    val tz = TimeZone.getDefault()
+    val cached = logcatDateFormatLocal.get()
+    val formatter = if (cached != null && cached.first == locale) {
+        cached.second.also { if (it.timeZone != tz) it.timeZone = tz }
+    } else {
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", locale).apply {
+            timeZone = tz
+        }.also { logcatDateFormatLocal.set(locale to it) }
     }
     return formatter.format(Date(this.toEpochMilliseconds()))
 }

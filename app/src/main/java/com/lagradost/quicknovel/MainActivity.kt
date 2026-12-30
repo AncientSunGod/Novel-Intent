@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -198,7 +199,9 @@ class MainActivity : AppCompatActivity() {
             OkHttpClient()
                 .newBuilder()
                 .ignoreAllSSLErrors()
+                .connectTimeout(15L, TimeUnit.SECONDS)
                 .readTimeout(30L, TimeUnit.SECONDS)
+                .connectionPool(okhttp3.ConnectionPool(10, 5L, TimeUnit.MINUTES))
                 .build(),
             responseParser = object : ResponseParser {
                 val mapper: ObjectMapper = jacksonObjectMapper().configure(
@@ -674,7 +677,8 @@ class MainActivity : AppCompatActivity() {
                                 .fillMaxSize()
                                 .background(backdropBgColor)
                                 .onGloballyPositioned { coords ->
-                                    backdropRootInWindow = coords.positionInWindow()
+                                    val next = coords.positionInWindow()
+                                    if (next != backdropRootInWindow) backdropRootInWindow = next
                                 }
                                 .drawWithContent {
                                     if (size.width > 0f && size.height > 0f) {
@@ -713,11 +717,14 @@ class MainActivity : AppCompatActivity() {
                                         mainPageStack.isEmpty() &&
                                         activeRootTabId == tabId
                                     val tabOwner = remember(tabId) { getOrCreateTabOwner(tabId) }
-                                    val tabAlpha by animateFloatAsState(
+                                    val tabAlphaState = animateFloatAsState(
                                         targetValue = if (isTabActive) 1f else 0f,
                                         animationSpec = if (glassStyle.performanceMode) snap() else tween(110),
                                         label = "RootTabAlpha_$tabId",
                                     )
+                                    val isTabPlaced by remember {
+                                        derivedStateOf { tabAlphaState.value > 0.005f }
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -725,12 +732,12 @@ class MainActivity : AppCompatActivity() {
                                             .layout { measurable, constraints ->
                                                 val placeable = measurable.measure(constraints)
                                                 layout(placeable.width, placeable.height) {
-                                                    if (tabAlpha > 0.005f) {
+                                                    if (isTabPlaced) {
                                                         placeable.placeRelative(0, 0)
                                                     }
                                                 }
                                             }
-                                            .graphicsLayer { alpha = tabAlpha },
+                                            .graphicsLayer { alpha = tabAlphaState.value },
                                     ) {
                                         CompositionLocalProvider(
                                             LocalViewModelStoreOwner provides tabOwner,
@@ -847,15 +854,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }.onFailure { CrashLog.recordNonFatal(this, "STARTUP_API_SETTINGS", it) }
 
-            thread {
-                safe {
-                    val keys = getKeys(DOWNLOAD_FOLDER)
-                    for (k in keys) {
-                        runCatching { getKey<DownloadFragment.DownloadData>(k) }
-                    }
-                }
-            }
-
             runCatching { handleIntent(intent) }
                 .onFailure { CrashLog.recordNonFatal(this, "STARTUP_HANDLE_INTENT", it) }
 
@@ -870,10 +868,6 @@ class MainActivity : AppCompatActivity() {
             }
 
             printProviders()
-
-            thread {
-                test()
-            }
         }
 
         onBackPressedDispatcher.addCallback(

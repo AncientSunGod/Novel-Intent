@@ -303,8 +303,10 @@ class Apis {
             }
         }
 
+        private val NON_ALNUM_REGEX = Regex("[^a-z0-9]")
+
         private fun normalizeProviderKey(raw: String): String {
-            return raw.lowercase(java.util.Locale.US).replace(Regex("[^a-z0-9]"), "")
+            return raw.lowercase(java.util.Locale.US).replace(NON_ALNUM_REGEX, "")
         }
 
         private fun extractHost(rawUrl: String?): String? {

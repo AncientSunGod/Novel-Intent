@@ -26,6 +26,7 @@ import com.lagradost.nicehttp.ignoreAllSSLErrors
 import com.lagradost.quicknovel.BuildConfig
 import com.lagradost.quicknovel.network.CloudflareKiller
 import com.lagradost.quicknovel.ui.UiImage
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -33,6 +34,7 @@ import okhttp3.Response
 import okio.Path.Companion.toOkioPath
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
 
 // Taken from cs3
 
@@ -100,18 +102,21 @@ object ImageLoader {
     private val sharedClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .ignoreAllSSLErrors()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
             .addInterceptor(DynamicInterceptor())
             .build()
     }
 
     internal fun buildImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .crossfade(150)
-        .allowHardware(false) // SDK_INT >= 28, cant use hardware bitmaps for Palette Builder
+        .allowHardware(true)
         .diskCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(CachePolicy.ENABLED)
         .memoryCache {
             MemoryCache.Builder()
-                .maxSizePercent(context, 0.12)
+                .maxSizePercent(context, 0.20)
                 .build()
         }
         .diskCache {

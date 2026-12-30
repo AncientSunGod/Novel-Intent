@@ -139,7 +139,6 @@ fun removeHighLightedText(tv: TextView) {
             }
         }
         if (removed) {
-            tv.invalidate()
             tv.postInvalidateOnAnimation()
         }
         return
@@ -157,7 +156,6 @@ fun removeHighLightedText(tv: TextView) {
         }
     }
     tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
-    tv.invalidate()
     tv.postInvalidateOnAnimation()
 }
 
@@ -174,25 +172,34 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
         }
 
         val existingSpanned = tv.text as? android.text.Spanned
-        val existingAnnotations = existingSpanned?.getSpans<android.text.Annotation>(0, length)
-            ?.filter { it.value == "rounded" }
-            .orEmpty()
-        if (safeEnd > safeStart && existingAnnotations.size == 1) {
-            val only = existingAnnotations.first()
-            if (existingSpanned!!.getSpanStart(only) == safeStart &&
-                existingSpanned.getSpanEnd(only) == safeEnd
+        val allAnnotations = existingSpanned?.getSpans<android.text.Annotation>(0, length)
+        var roundedCount = 0
+        var singleRounded: android.text.Annotation? = null
+        if (allAnnotations != null) {
+            for (s in allAnnotations) {
+                if (s.value == "rounded") {
+                    roundedCount++
+                    if (roundedCount == 1) singleRounded = s
+                }
+            }
+        }
+        if (safeEnd > safeStart && roundedCount == 1 && singleRounded != null && existingSpanned != null) {
+            if (existingSpanned.getSpanStart(singleRounded) == safeStart &&
+                existingSpanned.getSpanEnd(singleRounded) == safeEnd
             ) {
                 return
             }
-        } else if (safeEnd <= safeStart && existingAnnotations.isEmpty()) {
+        } else if (safeEnd <= safeStart && roundedCount == 0) {
             return
         }
 
         val currentSpannable = tv.text as? Spannable
         if (currentSpannable != null) {
-            for (s in currentSpannable.getSpans<android.text.Annotation>(0, length)) {
-                if (s.value == "rounded") {
-                    currentSpannable.removeSpan(s)
+            if (allAnnotations != null && roundedCount > 0) {
+                for (s in allAnnotations) {
+                    if (s.value == "rounded") {
+                        currentSpannable.removeSpan(s)
+                    }
                 }
             }
             if (safeEnd > safeStart) {
@@ -203,7 +210,6 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
             }
-            tv.invalidate()
             tv.postInvalidateOnAnimation()
             return
         }
@@ -223,7 +229,6 @@ fun setHighLightedText(tv: TextView, start: Int, end: Int) {
             )
         }
         tv.setText(wordToSpan, TextView.BufferType.SPANNABLE)
-        tv.invalidate()
         tv.postInvalidateOnAnimation()
     } catch (t: Throwable) {
         logError(t)
@@ -237,6 +242,17 @@ const val CONFIG_FONT_BOLD = 1 shl 3
 const val CONFIG_FONT_ITALIC = 1 shl 4
 const val CONFIG_BG_COLOR = 1 shl 5
 const val CONFIG_PADDING = 1 shl 6
+
+internal object ReaderFontCache {
+    private val typefaces = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
+
+    fun getTypeface(file: File): Typeface {
+        val key = file.absolutePath
+        return typefaces[key] ?: Typeface.createFromFile(file).also { loaded ->
+            typefaces[key] = loaded
+        }
+    }
+}
 
 // this uses val to make it explicit copy because of lazy properties
 data class TextConfig(
@@ -255,12 +271,15 @@ data class TextConfig(
     private val fontFile: File? by lazy {
         if (textFont == "") null else {
             systemFonts.firstOrNull { it.name == textFont }
-                ?: customFontsDirectory?.listFiles()?.firstOrNull { it.isFile && it.name == textFont }
+                ?: customFontsDirectory?.let { dir ->
+                    val direct = File(dir, textFont)
+                    if (direct.isFile) direct else dir.listFiles()?.firstOrNull { it.isFile && it.name == textFont }
+                }
         }
     }
 
     private val cachedFont: Typeface by lazy {
-        fontFile?.let { file -> Typeface.createFromFile(file) } ?: defaultFont
+        fontFile?.let { file -> ReaderFontCache.getTypeface(file) } ?: defaultFont
     }
 
     private fun setTextFont(textView: TextView, flags: Int) {
@@ -342,6 +361,7 @@ class TextAdapter(
 
     private var currentTTSLine: TTSHelper.TTSLine? = null
     private val highlightedSpanIds: HashSet<Long> = hashSetOf()
+    private val locationScratch = IntArray(2)
 
     data class SelectionActionCallbacks(
         val onDefineWord: (text: String) -> Unit,
@@ -524,9 +544,8 @@ class TextAdapter(
 
             // Case 1: Image
             if (binding is SingleImageBinding && item is TextSpan) {
-                val outLocation = IntArray(2)
-                binding.root.getLocationInWindow(outLocation)
-                val y = outLocation[1]
+                binding.root.getLocationInWindow(locationScratch)
+                val y = locationScratch[1]
 
                 return listOf(
                     TextVisualLine(
@@ -542,12 +561,12 @@ class TextAdapter(
 
             // Case 2: Text
             if (binding is SingleTextBinding && item is TextSpan) {
-                val outLocation = IntArray(2)
-                binding.root.getLocationInWindow(outLocation)
-                val y = outLocation[1] + binding.root.paddingTop
+                binding.root.getLocationInWindow(locationScratch)
+                val y = locationScratch[1] + binding.root.paddingTop
 
-                val list = arrayListOf<TextVisualLine>()
-                binding.root.layout?.apply {
+                val layout = binding.root.layout ?: return emptyList()
+                val list = ArrayList<TextVisualLine>(layout.lineCount)
+                layout.apply {
                     for (i in 0 until lineCount) {
                         list.add(
                             TextVisualLine(
@@ -851,12 +870,19 @@ class TextAdapter(
                         obj.text
                     }
                     val displayText = applySearchHighlights(baseText, obj, searchHighlightQuery, activeSearchMatch)
-                    val cleanText = SpannableString(displayText).apply {
-                        for (s in getSpans<android.text.Annotation>(0, length)) {
-                            if (s.value == "rounded") {
-                                removeSpan(s)
+                    val cleanText = if (
+                        displayText is android.text.Spanned &&
+                        displayText.getSpans<android.text.Annotation>(0, displayText.length).any { it.value == "rounded" }
+                    ) {
+                        SpannableString(displayText).apply {
+                            for (s in getSpans<android.text.Annotation>(0, length)) {
+                                if (s.value == "rounded") {
+                                    removeSpan(s)
+                                }
                             }
                         }
+                    } else {
+                        displayText
                     }
                     clearHighlightRange()
                     setText(cleanText, TextView.BufferType.SPANNABLE)

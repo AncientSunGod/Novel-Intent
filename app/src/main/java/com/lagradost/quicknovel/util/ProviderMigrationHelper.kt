@@ -142,11 +142,13 @@ object ProviderMigrationHelper {
         val path = runCatching { URI(normalizedUrl).path }.getOrNull().orEmpty()
         val slug = path.trim('/').split('/').lastOrNull()
             ?.removeSuffix(".html")
-            ?.replace(Regex("[-_]+"), " ")
+            ?.replace(SLUG_SEPARATOR_REGEX, " ")
             ?.trim()
             .orEmpty()
         return slug
     }
+
+    private val SLUG_SEPARATOR_REGEX = Regex("[-_]+")
 
     /**
      * Resolves the stored novel id from URL/apiName caches when the source failed to load.

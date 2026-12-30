@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -411,12 +412,10 @@ private fun NeoQnCrystalBottomNav(
                             .matchParentSize()
                             .graphicsLayer {
                                 clip = true
-                                if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
-                                    renderEffect = cachedBackdropEffect
-                                }
+                                renderEffect = if (hasLiveGpuBackdrop) cachedBackdropEffect else null
                             }
                             .drawBehind {
-                                if (hasLiveGpuBackdrop && backdropLayer != null && leftPillWindowRect.width > 1f) {
+                                if (hasLiveGpuBackdrop && backdropLayer != null && leftPillWindowRect.width > 1f && leftPillWindowRect.height > 1f) {
                                     translate(
                                         left = backdropRootInWindow.x - leftPillWindowRect.left,
                                         top = backdropRootInWindow.y - leftPillWindowRect.top,
@@ -433,51 +432,59 @@ private fun NeoQnCrystalBottomNav(
                     Spacer(
                         modifier = Modifier
                             .matchParentSize()
-                            .drawBehind {
+                            .drawWithCache {
                                 val corner = size.height / 2f
-                                if (hasLiveGpuBackdrop) {
+                                val cornerRadius = CornerRadius(corner, corner)
+                                val tintColor = glassBaseColor.copy(alpha = liveGlassTintAlpha)
+                                val sheenBrush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.10f else 0.025f),
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = if (isLightSurface) 0.03f else 0.012f),
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height),
+                                )
+                                val topGlintBrush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.055f),
+                                        Color.Transparent,
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height * 0.18f,
+                                )
+                                val rimBrush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.72f else 0.46f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.24f else 0.12f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.08f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.54f else 0.34f),
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height),
+                                )
+                                val rimStroke = Stroke(width = 1.0.dp.toPx())
+                                onDrawBehind {
+                                    if (hasLiveGpuBackdrop) {
+                                        drawRoundRect(
+                                            color = tintColor,
+                                            cornerRadius = cornerRadius,
+                                        )
+                                    }
                                     drawRoundRect(
-                                        color = glassBaseColor.copy(alpha = liveGlassTintAlpha),
-                                        cornerRadius = CornerRadius(corner, corner),
+                                        brush = sheenBrush,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                    drawRoundRect(
+                                        brush = topGlintBrush,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                    drawRoundRect(
+                                        brush = rimBrush,
+                                        cornerRadius = cornerRadius,
+                                        style = rimStroke,
                                     )
                                 }
-                                drawRoundRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.10f else 0.025f),
-                                            Color.Transparent,
-                                            Color.White.copy(alpha = if (isLightSurface) 0.03f else 0.012f),
-                                        ),
-                                        start = Offset(0f, 0f),
-                                        end = Offset(size.width, size.height),
-                                    ),
-                                    cornerRadius = CornerRadius(corner, corner),
-                                )
-                                drawRoundRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.055f),
-                                            Color.Transparent,
-                                        ),
-                                        startY = 0f,
-                                        endY = size.height * 0.18f,
-                                    ),
-                                    cornerRadius = CornerRadius(corner, corner),
-                                )
-                                drawRoundRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.72f else 0.46f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.24f else 0.12f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.08f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.54f else 0.34f),
-                                        ),
-                                        start = Offset(0f, 0f),
-                                        end = Offset(size.width, size.height),
-                                    ),
-                                    cornerRadius = CornerRadius(corner, corner),
-                                    style = Stroke(width = 1.0.dp.toPx()),
-                                )
                             },
                     )
 
@@ -605,40 +612,37 @@ private fun NeoQnCrystalBottomNav(
                                         alpha = pillDragProgress
                                     }
                                     .clip(CircleShape)
-                                    .drawBehind {
+                                    .drawWithCache {
                                         val corner = size.height / 2f
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(
-                                                    activeColor.copy(alpha = 0.96f),
-                                                    lerp(activeColor, Color(0xFF121214), 0.16f).copy(alpha = 0.92f),
-                                                )
-                                            ),
-                                            cornerRadius = CornerRadius(corner, corner),
+                                        val cornerRadius = CornerRadius(corner, corner)
+                                        val fillBrush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                activeColor.copy(alpha = 0.96f),
+                                                lerp(activeColor, Color(0xFF121214), 0.16f).copy(alpha = 0.92f),
+                                            )
                                         )
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.44f),
-                                                    Color.White.copy(alpha = 0.06f),
-                                                    Color.Transparent,
-                                                ),
-                                                startY = 0f,
-                                                endY = size.height * 0.54f,
+                                        val glossBrush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.44f),
+                                                Color.White.copy(alpha = 0.06f),
+                                                Color.Transparent,
                                             ),
-                                            cornerRadius = CornerRadius(corner, corner),
+                                            startY = 0f,
+                                            endY = size.height * 0.54f,
                                         )
-                                        drawRoundRect(
-                                            brush = Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.72f),
-                                                    Color.White.copy(alpha = 0.32f),
-                                                    Color.White.copy(alpha = 0.18f),
-                                                )
-                                            ),
-                                            cornerRadius = CornerRadius(corner, corner),
-                                            style = Stroke(width = 1.dp.toPx()),
+                                        val rimBrush = Brush.linearGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.72f),
+                                                Color.White.copy(alpha = 0.32f),
+                                                Color.White.copy(alpha = 0.18f),
+                                            )
                                         )
+                                        val rimStroke = Stroke(width = 1.dp.toPx())
+                                        onDrawBehind {
+                                            drawRoundRect(brush = fillBrush, cornerRadius = cornerRadius)
+                                            drawRoundRect(brush = glossBrush, cornerRadius = cornerRadius)
+                                            drawRoundRect(brush = rimBrush, cornerRadius = cornerRadius, style = rimStroke)
+                                        }
                                     },
                             )
                         }
@@ -701,49 +705,44 @@ private fun NeoQnCrystalBottomNav(
                                             }
                                         }
                                         .clip(CircleShape)
-                                        .drawBehind {
-                                            if (isLensOnlyMode && !isDragging && index == settledMainSlot) {
-                                                val corner = 15.dp.toPx()
-                                                drawRoundRect(
-                                                    color = activeColor.copy(alpha = if (isLightSurface) 0.14f else 0.18f),
-                                                    cornerRadius = CornerRadius(corner, corner),
+                                        .drawWithCache {
+                                            val lensCorner = CornerRadius(15.dp.toPx(), 15.dp.toPx())
+                                            val lensIdleColor = activeColor.copy(alpha = if (isLightSurface) 0.14f else 0.18f)
+                                            val corner = size.height / 2f
+                                            val pillCorner = CornerRadius(corner, corner)
+                                            val fillBrush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    activeColor.copy(alpha = 0.96f),
+                                                    lerp(activeColor, Color(0xFF121214), 0.16f).copy(alpha = 0.92f),
                                                 )
-                                            }
-                                            if (activePillProgress > 0.02f) {
-                                                val corner = size.height / 2f
-                                                drawRoundRect(
-                                                    brush = Brush.verticalGradient(
-                                                        colors = listOf(
-                                                            activeColor.copy(alpha = 0.96f * activePillProgress),
-                                                            lerp(activeColor, Color(0xFF121214), 0.16f)
-                                                                .copy(alpha = 0.92f * activePillProgress),
-                                                        )
-                                                    ),
-                                                    cornerRadius = CornerRadius(corner, corner),
+                                            )
+                                            val glossBrush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.46f),
+                                                    Color.White.copy(alpha = 0.06f),
+                                                    Color.Transparent,
+                                                ),
+                                                startY = 0f,
+                                                endY = size.height * 0.56f,
+                                            )
+                                            val rimBrush = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.72f),
+                                                    Color.White.copy(alpha = 0.32f),
+                                                    Color.White.copy(alpha = 0.18f),
                                                 )
-                                                drawRoundRect(
-                                                    brush = Brush.verticalGradient(
-                                                        colors = listOf(
-                                                            Color.White.copy(alpha = 0.46f * activePillProgress),
-                                                            Color.White.copy(alpha = 0.06f * activePillProgress),
-                                                            Color.Transparent,
-                                                        ),
-                                                        startY = 0f,
-                                                        endY = size.height * 0.56f,
-                                                    ),
-                                                    cornerRadius = CornerRadius(corner, corner),
-                                                )
-                                                drawRoundRect(
-                                                    brush = Brush.linearGradient(
-                                                        colors = listOf(
-                                                            Color.White.copy(alpha = 0.72f * activePillProgress),
-                                                            Color.White.copy(alpha = 0.32f * activePillProgress),
-                                                            Color.White.copy(alpha = 0.18f * activePillProgress),
-                                                        )
-                                                    ),
-                                                    cornerRadius = CornerRadius(corner, corner),
-                                                    style = Stroke(width = 1.dp.toPx()),
-                                                )
+                                            )
+                                            val rimStroke = Stroke(width = 1.dp.toPx())
+                                            onDrawBehind {
+                                                if (isLensOnlyMode && !isDragging && index == settledMainSlot) {
+                                                    drawRoundRect(color = lensIdleColor, cornerRadius = lensCorner)
+                                                }
+                                                val p = activePillProgress
+                                                if (p > 0.02f) {
+                                                    drawRoundRect(brush = fillBrush, cornerRadius = pillCorner, alpha = p)
+                                                    drawRoundRect(brush = glossBrush, cornerRadius = pillCorner, alpha = p)
+                                                    drawRoundRect(brush = rimBrush, cornerRadius = pillCorner, style = rimStroke, alpha = p)
+                                                }
                                             }
                                         },
                                     contentAlignment = Alignment.Center,
@@ -847,12 +846,10 @@ private fun NeoQnCrystalBottomNav(
                             .matchParentSize()
                             .graphicsLayer {
                                 clip = true
-                                if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
-                                    renderEffect = cachedBackdropEffect
-                                }
+                                renderEffect = if (hasLiveGpuBackdrop) cachedBackdropEffect else null
                             }
                             .drawBehind {
-                                if (hasLiveGpuBackdrop && backdropLayer != null && settingsWindowRect.width > 1f) {
+                                if (hasLiveGpuBackdrop && backdropLayer != null && settingsWindowRect.width > 1f && settingsWindowRect.height > 1f) {
                                     translate(
                                         left = backdropRootInWindow.x - settingsWindowRect.left,
                                         top = backdropRootInWindow.y - settingsWindowRect.top,
@@ -870,64 +867,57 @@ private fun NeoQnCrystalBottomNav(
                     Spacer(
                         modifier = Modifier
                             .matchParentSize()
-                            .drawBehind {
+                            .drawWithCache {
                                 val r = size.minDimension / 2f
-                                if (hasLiveGpuBackdrop) {
-                                    drawCircle(
-                                        color = glassBaseColor.copy(alpha = liveGlassTintAlpha),
-                                        radius = r,
-                                    )
-                                }
-                                drawCircle(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.26f else 0.068f),
-                                            Color.Transparent,
-                                        ),
-                                        startY = 0f,
-                                        endY = size.height * 0.24f,
+                                val tintColor = glassBaseColor.copy(alpha = liveGlassTintAlpha)
+                                val topGlintBrush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.26f else 0.068f),
+                                        Color.Transparent,
                                     ),
-                                    radius = r,
+                                    startY = 0f,
+                                    endY = size.height * 0.24f,
                                 )
-                                if (settingsGlow > 0.02f) {
-                                    val pad = 6.dp.toPx()
-                                    val innerRadius = (r - pad).coerceAtLeast(8f)
-                                    drawCircle(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                activeColor.copy(alpha = 0.96f * settingsGlow),
-                                                lerp(activeColor, Color(0xFF121214), 0.16f)
-                                                    .copy(alpha = 0.90f * settingsGlow),
-                                            )
-                                        ),
-                                        radius = innerRadius,
+                                val pad = 6.dp.toPx()
+                                val innerRadius = (r - pad).coerceAtLeast(8f)
+                                val glowFillBrush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        activeColor.copy(alpha = 0.96f),
+                                        lerp(activeColor, Color(0xFF121214), 0.16f).copy(alpha = 0.90f),
                                     )
-                                    drawCircle(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.40f * settingsGlow),
-                                                Color.Transparent,
-                                            ),
-                                            startY = pad,
-                                            endY = size.height * 0.46f,
-                                        ),
-                                        radius = innerRadius,
-                                    )
-                                }
-                                drawCircle(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = if (isLightSurface) 0.85f else 0.52f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.30f else 0.14f),
-                                            if (isSettingsActive) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.10f),
-                                            Color.White.copy(alpha = if (isLightSurface) 0.64f else 0.38f),
-                                        ),
-                                        start = Offset(0f, 0f),
-                                        end = Offset(size.width, size.height),
+                                )
+                                val glowGlossBrush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.40f),
+                                        Color.Transparent,
                                     ),
-                                    radius = r - 0.5.dp.toPx(),
-                                    style = Stroke(width = 1.0.dp.toPx()),
+                                    startY = pad,
+                                    endY = size.height * 0.46f,
                                 )
+                                val rimBrush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isLightSurface) 0.85f else 0.52f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.30f else 0.14f),
+                                        if (isSettingsActive) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.10f),
+                                        Color.White.copy(alpha = if (isLightSurface) 0.64f else 0.38f),
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height),
+                                )
+                                val rimRadius = r - 0.5.dp.toPx()
+                                val rimStroke = Stroke(width = 1.0.dp.toPx())
+                                onDrawBehind {
+                                    if (hasLiveGpuBackdrop) {
+                                        drawCircle(color = tintColor, radius = r)
+                                    }
+                                    drawCircle(brush = topGlintBrush, radius = r)
+                                    val g = settingsGlow
+                                    if (g > 0.02f) {
+                                        drawCircle(brush = glowFillBrush, radius = innerRadius, alpha = g)
+                                        drawCircle(brush = glowGlossBrush, radius = innerRadius, alpha = g)
+                                    }
+                                    drawCircle(brush = rimBrush, radius = rimRadius, style = rimStroke)
+                                }
                             },
                     )
                     Icon(
@@ -994,6 +984,7 @@ private fun NeoQnCrystalBottomNav(
                             .graphicsLayer {
                                 if (useAgslLens && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     clip = true
+                                    alpha = 1f
                                     renderEffect = lensEffect?.build(
                                         width = dropletWidthPx,
                                         height = dropletHeightPx,
@@ -1005,6 +996,7 @@ private fun NeoQnCrystalBottomNav(
                                         density = density.density,
                                     )
                                 } else {
+                                    renderEffect = null
                                     alpha = lensProgress
                                 }
                             }
@@ -1018,12 +1010,10 @@ private fun NeoQnCrystalBottomNav(
                                 .matchParentSize()
                                 .graphicsLayer {
                                     clip = true
-                                    if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
-                                        renderEffect = cachedBackdropEffect
-                                    }
+                                    renderEffect = if (hasLiveGpuBackdrop) cachedBackdropEffect else null
                                 }
                                 .drawBehind {
-                                    if (hasLiveGpuBackdrop && backdropLayer != null) {
+                                    if (hasLiveGpuBackdrop && backdropLayer != null && leftPillWindowRect.width > 1f && dockRowWindowRect.height > 1f) {
                                         val slotCenterX = (animatedFraction + 0.5f) * slotWidthPx
                                         val leftInDock = (slotCenterX - dropletWidthPx * 0.5f)
                                             .coerceIn(-overhangPx, leftWidthPx - dropletWidthPx + overhangPx)
@@ -1053,17 +1043,15 @@ private fun NeoQnCrystalBottomNav(
                                     translationX = -leftInDock
                                     translationY = -dropletTopInPillPx
                                 }
-                                .drawBehind {
+                                .drawWithCache {
                                     val pillCorner = size.height * 0.5f
-                                    drawRoundRect(
-                                        color = lensGlassTint,
-                                        cornerRadius = CornerRadius(pillCorner, pillCorner),
-                                    )
-                                    drawRoundRect(
-                                        color = Color.White.copy(alpha = if (isLightSurface) 0.58f else 0.34f),
-                                        cornerRadius = CornerRadius(pillCorner, pillCorner),
-                                        style = Stroke(width = 0.85.dp.toPx()),
-                                    )
+                                    val cornerRadius = CornerRadius(pillCorner, pillCorner)
+                                    val rimColor = Color.White.copy(alpha = if (isLightSurface) 0.58f else 0.34f)
+                                    val rimStroke = Stroke(width = 0.85.dp.toPx())
+                                    onDrawBehind {
+                                        drawRoundRect(color = lensGlassTint, cornerRadius = cornerRadius)
+                                        drawRoundRect(color = rimColor, cornerRadius = cornerRadius, style = rimStroke)
+                                    }
                                 },
                         ) {
                             Row(
@@ -1126,34 +1114,32 @@ private fun NeoQnCrystalBottomNav(
                             Spacer(
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .drawBehind {
-                                        val corner = dropletCornerRadiusPx
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = if (isLightSurface) 0.36f else 0.20f),
-                                                    Color.Transparent,
-                                                ),
-                                                startY = 0f,
-                                                endY = size.height * 0.24f,
+                                    .drawWithCache {
+                                        val cornerRadius = CornerRadius(dropletCornerRadiusPx, dropletCornerRadiusPx)
+                                        val glintBrush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = if (isLightSurface) 0.36f else 0.20f),
+                                                Color.Transparent,
                                             ),
-                                            cornerRadius = CornerRadius(corner, corner),
+                                            startY = 0f,
+                                            endY = size.height * 0.24f,
                                         )
-                                        drawRoundRect(
-                                            brush = Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.88f),
-                                                    Color.White.copy(alpha = 0.34f),
-                                                    Color.White.copy(alpha = 0.12f),
-                                                    activeColor.copy(alpha = 0.28f),
-                                                    Color.White.copy(alpha = 0.74f),
-                                                ),
-                                                start = Offset(0f, 0f),
-                                                end = Offset(size.width, size.height),
+                                        val rimBrush = Brush.linearGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.88f),
+                                                Color.White.copy(alpha = 0.34f),
+                                                Color.White.copy(alpha = 0.12f),
+                                                activeColor.copy(alpha = 0.28f),
+                                                Color.White.copy(alpha = 0.74f),
                                             ),
-                                            cornerRadius = CornerRadius(corner, corner),
-                                            style = Stroke(width = 1.2.dp.toPx()),
+                                            start = Offset(0f, 0f),
+                                            end = Offset(size.width, size.height),
                                         )
+                                        val rimStroke = Stroke(width = 1.2.dp.toPx())
+                                        onDrawBehind {
+                                            drawRoundRect(brush = glintBrush, cornerRadius = cornerRadius)
+                                            drawRoundRect(brush = rimBrush, cornerRadius = cornerRadius, style = rimStroke)
+                                        }
                                     },
                             )
                         }
@@ -1258,12 +1244,10 @@ private fun KototoroBottomNavLegacy(
                     .matchParentSize()
                     .graphicsLayer {
                         clip = true
-                        if (hasLiveGpuBackdrop && cachedBackdropEffect != null) {
-                            renderEffect = cachedBackdropEffect
-                        }
+                        renderEffect = if (hasLiveGpuBackdrop) cachedBackdropEffect else null
                     }
                     .drawBehind {
-                        if (hasLiveGpuBackdrop && backdropLayer != null && dockWindowRect.width > 1f) {
+                        if (hasLiveGpuBackdrop && backdropLayer != null && dockWindowRect.width > 1f && dockWindowRect.height > 1f) {
                             translate(
                                 left = backdropRootInWindow.x - dockWindowRect.left,
                                 top = backdropRootInWindow.y - dockWindowRect.top,
@@ -1279,39 +1263,36 @@ private fun KototoroBottomNavLegacy(
             Spacer(
                 modifier = Modifier
                     .matchParentSize()
-                    .drawBehind {
+                    .drawWithCache {
                         val corner = size.height / 2f
-                        if (hasLiveGpuBackdrop) {
-                            drawRoundRect(
-                                color = glassBaseColor.copy(alpha = liveGlassTintAlpha),
-                                cornerRadius = CornerRadius(corner, corner),
-                            )
+                        val cornerRadius = CornerRadius(corner, corner)
+                        val tintColor = glassBaseColor.copy(alpha = liveGlassTintAlpha)
+                        val topGlintBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.055f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = size.height * 0.20f,
+                        )
+                        val rimBrush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isLightSurface) 0.68f else 0.44f),
+                                Color.White.copy(alpha = if (isLightSurface) 0.22f else 0.12f),
+                                activeColor.copy(alpha = 0.26f),
+                                Color.White.copy(alpha = if (isLightSurface) 0.50f else 0.30f),
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, size.height),
+                        )
+                        val rimStroke = Stroke(width = 1.0.dp.toPx())
+                        onDrawBehind {
+                            if (hasLiveGpuBackdrop) {
+                                drawRoundRect(color = tintColor, cornerRadius = cornerRadius)
+                            }
+                            drawRoundRect(brush = topGlintBrush, cornerRadius = cornerRadius)
+                            drawRoundRect(brush = rimBrush, cornerRadius = cornerRadius, style = rimStroke)
                         }
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isLightSurface) 0.16f else 0.055f),
-                                    Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = size.height * 0.20f,
-                            ),
-                            cornerRadius = CornerRadius(corner, corner),
-                        )
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isLightSurface) 0.68f else 0.44f),
-                                    Color.White.copy(alpha = if (isLightSurface) 0.22f else 0.12f),
-                                    activeColor.copy(alpha = 0.26f),
-                                    Color.White.copy(alpha = if (isLightSurface) 0.50f else 0.30f),
-                                ),
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, size.height),
-                            ),
-                            cornerRadius = CornerRadius(corner, corner),
-                            style = Stroke(width = 1.0.dp.toPx()),
-                        )
                     },
             )
             val totalWidthPx = with(density) { maxWidth.toPx() }

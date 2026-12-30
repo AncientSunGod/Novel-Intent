@@ -308,7 +308,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                         .clipToBounds(),
                     contentPadding = PaddingValues(bottom = 104.dp),
                 ) {
-                    items(state.searchRows, key = { item -> item.name }) { row ->
+                    items(state.searchRows, key = { item -> item.name }, contentType = { "search_source_row" }) { row ->
                         SearchRow(
                             row = row,
                             action = action,
@@ -339,7 +339,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (state.shownMainPageApis.isNotEmpty()) {
-                    item(key = "search_overview_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "search_overview_banner", contentType = "banner", span = { GridItemSpan(maxLineSpan) }) {
                         val configureInteraction = remember { MutableInteractionSource() }
                         Row(
                             modifier = Modifier
@@ -401,7 +401,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                             }
                         }
                     }
-                    item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "sources_header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -432,7 +432,7 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
                         }
                     }
                 }
-                items(state.shownMainPageApis, key = { item -> item.name }) { api ->
+                items(state.shownMainPageApis, key = { item -> item.name }, contentType = { "source_card" }) { api ->
                     MainAPIItem(api = api, action = action)
                 }
             }
@@ -778,7 +778,7 @@ private fun SearchRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp)
             ) {
-                items(items = row.items, key = { item -> item.randomUuid }) { response ->
+                items(items = row.items, key = { item -> item.randomUuid }, contentType = { "poster_card" }) { response ->
                     SearchResponseItem(
                         response = response,
                         action = searchAction,

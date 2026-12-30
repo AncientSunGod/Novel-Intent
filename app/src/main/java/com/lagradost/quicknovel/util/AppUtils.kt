@@ -49,14 +49,17 @@ object AppUtils {
             false
         }
 
+    private val SOFT_NEWLINE_REGEX = Regex("((?<=\\p{Ll}(\\.{2,5})?),?) \\n(?=\\p{Ll})")
+
     //Reminder: this is used to convert PDF text into HTML
     fun String.textToHtmlChapter(): String {
         return this
-            .replace(Regex("((?<=\\p{Ll}(\\.{2,5})?),?) \\n(?=\\p{Ll})"), " ")
-            .split(Regex("\\n"))
+            .replace(SOFT_NEWLINE_REGEX, " ")
+            .split('\n')
             .joinToString("") { paragraph ->
-                if (paragraph.trim().isNotBlank()) {
-                    "<p>${paragraph.trim()}</p>"
+                val trimmed = paragraph.trim()
+                if (trimmed.isNotEmpty()) {
+                    "<p>$trimmed</p>"
                 } else {
                     "<br />"
                 }

@@ -481,10 +481,11 @@ fun NovelIntentLaunchSplash(
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
                         modifier = Modifier
-                            .offset(x = offsetX, y = offsetY)
                             .width(slashW)
                             .height(slashH)
                             .graphicsLayer {
+                                translationX = offsetX.toPx()
+                                translationY = offsetY.toPx()
                                 alpha = sAlpha
                                 transformOrigin = TransformOrigin(0.12f, 0.84f)
                                 scaleX = 0.88f + 0.18f * sReveal

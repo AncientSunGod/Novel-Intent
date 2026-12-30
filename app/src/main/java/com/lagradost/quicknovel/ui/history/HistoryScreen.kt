@@ -467,19 +467,21 @@ private fun HistoryJumpBackSpotlight(
                 .matchParentSize()
                 .clip(cardShape),
         )
+        val cardSurface = MaterialTheme.colorScheme.surfaceContainer
+        val cardScrimBrush = remember(cardSurface) {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    cardSurface.copy(alpha = 0.65f),
+                    cardSurface.copy(alpha = 0.80f),
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .clip(cardShape)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
-                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.80f),
-                        )
-                    )
-                )
+                .background(cardScrimBrush)
         )
         Row(
             modifier = Modifier

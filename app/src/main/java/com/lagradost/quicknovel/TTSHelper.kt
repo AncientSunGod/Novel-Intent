@@ -56,6 +56,7 @@ import org.jsoup.Jsoup
 import java.io.File
 import java.util.Locale
 import java.util.Stack
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -216,6 +217,84 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     private val prePrepareJobs = HashMap<PreparedAudioKey, Job>()
     private val preDecodeSemaphore = Semaphore(3)
     private val prePrepareGeneration = AtomicLong(0L)
+    private class CachedPcmDecoder(
+        val codec: MediaCodec,
+        val mime: String,
+        val sampleRate: Int,
+        val channelCount: Int,
+    ) {
+        fun releaseQuietly() {
+            runCatching { codec.stop() }
+            runCatching { codec.release() }
+        }
+    }
+
+    private class DirectPcmBuffer(initialCapacity: Int) : ByteArrayOutputStream(initialCapacity) {
+        fun toShortArrayLe(): ShortArray? {
+            if (count < 2) return null
+            val sampleCount = count / 2
+            val samples = ShortArray(sampleCount)
+            ByteBuffer.wrap(buf, 0, sampleCount * 2)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .asShortBuffer()
+                .get(samples)
+            return samples
+        }
+    }
+
+    private val maxIdlePcmDecoders = 2
+    private val idlePcmDecoders = ConcurrentLinkedQueue<CachedPcmDecoder>()
+    private val idlePcmDecoderCount = AtomicInteger(0)
+
+    private fun releaseIdlePcmDecoders() {
+        while (true) {
+            val decoder = idlePcmDecoders.poll() ?: break
+            idlePcmDecoderCount.decrementAndGet()
+            decoder.releaseQuietly()
+        }
+    }
+
+    private fun pollMatchingPcmDecoder(mime: String, sampleRate: Int, channelCount: Int): CachedPcmDecoder? {
+        val mismatched = ArrayList<CachedPcmDecoder>()
+        var found: CachedPcmDecoder? = null
+        while (true) {
+            val candidate = idlePcmDecoders.poll() ?: break
+            idlePcmDecoderCount.decrementAndGet()
+            if (found == null &&
+                candidate.mime == mime &&
+                candidate.sampleRate == sampleRate &&
+                candidate.channelCount == channelCount
+            ) {
+                found = candidate
+                break
+            } else {
+                mismatched.add(candidate)
+            }
+        }
+        for (other in mismatched) {
+            returnPcmDecoderToPool(other)
+        }
+        return found
+    }
+
+    private fun returnPcmDecoderToPool(decoder: CachedPcmDecoder) {
+        if (isSessionReleased) {
+            decoder.releaseQuietly()
+            return
+        }
+        val flushed = runCatching { decoder.codec.flush() }.isSuccess
+        if (!flushed) {
+            decoder.releaseQuietly()
+            return
+        }
+        if (idlePcmDecoderCount.incrementAndGet() <= maxIdlePcmDecoders) {
+            idlePcmDecoders.offer(decoder)
+        } else {
+            idlePcmDecoderCount.decrementAndGet()
+            decoder.releaseQuietly()
+        }
+    }
+
     private val signalLock = Any()
     @Volatile
     private var playbackSignal: CompletableDeferred<Unit>? = null
@@ -393,6 +472,9 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 }
             }
         }
+        if (releaseTrack) {
+            releaseIdlePcmDecoders()
+        }
 
         val (mp, file) = synchronized(mediaPlayerLock) {
             val oldMp = mediaPlayer
@@ -433,28 +515,12 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     }
 
     private fun currentEdgeSentenceGapMs(): Long {
-        val storedBase = runCatching { BaseApplication.getKey<Int>(EPUB_EDGE_SENTENCE_GAP_MS)?.toLong() }.getOrNull()
-        val resolvedBase = (storedBase ?: edgeSentenceGapMs).coerceIn(0L, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS)
-        edgeSentenceGapMs = resolvedBase
-
-        val enabled = runCatching { BaseApplication.getKey<Boolean>(EPUB_EDGE_SENTENCE_GAP_ENABLED) }.getOrNull() ?: edgeGapEnabled
-        edgeGapEnabled = enabled
-
-        val autoScale = runCatching { BaseApplication.getKey<Boolean>(EPUB_EDGE_GAP_AUTO_SCALE_SPEED) }.getOrNull() ?: edgeGapAutoScale
-        edgeGapAutoScale = autoScale
-
-        val refSpeed = runCatching { BaseApplication.getKey<Float>(EPUB_EDGE_GAP_REF_SPEED) }.getOrNull()
-            ?.takeIf { it.isFinite() }
-            ?.coerceIn(0.25f, 5.0f)
-            ?: edgeGapRefSpeed
-        edgeGapRefSpeed = refSpeed
-
         return EdgeTtsProtocol.computeConfiguredEdgeGapMs(
-            basePauseMs = resolvedBase,
-            gapEnabled = enabled,
+            basePauseMs = edgeSentenceGapMs,
+            gapEnabled = edgeGapEnabled,
             requestedSpeed = speed,
-            autoScaleWithSpeed = autoScale,
-            referenceSpeed = refSpeed,
+            autoScaleWithSpeed = edgeGapAutoScale,
+            referenceSpeed = edgeGapRefSpeed,
         )
     }
 
@@ -610,7 +676,6 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     private fun decodeEdgeMp3ToPcm(mp3Bytes: ByteArray): DecodedPcmRaw? {
         if (mp3Bytes.isEmpty()) return null
         val extractor = MediaExtractor()
-        var codec: MediaCodec? = null
         return try {
             extractor.setDataSource(ByteArrayMediaDataSource(mp3Bytes))
             var audioTrackIndex = -1
@@ -627,40 +692,106 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             if (audioTrackIndex < 0 || trackFormat == null) return null
 
             val mime = trackFormat.getString(MediaFormat.KEY_MIME) ?: return null
-            var sampleRate = if (trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+            val initialSampleRate = if (trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                 trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             } else {
                 24000
             }
-            var channelCount = if (trackFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+            val initialChannelCount = if (trackFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                 trackFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             } else {
                 1
             }
 
             extractor.selectTrack(audioTrackIndex)
+            val pooledDecoder = pollMatchingPcmDecoder(mime, initialSampleRate, initialChannelCount)
+            if (pooledDecoder != null) {
+                val decoded = runDecodeLoop(
+                    extractor = extractor,
+                    codec = pooledDecoder.codec,
+                    initialSampleRate = initialSampleRate,
+                    initialChannelCount = initialChannelCount,
+                    expectedBytes = mp3Bytes.size,
+                )
+                if (decoded != null) {
+                    if (decoded.sampleRate == pooledDecoder.sampleRate &&
+                        decoded.channelCount == pooledDecoder.channelCount
+                    ) {
+                        returnPcmDecoderToPool(pooledDecoder)
+                    } else {
+                        pooledDecoder.releaseQuietly()
+                    }
+                    return decoded
+                }
+                // Pooled decoder failed or produced empty output; discard and retry cleanly once.
+                pooledDecoder.releaseQuietly()
+                extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            }
+
             val createdCodec = MediaCodec.createDecoderByType(mime)
-            codec = createdCodec
-            createdCodec.configure(trackFormat, null, null, 0)
-            createdCodec.start()
+            var activeDecoder: CachedPcmDecoder? = CachedPcmDecoder(
+                codec = createdCodec,
+                mime = mime,
+                sampleRate = initialSampleRate,
+                channelCount = initialChannelCount,
+            )
+            try {
+                createdCodec.configure(trackFormat, null, null, 0)
+                createdCodec.start()
+                val decoded = runDecodeLoop(
+                    extractor = extractor,
+                    codec = createdCodec,
+                    initialSampleRate = initialSampleRate,
+                    initialChannelCount = initialChannelCount,
+                    expectedBytes = mp3Bytes.size,
+                )
+                if (decoded != null &&
+                    decoded.sampleRate == initialSampleRate &&
+                    decoded.channelCount == initialChannelCount
+                ) {
+                    returnPcmDecoderToPool(activeDecoder!!)
+                    activeDecoder = null
+                }
+                decoded
+            } finally {
+                activeDecoder?.releaseQuietly()
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
 
-            val pcmOut = ByteArrayOutputStream(mp3Bytes.size * 6)
-            val bufferInfo = MediaCodec.BufferInfo()
-            var sawInputEos = false
-            var sawOutputEos = false
-            var idleIterations = 0
+    private fun runDecodeLoop(
+        extractor: MediaExtractor,
+        codec: MediaCodec,
+        initialSampleRate: Int,
+        initialChannelCount: Int,
+        expectedBytes: Int,
+    ): DecodedPcmRaw? {
+        var sampleRate = initialSampleRate
+        var channelCount = initialChannelCount
+        val initialPcmCapacity = (expectedBytes * 8).coerceIn(16_384, 1_048_576)
+        val pcmOut = DirectPcmBuffer(initialPcmCapacity)
+        val bufferInfo = MediaCodec.BufferInfo()
+        var scratch = ByteArray(8192)
+        var sawInputEos = false
+        var sawOutputEos = false
+        var idleIterations = 0
 
+        return try {
             while (!sawOutputEos && idleIterations < 400) {
                 var progressed = false
                 if (!sawInputEos) {
-                    val inputIndex = createdCodec.dequeueInputBuffer(8_000L)
+                    val inputIndex = codec.dequeueInputBuffer(2_000L)
                     if (inputIndex >= 0) {
                         progressed = true
-                        val inputBuffer = createdCodec.getInputBuffer(inputIndex)
+                        val inputBuffer = codec.getInputBuffer(inputIndex)
                         if (inputBuffer != null) {
                             val sampleSize = extractor.readSampleData(inputBuffer, 0)
                             if (sampleSize < 0) {
-                                createdCodec.queueInputBuffer(
+                                codec.queueInputBuffer(
                                     inputIndex,
                                     0,
                                     0,
@@ -670,40 +801,50 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                                 sawInputEos = true
                             } else {
                                 val ptsUs = extractor.sampleTime.coerceAtLeast(0L)
-                                createdCodec.queueInputBuffer(inputIndex, 0, sampleSize, ptsUs, 0)
+                                codec.queueInputBuffer(inputIndex, 0, sampleSize, ptsUs, 0)
                                 extractor.advance()
                             }
                         }
                     }
                 }
 
-                val outputIndex = createdCodec.dequeueOutputBuffer(bufferInfo, 8_000L)
-                when {
-                    outputIndex >= 0 -> {
-                        progressed = true
-                        val outBuffer = createdCodec.getOutputBuffer(outputIndex)
-                        if (outBuffer != null && bufferInfo.size > 0) {
-                            outBuffer.position(bufferInfo.offset)
-                            outBuffer.limit(bufferInfo.offset + bufferInfo.size)
-                            val chunk = ByteArray(bufferInfo.size)
-                            outBuffer.get(chunk)
-                            pcmOut.write(chunk)
+                // Drain all immediately available output frames without blocking on input dequeue.
+                var outputWaitUs = if (sawInputEos) 4_000L else 1_000L
+                while (!sawOutputEos) {
+                    val outputIndex = codec.dequeueOutputBuffer(bufferInfo, outputWaitUs)
+                    outputWaitUs = 0L
+                    when {
+                        outputIndex >= 0 -> {
+                            progressed = true
+                            val outBuffer = codec.getOutputBuffer(outputIndex)
+                            val size = bufferInfo.size
+                            if (outBuffer != null && size > 0) {
+                                if (size > scratch.size) {
+                                    scratch = ByteArray(maxOf(size, scratch.size * 2))
+                                }
+                                outBuffer.position(bufferInfo.offset)
+                                outBuffer.limit(bufferInfo.offset + size)
+                                outBuffer.get(scratch, 0, size)
+                                pcmOut.write(scratch, 0, size)
+                            }
+                            codec.releaseOutputBuffer(outputIndex, false)
+                            if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                sawOutputEos = true
+                            }
                         }
-                        createdCodec.releaseOutputBuffer(outputIndex, false)
-                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                            sawOutputEos = true
-                        }
-                    }
 
-                    outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        progressed = true
-                        val outFmt = createdCodec.outputFormat
-                        if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                            sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            progressed = true
+                            val outFmt = codec.outputFormat
+                            if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                                sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            }
+                            if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                channelCount = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            }
                         }
-                        if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
-                            channelCount = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                        }
+
+                        else -> break
                     }
                 }
 
@@ -714,15 +855,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 }
             }
 
-            val rawBytes = pcmOut.toByteArray()
-            if (rawBytes.size < 2) return null
-            val sampleCount = rawBytes.size / 2
-            val samples = ShortArray(sampleCount)
-            ByteBuffer.wrap(rawBytes, 0, sampleCount * 2)
-                .order(ByteOrder.LITTLE_ENDIAN)
-                .asShortBuffer()
-                .get(samples)
-
+            val samples = pcmOut.toShortArrayLe() ?: return null
             DecodedPcmRaw(
                 samples = samples,
                 sampleRate = sampleRate.coerceIn(8000, 96000),
@@ -730,10 +863,6 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             )
         } catch (_: Throwable) {
             null
-        } finally {
-            runCatching { codec?.stop() }
-            runCatching { codec?.release() }
-            runCatching { extractor.release() }
         }
     }
 
@@ -952,6 +1081,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 var finishedPlayId: Int? = null
                 var wroteSome = false
                 var hasMoreWork = false
+                var nextSleepMs = 6L
 
                 synchronized(edgeTrackLock) {
                     if (edgeAudioTrack !== track || edgePlayGeneration.get() != myGen) {
@@ -964,8 +1094,9 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                     }
                     hasMoreWork = true
 
-                    // Keep the 1s AudioTrack ring buffer continuously topped up across queued utterances (QUEUE_ADD)
+                    // Keep the 3s AudioTrack ring buffer continuously topped up across queued utterances (QUEUE_ADD)
                     // so the hardware stream NEVER runs dry between sentences.
+                    var hasPendingWrites = false
                     for (entry in edgeFifoQueue) {
                         val samples = entry.clip.pcmSamples
                         val total = samples.size
@@ -983,6 +1114,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                         }
                         if (entry.samplesWritten < total) {
                             // Ring buffer is full for now; stop writing further entries until next tick.
+                            hasPendingWrites = true
                             break
                         }
                     }
@@ -1043,6 +1175,15 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                                 lastPresentedAdvanceMs = now
                             }
                         }
+                    } else if (!wroteSome) {
+                        val remainingMs = wallEndMs - now
+                        nextSleepMs = if (hasPendingWrites) {
+                            16L
+                        } else if (remainingMs > 60L) {
+                            (remainingMs / 2L).coerceIn(12L, 35L)
+                        } else {
+                            6L
+                        }
                     }
                 }
 
@@ -1052,7 +1193,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 }
                 if (!hasMoreWork) break
                 if (!wroteSome && finishedPlayId == null) {
-                    delay(6L)
+                    delay(nextSleepMs)
                 }
             }
         }
@@ -1446,6 +1587,8 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                         sentenceGapMs = activeGapMs,
                     )
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 if (!action()) {
                     edgeLastError = true
@@ -1734,10 +1877,15 @@ data class TextSpan(
     override val index: Int,
     override var innerIndex: Int,
 ) : SpanDisplay() {
+    companion object {
+        private val BIONIC_WORD_REGEX =
+            Regex("([a-zà-ýA-ZÀ-ÝåäöÅÄÖ].*?)[^a-zà-ýA-ZÀ-ÝåäöÅÄÖ'’]")
+    }
+
     val bionicText: Spanned by lazy {
         val wordToSpan: Spannable = SpannableString(text)
         val length = wordToSpan.length
-        Regex("([a-zà-ýA-ZÀ-ÝåäöÅÄÖ].*?)[^a-zà-ýA-ZÀ-ÝåäöÅÄÖ'’]").findAll(text).forEach { match ->
+        BIONIC_WORD_REGEX.findAll(text).forEach { match ->
             val range = match.groups[1]!!.range
             // https://github.com/gBloxy/Bionic-Reader/blob/main/bionic-reader.py#L167
             val correctLength = when (val rangeLength = range.last + 1 - range.first) {
@@ -1972,6 +2120,10 @@ object TTSHelper {
         return loc
     }
 
+    private val EPUB_PATH_TITLE_REGEX = Regex("^(/|[a-zA-Z]:[\\\\/]).*")
+    private val TRANSLATOR_STRONG_REGEX = "<p>.*<strong>Translator:.*?Editor:.*>".toRegex()
+    private val TRANSLATOR_TAG_REGEX = "<.*?Translator:.*?Editor:.*?>".toRegex()
+
     fun preParseHtml(text: String, authorNotes: Boolean, cleanerMode: Boolean = false): String {
         val document = Jsoup.parse(text)
 
@@ -1984,8 +2136,7 @@ object TTSHelper {
         if (titleElement != null) {
             val titleText = titleElement.text().trim()
             //Poorly generated epubs often have the location of their HTML as the title. They look very ugly, so I remove them
-            val pathRegex = Regex("^(/|[a-zA-Z]:[\\\\/]).*")
-            if (pathRegex.matches(titleText)) {
+            if (EPUB_PATH_TITLE_REGEX.matches(titleText)) {
                 titleElement.remove()
             }
         }
@@ -2012,23 +2163,19 @@ object TTSHelper {
             }
         }
 
-        return document.html()
+        var html = document.html()
             // this makes tables readable, more or less places a newline between rows
             // and space between columns
             .replace("</td>", " </td>")
             .replace("</tr>", "<br/></tr>")
-
             // MAKES EASIER TO WORK WITH
             .replace("...", "…")
-            // FUCK THIS, LEGIT IN EVERY CHAPTER
-            .replace(
-                "<p>.*<strong>Translator:.*?Editor:.*>".toRegex(),
-                ""
-            )
-            .replace(
-                "<.*?Translator:.*?Editor:.*?>".toRegex(),
-                ""
-            )
+        if (html.contains("Translator:")) {
+            html = html
+                .replace(TRANSLATOR_STRONG_REGEX, "")
+                .replace(TRANSLATOR_TAG_REGEX, "")
+        }
+        return html
     }
 
     fun render(html: String, markwon: Markwon): Spanned {

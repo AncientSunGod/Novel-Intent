@@ -116,12 +116,23 @@ data class BookFileHandle(
     companion object {
         private val fs = File.separatorChar
         private const val RESERVED_CHARS = "|\\?*<\":>+[]/'"
+        private val WHITESPACE_REGEX = Regex("\\s+")
         fun sanitizeFilename(name: String): String {
-            var tempName = name
-            for (c in RESERVED_CHARS) {
-                tempName = tempName.replace(c, ' ')
+            var sb: StringBuilder? = null
+            for (i in name.indices) {
+                val ch = name[i]
+                if (RESERVED_CHARS.indexOf(ch) >= 0) {
+                    if (sb == null) {
+                        sb = StringBuilder(name.length)
+                        sb.append(name, 0, i)
+                    }
+                    sb.append(' ')
+                } else {
+                    sb?.append(ch)
+                }
             }
-            return tempName.replace(Regex("\\s+"), " ").trim()
+            val tempName = sb?.toString() ?: name
+            return tempName.replace(WHITESPACE_REGEX, " ").trim()
         }
     }
 }

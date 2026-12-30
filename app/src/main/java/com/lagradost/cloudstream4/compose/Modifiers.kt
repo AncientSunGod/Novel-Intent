@@ -561,39 +561,35 @@ fun Modifier.crystalDragHighlight(
     if (p <= 0.01f || style.performanceMode) return this
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
 
-    return this.drawWithContent {
-        drawContent()
-        val strokePx = (1.25f + 0.75f * p).dp.toPx()
+    return this.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
+        val strokePx = (1.25f + 0.75f * p).dp.toPx()
+        val stroke = Stroke(width = strokePx)
         val sweepShift = (dragDirection.coerceIn(-1f, 1f) * 0.25f * p)
         val startX = (size.width * (0.15f + sweepShift)).coerceIn(0f, size.width)
         val endX = (size.width * (0.95f + sweepShift)).coerceIn(0f, size.width)
-        // Translucent frosted refraction sheen sweeping across the sliding pane
-        drawOutline(
-            outline = outline,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.White.copy(alpha = (if (isLight) 0.28f else 0.14f) * p),
-                    accentColor.copy(alpha = 0.11f * p),
-                    Color.Transparent,
-                ),
-                start = Offset(startX, 0f),
-                end = Offset(endX, size.height),
+        val refractionBrush = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = (if (isLight) 0.28f else 0.14f) * p),
+                accentColor.copy(alpha = 0.11f * p),
+                Color.Transparent,
+            ),
+            start = Offset(startX, 0f),
+            end = Offset(endX, size.height),
+        )
+        val rimBrush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (if (isLight) 0.62f else 0.40f) * p),
+                accentColor.copy(alpha = 0.56f * p),
+                accentColor.copy(alpha = 0.20f * p),
             )
         )
-        // Crisp luminous rim bevel while lifted
-        drawOutline(
-            outline = outline,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = (if (isLight) 0.62f else 0.40f) * p),
-                    accentColor.copy(alpha = 0.56f * p),
-                    accentColor.copy(alpha = 0.20f * p),
-                )
-            ),
-            style = Stroke(width = strokePx),
-        )
+        onDrawWithContent {
+            drawContent()
+            drawOutline(outline = outline, brush = refractionBrush)
+            drawOutline(outline = outline, brush = rimBrush, style = stroke)
+        }
     }
 }
 
@@ -632,18 +628,21 @@ fun CrystalDropdownMenu(
 ) {
     val exp = ExperimentalCrystalGlass.ENABLED
     val menuContainer = crystalDialogContainerColor(alpha = if (exp) 0.80f else 0.95f)
-    val shape = RoundedCornerShape(if (exp) 22.dp else 20.dp)
-    val rimBrush = if (exp) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.48f),
-                Color.White.copy(alpha = 0.22f),
-                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.20f),
+    val onBackground = MaterialTheme.colorScheme.onBackground
+    val shape = remember(exp) { RoundedCornerShape(if (exp) 22.dp else 20.dp) }
+    val rimBrush = remember(exp, onBackground) {
+        if (exp) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.48f),
+                    Color.White.copy(alpha = 0.22f),
+                    onBackground.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.20f),
+                )
             )
-        )
-    } else {
-        SolidColor(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
+        } else {
+            SolidColor(onBackground.copy(alpha = 0.14f))
+        }
     }
     MaterialTheme(
         shapes = MaterialTheme.shapes.copy(extraSmall = shape),

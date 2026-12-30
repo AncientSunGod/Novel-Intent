@@ -250,8 +250,10 @@ object UIHelper {
         }
     }
 
+    private val MULTI_SPACE_REGEX = Regex("\\s+")
+
     internal fun normalizeNovelTitleForCopy(title: String): String {
-        return title.replace(Regex("\\s+"), " ").trim()
+        return title.replace(MULTI_SPACE_REGEX, " ").trim()
     }
 
     fun copyNovelTitle(targetContext: Context?, title: String) {

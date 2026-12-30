@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,11 +47,32 @@ fun ProviderIcon(
 ) {
     val fallbackRes = iconId ?: R.drawable.extension_24px
     val fallbackPainter = painterResource(fallbackRes)
-    val shape = if (circular) CircleShape else RoundedCornerShape(cornerRadius)
+    val shape = remember(circular, cornerRadius) {
+        if (circular) CircleShape else RoundedCornerShape(cornerRadius)
+    }
     val accent = highlightColor ?: MaterialTheme.colorScheme.primary
-    val outerShape = if (circular) CircleShape else RoundedCornerShape(cornerRadius + 2.dp)
+    val outerShape = remember(circular, cornerRadius) {
+        if (circular) CircleShape else RoundedCornerShape(cornerRadius + 2.dp)
+    }
 
     val containerModifier = if (highlightBorder) {
+        val highlightFillBrush = remember(accent) {
+            Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.22f),
+                    accent.copy(alpha = 0.08f),
+                )
+            )
+        }
+        val highlightBorderBrush = remember(accent) {
+            Brush.linearGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.62f),
+                    accent.copy(alpha = 0.22f),
+                    accent.copy(alpha = 0.48f),
+                )
+            )
+        }
         modifier
             .size(containerSize + 4.dp)
             .shadow(
@@ -60,23 +82,10 @@ fun ProviderIcon(
                 spotColor = accent.copy(alpha = 0.45f),
             )
             .clip(outerShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = 0.22f),
-                        accent.copy(alpha = 0.08f),
-                    )
-                )
-            )
+            .background(highlightFillBrush)
             .border(
                 width = 1.15.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        accent.copy(alpha = 0.62f),
-                        accent.copy(alpha = 0.22f),
-                        accent.copy(alpha = 0.48f),
-                    )
-                ),
+                brush = highlightBorderBrush,
                 shape = outerShape,
             )
             .padding(2.dp)
@@ -97,10 +106,15 @@ fun ProviderIcon(
         ) {
             if (!iconUrl.isNullOrBlank()) {
                 val context = LocalContext.current
-                val request = ImageRequest.Builder(context)
-                    .data(iconUrl)
-                    .crossfade(true)
-                    .build()
+                val request = remember(context, iconUrl) {
+                    ImageRequest.Builder(context)
+                        .data(iconUrl)
+                        .crossfade(true)
+                        .build()
+                }
+                val innerImageShape = remember(circular, cornerRadius) {
+                    if (circular) CircleShape else RoundedCornerShape((cornerRadius - 3.dp).coerceAtLeast(4.dp))
+                }
                 AsyncImage(
                     model = request,
                     contentDescription = contentDescription,
@@ -111,7 +125,7 @@ fun ProviderIcon(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(4.dp)
-                        .clip(if (circular) CircleShape else RoundedCornerShape((cornerRadius - 3.dp).coerceAtLeast(4.dp))),
+                        .clip(innerImageShape),
                 )
             } else {
                 Image(

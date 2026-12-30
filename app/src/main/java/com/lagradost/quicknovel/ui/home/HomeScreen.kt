@@ -204,7 +204,7 @@ fun HomeScreenContent(
                                     "builtin" to "Built-in",
                                     "extension" to "Extensions",
                                 )
-                                items(kindItems, key = { "kind_${it.first}" }) { (kindKey, kindLabel) ->
+                                items(kindItems, key = { "kind_${it.first}" }, contentType = { "filter_pill" }) { (kindKey, kindLabel) ->
                                     ExploreFilterPill(
                                         label = kindLabel,
                                         selected = selectedKind == kindKey,
@@ -220,7 +220,7 @@ fun HomeScreenContent(
                                         onClick = { selectedLang = "all" },
                                     )
                                 }
-                                items(availableLangs, key = { it }) { lang ->
+                                items(availableLangs, key = { it }, contentType = { "filter_pill" }) { lang ->
                                     val flag = SubtitleHelper.getFlagFromIso(lang) ?: "🌐"
                                     val label = SubtitleHelper.fromTwoLettersToLanguage(lang) ?: lang.uppercase()
                                     ExploreFilterPill(
@@ -356,7 +356,7 @@ fun HomeScreenContent(
                                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    items(quickAccessApis, key = { "quick_${it.name}" }) { api ->
+                                    items(quickAccessApis, key = { "quick_${it.name}" }, contentType = { "spotlight_tile" }) { api ->
                                         HomeSpotlightTile(
                                             api = api,
                                             onClick = { onOpenProvider(api) },
@@ -366,7 +366,7 @@ fun HomeScreenContent(
                             }
                         }
                     }
-                    item(key = "sources_header", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "sources_header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -395,7 +395,7 @@ fun HomeScreenContent(
                             }
                         }
                     }
-                    items(filteredApis, key = { it.name }) { api ->
+                    items(filteredApis, key = { it.name }, contentType = { "provider_card" }) { api ->
                         HomeProviderCard(
                             api = api,
                             onClick = { onOpenProvider(api) },

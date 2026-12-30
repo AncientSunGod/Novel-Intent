@@ -24,6 +24,7 @@ object ExtensionResponseMapper {
     private const val MAX_SEARCH_RESULTS = 100
     private const val MAX_CHAPTERS = 25_000
     private const val MAX_TEXT_LENGTH = 100_000
+    private val SLUG_WHITESPACE_REGEX = Regex("\\s+")
 
     fun parseSearchResults(
         json: String,
@@ -97,7 +98,7 @@ object ExtensionResponseMapper {
                 .replace('-', ' ')
                 .replace('_', ' ')
                 .trim()
-                .split(Regex("\\s+"))
+                .split(SLUG_WHITESPACE_REGEX)
                 .filter { it.isNotBlank() }
                 .joinToString(" ") { word ->
                     word.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }

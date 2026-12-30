@@ -132,6 +132,8 @@ object UpdateCenterEngine {
         return base
     }
 
+    private val whitespaceRegex = Regex("\\s+")
+
     /**
      * Builds a stable identifier for a chapter: normalized URL when present, otherwise
      * normalized title. Used for duplicate, reorder, and new-chapter detection.
@@ -143,7 +145,7 @@ object UpdateCenterEngine {
             val tail = normUrl.substringAfterLast('/').take(48)
             return "u:$tail:$hash"
         }
-        val normTitle = title.trim().lowercase().replace(Regex("\\s+"), " ")
+        val normTitle = title.trim().lowercase().replace(whitespaceRegex, " ")
         return "t:${normTitle.take(64)}:${normTitle.hashCode().toUInt().toString(16)}"
     }
 

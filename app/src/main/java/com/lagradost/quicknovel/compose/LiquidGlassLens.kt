@@ -93,6 +93,15 @@ object LiquidGlassGpu {
 class LiquidGlassLensRuntimeEffect {
     private var shader: RuntimeShader? = null
     private var failed: Boolean = false
+    private var cachedEffect: RenderEffect? = null
+    private var lastWidth: Float = Float.NaN
+    private var lastHeight: Float = Float.NaN
+    private var lastCornerRadius: Float = Float.NaN
+    private var lastProgress: Float = Float.NaN
+    private var lastVelocityX: Float = Float.NaN
+    private var lastIsLightSurface: Boolean = false
+    private var lastAccentArgb: Int = 0
+    private var lastDensity: Float = Float.NaN
 
     private val agslSource = """
         uniform shader uContents;
@@ -198,6 +207,20 @@ class LiquidGlassLensRuntimeEffect {
         density: Float,
     ): RenderEffect? {
         if (failed || width <= 4f || height <= 4f || progress <= 0.005f) return null
+        val clampedProgress = progress.coerceIn(0f, 1f)
+        val existing = cachedEffect
+        if (existing != null &&
+            width == lastWidth &&
+            height == lastHeight &&
+            cornerRadius == lastCornerRadius &&
+            clampedProgress == lastProgress &&
+            velocityX == lastVelocityX &&
+            isLightSurface == lastIsLightSurface &&
+            accentArgb == lastAccentArgb &&
+            density == lastDensity
+        ) {
+            return existing
+        }
         return try {
             val rs = shader ?: RuntimeShader(agslSource).also { shader = it }
             rs.setFloatUniform("uResolution", width, height)
@@ -205,7 +228,7 @@ class LiquidGlassLensRuntimeEffect {
             val maxRefractH = (minOf(width, height) * 0.36f).coerceAtLeast(2f)
             rs.setFloatUniform("uRefractionHeight", (10.5f * density).coerceIn(2f, maxRefractH))
             rs.setFloatUniform("uRefractionAmount", (5.8f * density).coerceIn(6f, 20f))
-            rs.setFloatUniform("uProgress", progress.coerceIn(0f, 1f))
+            rs.setFloatUniform("uProgress", clampedProgress)
             rs.setFloatUniform("uVelocityX", velocityX)
             rs.setFloatUniform("uIsLight", if (isLightSurface) 1f else 0f)
             rs.setFloatUniform(
@@ -216,9 +239,20 @@ class LiquidGlassLensRuntimeEffect {
                 AndroidColor.alpha(accentArgb) / 255f,
             )
             rs.setFloatUniform("uDensity", density)
-            AndroidRenderEffect.createRuntimeShaderEffect(rs, "uContents").asComposeRenderEffect()
+            AndroidRenderEffect.createRuntimeShaderEffect(rs, "uContents").asComposeRenderEffect().also {
+                cachedEffect = it
+                lastWidth = width
+                lastHeight = height
+                lastCornerRadius = cornerRadius
+                lastProgress = clampedProgress
+                lastVelocityX = velocityX
+                lastIsLightSurface = isLightSurface
+                lastAccentArgb = accentArgb
+                lastDensity = density
+            }
         } catch (_: Throwable) {
             failed = true
+            cachedEffect = null
             null
         }
     }

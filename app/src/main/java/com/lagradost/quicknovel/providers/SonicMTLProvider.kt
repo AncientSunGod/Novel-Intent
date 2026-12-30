@@ -52,15 +52,18 @@ object SonicMTLProvider : MainAPI() {
         "Latest" to "latest",
     )
 
+    private val THUMB_SIZE_REGEX = Regex("-\\d+x\\d+(?=\\.\\w+\$)")
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
     private fun Element?.getImage(): String? {
         return this?.let {
             val thumb = if (it.hasAttr("data-src")) it.attr("data-src") else it.attr("src")
             if (thumb.isBlank()) return@let null
-            return thumb.replace(Regex("-\\d+x\\d+(?=\\.\\w+\$)"), "")
+            return thumb.replace(THUMB_SIZE_REGEX, "")
         }
     }
 
-    private fun String.clean() = this.replace(Regex("\\s+"), " ").trim()
+    private fun String.clean() = this.replace(WHITESPACE_REGEX, " ").trim()
 
     override suspend fun loadMainPage(
         page: Int,

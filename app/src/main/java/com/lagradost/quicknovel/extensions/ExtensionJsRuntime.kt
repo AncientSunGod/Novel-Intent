@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap
  * should not be treated as safe until execution is moved to a genuinely isolated runtime.
  */
 object ExtensionJsRuntime {
+    private val CSS_CLASS_SPLIT_REGEX = Regex("\\s+")
     private val sessionStorage = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
     private val staticAssetCache: MutableMap<String, ExtensionHttpClient.TextResponse> =
         Collections.synchronizedMap(object : LinkedHashMap<String, ExtensionHttpClient.TextResponse>(64, 0.75f, true) {
@@ -3650,7 +3651,7 @@ object ExtensionJsRuntime {
                     selectionId
                 }
                 "addClass" -> {
-                    val classes = value.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    val classes = value.orEmpty().trim().split(CSS_CLASS_SPLIT_REGEX).filter { it.isNotEmpty() }
                     nodes.filterIsInstance<Element>().forEach { el -> classes.forEach(el::addClass) }
                     selectionId
                 }
@@ -3659,13 +3660,13 @@ object ExtensionJsRuntime {
                     if (raw.isEmpty()) {
                         nodes.filterIsInstance<Element>().forEach { it.removeAttr("class") }
                     } else {
-                        val classes = raw.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        val classes = raw.split(CSS_CLASS_SPLIT_REGEX).filter { it.isNotEmpty() }
                         nodes.filterIsInstance<Element>().forEach { el -> classes.forEach(el::removeClass) }
                     }
                     selectionId
                 }
                 "toggleClass" -> {
-                    val classes = value.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    val classes = value.orEmpty().trim().split(CSS_CLASS_SPLIT_REGEX).filter { it.isNotEmpty() }
                     nodes.filterIsInstance<Element>().forEach { el ->
                         classes.forEach { cls ->
                             when (index) {

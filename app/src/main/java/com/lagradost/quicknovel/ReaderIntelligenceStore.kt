@@ -50,8 +50,10 @@ object ReaderIntelligenceEngine {
         return "bm:$novelKey:$chapterIndex:$roundedChar"
     }
 
+    private val whitespaceRegex = Regex("\\s+")
+
     fun cleanSnippet(raw: String, maxLen: Int = 140): String {
-        val collapsed = raw.trim().replace(Regex("\\s+"), " ")
+        val collapsed = raw.trim().replace(whitespaceRegex, " ")
         if (collapsed.length <= maxLen) return collapsed
         return collapsed.take(maxLen - 1).trimEnd() + "…"
     }
@@ -166,7 +168,7 @@ object ReaderIntelligenceEngine {
                 val ctxEnd = (end + 36).coerceAtMost(rawText.length)
                 val prefix = if (ctxStart > 0) "…" else ""
                 val suffix = if (ctxEnd < rawText.length) "…" else ""
-                val snippet = prefix + rawText.substring(ctxStart, ctxEnd).replace(Regex("\\s+"), " ").trim() + suffix
+                val snippet = prefix + rawText.substring(ctxStart, ctxEnd).replace(whitespaceRegex, " ").trim() + suffix
                 matches.add(
                     InChapterSearchMatch(
                         spanIndex = spanIdx,

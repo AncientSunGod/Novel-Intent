@@ -65,9 +65,14 @@ object WuxiaWorldProvider : MainAPI() {
         "Slice of Life" to "Slice of Life",
     )
 
+    private val SYNOPSIS_STYLE_REGEX = Regex("""style\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE)
+    private val SYNOPSIS_CLASS_REGEX = Regex("""class\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE)
+
     private fun String.cleanSynopsis(): String {
-        return this.replace(Regex("""style\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""class\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE), "")
+        var result = this
+        if (result.contains("style", ignoreCase = true)) result = result.replace(SYNOPSIS_STYLE_REGEX, "")
+        if (result.contains("class", ignoreCase = true)) result = result.replace(SYNOPSIS_CLASS_REGEX, "")
+        return result
     }
 
 

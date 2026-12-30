@@ -32,7 +32,7 @@ class FontAdapter(val context: Context, private val checked: Int?, val clickCall
         binding.text1.text = parseFontFileName(font?.name)
         binding.text1.isActivated = position == checked
         if (font != null) {
-            binding.text1.typeface = Typeface.createFromFile(font)
+            binding.text1.typeface = com.lagradost.quicknovel.ui.ReaderFontCache.getTypeface(font)
         }
         binding.text1.setOnClickListener {
             this.clickCallback.invoke(item)

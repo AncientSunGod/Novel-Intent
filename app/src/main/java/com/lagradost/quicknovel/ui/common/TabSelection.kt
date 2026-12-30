@@ -233,7 +233,7 @@ fun HorizontalTextTab(
                 .clip(tabShape)
                 // Direct horizontal slide gesture matching the bottom navigation bar
                 // (never reorders or swaps tab positions — only slides the selection pill)
-                .pointerInput(labels.size, scrollState.value, glassStyle.tactileResponse) {
+                .pointerInput(labels.size, glassStyle.tactileResponse) {
                     detectHorizontalDragGestures(
                         onDragStart = { startOffset ->
                             val xInRow = (startOffset.x + scrollState.value).coerceIn(
@@ -312,6 +312,23 @@ fun HorizontalTextTab(
                     animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
                     label = "CategoryTabPillLift",
                 )
+                val pillFillBrush = remember(activeColor, isDragging) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            activeColor.copy(alpha = if (isDragging) 0.40f else 0.26f),
+                            activeColor.copy(alpha = if (isDragging) 0.18f else 0.11f),
+                        )
+                    )
+                }
+                val pillBorderBrush = remember(activeColor, isDragging) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDragging) 0.42f else 0.28f),
+                            activeColor.copy(alpha = if (isDragging) 0.74f else 0.52f),
+                            activeColor.copy(alpha = 0.22f),
+                        )
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .offset {
@@ -328,23 +345,10 @@ fun HorizontalTextTab(
                             scaleY = dragLift
                         }
                         .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    activeColor.copy(alpha = if (isDragging) 0.40f else 0.26f),
-                                    activeColor.copy(alpha = if (isDragging) 0.18f else 0.11f),
-                                )
-                            )
-                        )
+                        .background(pillFillBrush)
                         .border(
                             width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isDragging) 0.42f else 0.28f),
-                                    activeColor.copy(alpha = if (isDragging) 0.74f else 0.52f),
-                                    activeColor.copy(alpha = 0.22f),
-                                )
-                            ),
+                            brush = pillBorderBrush,
                             shape = CircleShape,
                         )
                 )

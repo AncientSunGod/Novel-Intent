@@ -223,13 +223,15 @@ class InAppUpdater {
 
                 // =================== SETUP VARIABLES ===================
                 //val bytesTotal: Long = (clen + bytesRead.toInt()).toLong()
-                val input: InputStream = BufferedInputStream(connection.inputStream)
+                val input: InputStream = BufferedInputStream(connection.inputStream, 32 * 1024)
                 val output: OutputStream = FileOutputStream(rFile, false)
                 var bytesPerSec = 0L
-                val buffer = ByteArray(1024)
+                val buffer = ByteArray(32 * 1024)
                 var count: Int
                 //var lastUpdate = System.currentTimeMillis()
                 var lastUpdateTime = System.currentTimeMillis()
+
+                try {
 
                 while (true) {
                     try {
@@ -281,15 +283,20 @@ class InAppUpdater {
                     }
                 }
 
+                } finally {
+                    runCatching { output.flush() }
+                    runCatching { output.close() }
+                    runCatching { input.close() }
+                }
+
                 if (fullResume) { // IF FULL RESUME DELETE CURRENT AND DONT SHOW DONE
+                    runCatching { rFile.delete() }
                     with(NotificationManagerCompat.from(this)) {
                         cancel(-1)
                     }
+                    isDownloadingUpdate = false
+                    return false
                 }
-
-                output.flush()
-                output.close()
-                input.close()
                 runBlocking {
                     NotificationHelper.createNotification(
                         context = this@downloadUpdate,

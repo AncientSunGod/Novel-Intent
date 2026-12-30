@@ -635,7 +635,7 @@ object SettingScreen : SearchableSettings {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                items(presets, key = { it.id }) { preset ->
+                                items(presets, key = { it.id }, contentType = { "preset_chip" }) { preset ->
                                     AppearancePresetChip(
                                         preset = preset,
                                         onClick = {
@@ -670,6 +670,7 @@ object SettingScreen : SearchableSettings {
                         items(
                             items = rows,
                             key = { row -> row.joinToString("_") { it.id } },
+                            contentType = { "category_row" },
                         ) { rowCategories ->
                             Row(
                                 modifier = Modifier
@@ -1452,7 +1453,7 @@ object SettingScreen : SearchableSettings {
                                                     modifier = Modifier.fillMaxWidth().height(360.dp),
                                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
-                                                    items(pluginSettings, key = { it.key }) { setting ->
+                                                    items(pluginSettings, key = { it.key }, contentType = { "plugin_setting" }) { setting ->
                                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                             Text(setting.label, style = MaterialTheme.typography.titleSmall)
                                                             when (setting.type) {
@@ -1727,15 +1728,18 @@ object SettingScreen : SearchableSettings {
                             val accentGradient by settings.ui.accentGradientEnabled.collectAsState()
                             val accentEndColor by settings.ui.accentGradientEndColor.collectAsState()
 
-                            val accentBrush = if (accentGradient) {
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        Color(accentEndColor),
+                            val primaryColor = MaterialTheme.colorScheme.primary
+                            val accentBrush = remember(accentGradient, primaryColor, accentEndColor) {
+                                if (accentGradient) {
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            primaryColor,
+                                            Color(accentEndColor),
+                                        )
                                     )
-                                )
-                            } else {
-                                SolidColor(MaterialTheme.colorScheme.primary)
+                                } else {
+                                    SolidColor(primaryColor)
+                                }
                             }
 
                             Column(
@@ -1793,6 +1797,7 @@ object SettingScreen : SearchableSettings {
                                     items(
                                         items = UIPreferences.APPEARANCE_PRESETS,
                                         key = { it.id },
+                                        contentType = { "preset_chip" },
                                     ) { preset ->
                                         AppearancePresetChip(
                                             preset = preset,
@@ -2560,6 +2565,17 @@ private fun AppearancePresetChip(
     val accentEnd = remember(preset.gradientEndColor, preset.accentColor) {
         Color(preset.gradientEndColor ?: preset.accentColor)
     }
+    val chipBgBrush = remember(accentStart) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                accentStart.copy(alpha = 0.12f),
+                Color.Transparent,
+            )
+        )
+    }
+    val accentGradientBrush = remember(accentStart, accentEnd) {
+        Brush.linearGradient(colors = listOf(accentStart, accentEnd))
+    }
 
     Row(
         modifier = Modifier
@@ -2567,15 +2583,7 @@ private fun AppearancePresetChip(
                 shape = CircleShape,
                 borderAlpha = maxOf(glassStyle.borderAlpha, 0.16f),
             )
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        accentStart.copy(alpha = 0.12f),
-                        Color.Transparent,
-                    )
-                ),
-                CircleShape,
-            )
+            .background(chipBgBrush, CircleShape)
             .interactiveFrostTouch(spotlightColor = accentStart, shape = CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2589,7 +2597,7 @@ private fun AppearancePresetChip(
                 .background(bgColor)
                 .border(
                     width = 1.4.dp,
-                    brush = Brush.linearGradient(colors = listOf(accentStart, accentEnd)),
+                    brush = accentGradientBrush,
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -2598,7 +2606,7 @@ private fun AppearancePresetChip(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(colors = listOf(accentStart, accentEnd)))
+                    .background(accentGradientBrush)
             )
         }
         Text(
@@ -3238,7 +3246,12 @@ fun LogcatDialog(dismiss: () -> Unit) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val crashReport = remember { CrashLog.latestReport(context)?.readText().orEmpty() }
+    var crashReport by remember { mutableStateOf("") }
+    LaunchedEffect(context) {
+        crashReport = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { CrashLog.latestReport(context)?.readText().orEmpty() }.getOrDefault("")
+        }
+    }
     val glassStyle = LocalGlassStyle.current
     val dialogShape = GlassCardShape()
     EnableDialogWindowBlur()
@@ -3269,7 +3282,7 @@ fun LogcatDialog(dismiss: () -> Unit) {
                         )
                     }
                 }
-                items(items = list.value) { item ->
+                items(items = list.value, contentType = { "logcat_item" }) { item ->
                     LogcatItem(item)
                 }
             }
@@ -3677,7 +3690,7 @@ private fun ExtensionsManagerDialog(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(availableLanguages) { language ->
+                                items(availableLanguages, key = { it }, contentType = { "filter_chip" }) { language ->
                                     FilterChip(
                                         selected = selectedLanguageFilter == language,
                                         onClick = { onSelectLanguageFilter(language) },
@@ -3689,6 +3702,9 @@ private fun ExtensionsManagerDialog(
                                     )
                                 }
                             }
+                        }
+                        val installedById = remember(installedExtensions) {
+                            installedExtensions.associateBy { it.id }
                         }
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -3735,8 +3751,8 @@ private fun ExtensionsManagerDialog(
                                     }
                                 }
                             }
-                            items(filteredExtensionListings, key = { "${it.repositoryUrl}:${it.id}" }) { entry ->
-                                val installed = installedExtensions.firstOrNull { it.id == entry.id }
+                            items(filteredExtensionListings, key = { "${it.repositoryUrl}:${it.id}" }, contentType = { "extension_listing" }) { entry ->
+                                val installed = installedById[entry.id]
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
@@ -3879,7 +3895,7 @@ private fun ExtensionsManagerDialog(
                                 }
                             }
                         }
-                        items(installedExtensions, key = { "installed:${it.id}" }) { installed ->
+                        items(installedExtensions, key = { "installed:${it.id}" }, contentType = { "installed_extension" }) { installed ->
                             val updateEntry = outdatedUpdatesById[installed.id]
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -4044,7 +4060,7 @@ private fun ExtensionsManagerDialog(
                                 }
                             }
                         }
-                        items(extensionRepositories) { repository ->
+                        items(extensionRepositories, contentType = { "extension_repo" }) { repository ->
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
@@ -4370,12 +4386,12 @@ private fun ProviderDiagnosticsDialog(
                     }
                 }
 
+                val modes = remember { listOf("Active", "Extensions", "Single", "Catalog Compat") }
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val modes = listOf("Active", "Extensions", "Single", "Catalog Compat")
-                    items(modes.size) { idx ->
+                    items(modes.size, key = { modes[it] }, contentType = { "mode_chip" }) { idx ->
                         FilterChip(
                             selected = targetFilter == idx,
                             onClick = { if (!running) targetFilter = idx },
@@ -4386,7 +4402,7 @@ private fun ProviderDiagnosticsDialog(
 
                 if (targetFilter == 2 && allApis.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(allApis, key = { it.name }) { api ->
+                        items(allApis, key = { it.name }, contentType = { "filter_chip" }) { api ->
                             FilterChip(
                                 selected = selectedProviderName == api.name,
                                 onClick = { if (!running) selectedProviderName = api.name },
@@ -4520,18 +4536,29 @@ private fun ProviderDiagnosticsDialog(
 
                 if (targetFilter == 3) {
                     if (compatResults.isNotEmpty()) {
-                        val okCount = compatResults.count { it.status == com.lagradost.quicknovel.providers.ExtensionCompatStatus.COMPATIBLE }
-                        val warnCount = compatResults.count { it.status == com.lagradost.quicknovel.providers.ExtensionCompatStatus.WARNING }
-                        val cfCount = compatResults.count { it.status == com.lagradost.quicknovel.providers.ExtensionCompatStatus.CLOUDFLARE }
-                        val badCount = compatResults.count { it.status == com.lagradost.quicknovel.providers.ExtensionCompatStatus.INCOMPATIBLE }
+                        val (okCount, warnCount, cfCount, badCount) = remember(compatResults) {
+                            var ok = 0
+                            var warn = 0
+                            var cf = 0
+                            var bad = 0
+                            for (item in compatResults) {
+                                when (item.status) {
+                                    com.lagradost.quicknovel.providers.ExtensionCompatStatus.COMPATIBLE -> ok++
+                                    com.lagradost.quicknovel.providers.ExtensionCompatStatus.WARNING -> warn++
+                                    com.lagradost.quicknovel.providers.ExtensionCompatStatus.CLOUDFLARE -> cf++
+                                    com.lagradost.quicknovel.providers.ExtensionCompatStatus.INCOMPATIBLE -> bad++
+                                }
+                            }
+                            listOf(ok, warn, cf, bad)
+                        }
                         Text(
                             text = "Compatible: $okCount · Warning: $warnCount · Cloudflare: $cfCount · Incompatible: $badCount",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val filters = remember { listOf("All", "Incompatible", "Cloudflare", "Warning", "Compatible") }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val filters = listOf("All", "Incompatible", "Cloudflare", "Warning", "Compatible")
-                            items(filters.size) { idx ->
+                            items(filters.size, key = { filters[it] }, contentType = { "status_filter_chip" }) { idx ->
                                 FilterChip(
                                     selected = compatStatusFilter == idx,
                                     onClick = { compatStatusFilter = idx },
@@ -4553,7 +4580,7 @@ private fun ProviderDiagnosticsDialog(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(visibleCompat, key = { "${it.id}:${it.name}:${it.version}" }) { item ->
+                        items(visibleCompat, key = { "${it.id}:${it.name}:${it.version}" }, contentType = { "compat_item" }) { item ->
                             val statusColor = when (item.status) {
                                 com.lagradost.quicknovel.providers.ExtensionCompatStatus.COMPATIBLE -> Color(0xFF34D399)
                                 com.lagradost.quicknovel.providers.ExtensionCompatStatus.WARNING -> Color(0xFFFBBF24)
@@ -4618,7 +4645,7 @@ private fun ProviderDiagnosticsDialog(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(results, key = { "${it.providerName}:${it.lang}:${it.isExtension}" }) { item ->
+                        items(results, key = { "${it.providerName}:${it.lang}:${it.isExtension}" }, contentType = { "diagnostic_item" }) { item ->
                             val statusColor = when (item.status) {
                                 com.lagradost.quicknovel.providers.DiagnosticStatus.OK -> Color(0xFF34D399)
                                 com.lagradost.quicknovel.providers.DiagnosticStatus.CLOUDFLARE -> Color(0xFFFBBF24)

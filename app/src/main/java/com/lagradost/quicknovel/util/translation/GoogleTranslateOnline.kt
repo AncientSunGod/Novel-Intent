@@ -87,6 +87,8 @@ class GoogleTranslateOnline {
 
         // Mode 1 (Original QuickNovel pre-f24e96f) batching constants
         private const val ORIGINAL_DELIM = "XQZX"
+        private val originalDelimiterRegex = Regex("""\s*$ORIGINAL_DELIM\s*""")
+        private val whitespaceRegex = Regex("""\s+""")
         private const val ORIGINAL_BATCH_DIVIDER = " $ORIGINAL_DELIM\n"
         private const val ORIGINAL_MAX_CHARS_PER_CHUNK = 2000
 
@@ -196,7 +198,7 @@ class GoogleTranslateOnline {
 
             val combined = batch.joinToString(ORIGINAL_BATCH_DIVIDER) { it.second }
             val translated = transport(combined, from, to)
-            val splitParts = translated.split(Regex("""\s*$ORIGINAL_DELIM\s*"""))
+            val splitParts = translated.split(originalDelimiterRegex)
                 .map { it.trim() }
 
             val usableParts = if (splitParts.size == batch.size + 1 && splitParts.last().isEmpty()) {
@@ -208,7 +210,7 @@ class GoogleTranslateOnline {
             if (usableParts.size == batch.size && usableParts.none { it.isEmpty() }) {
                 batch.forEachIndexed { localIdx, (globalIdx, orig) ->
                     var finalLine = usableParts[localIdx]
-                    if (finalLine == orig && orig.any { it.isLetter() } && orig.split(Regex("\\s+")).size >= 3) {
+                    if (finalLine == orig && orig.any { it.isLetter() } && orig.split(whitespaceRegex).size >= 3) {
                         val retried = runCatching { transport(orig, from, to).trim() }.getOrNull()
                         if (!retried.isNullOrBlank()) {
                             finalLine = retried

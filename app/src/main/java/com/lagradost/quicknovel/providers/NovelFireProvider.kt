@@ -31,6 +31,12 @@ internal data class ParsedNovelFireChapter(
 )
 
 private val ZERO_WIDTH_REGEX = Regex("""[\u200B-\u200D\uFEFF]""")
+private val POST_ID_REGEX = Regex("""(?:report-post_id|post_id|postId|novel_id)\s*[:=]\s*["']?(\d+)["']?""")
+private val REDIRECT_LOCATION_REGEX = Regex("""window\.location(?:\.href)?\s*=\s*["']([^"']+)["']""")
+private val COMBINING_MARKS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
+private val NON_ALNUM_REGEX = Regex("[^a-z0-9]")
+private val NON_DIGIT_REGEX = Regex("[^0-9]")
+private val PAGE_PARAM_REGEX = Regex("""page=(\d+)""")
 
 internal fun normalizeNovelFireNovelUrl(url: String): String {
     val clean = url.substringBefore("?").substringBefore("#").trimEnd('/')
@@ -71,7 +77,7 @@ internal fun extractNovelFirePostId(document: Document): String? {
     val scriptText = document.select("script").joinToString("\n") { script ->
         script.data().ifBlank { script.html() }
     }
-    return Regex("""(?:report-post_id|post_id|postId|novel_id)\s*[:=]\s*["']?(\d+)["']?""")
+    return POST_ID_REGEX
         .find(scriptText)
         ?.groupValues
         ?.getOrNull(1)
@@ -134,7 +140,7 @@ internal fun extractNovelFireRedirectUrl(document: Document): String? {
     val scriptText = document.select("script").joinToString("\n") { script ->
         script.data().ifBlank { script.html() }
     }
-    return Regex("""window\.location(?:\.href)?\s*=\s*["']([^"']+)["']""")
+    return REDIRECT_LOCATION_REGEX
         .find(scriptText)
         ?.groupValues
         ?.getOrNull(1)
@@ -147,8 +153,8 @@ internal fun parseNovelFireChapterHtml(
     document: Document,
     normalize: (String) -> String = { text ->
         text.lowercase()
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-            .replace(Regex("[^a-z0-9]"), "")
+            .replace(COMBINING_MARKS_REGEX, "")
+            .replace(NON_ALNUM_REGEX, "")
     },
 ): String? {
     var title = document.selectFirst("span.chapter-title")?.text().orEmpty()
@@ -421,7 +427,7 @@ open class NovelFireAPI : MainAPI() {
             this.peopleVoted =
                 document.selectFirst("div.novel-body.container a.grdbtn.reviews-latest-container p.latest.text1row")
                     ?.text()
-                    ?.replace(Regex("[^0-9]"), "")
+                    ?.replace(NON_DIGIT_REGEX, "")
                     ?.trim()
                     ?.toIntOrNull() ?: 0
             score = Score.from5(document.selectFirst("div.rating strong.nub")?.text())
@@ -524,7 +530,7 @@ open class NovelFireAPI : MainAPI() {
                 val discoveredMax = archiveDocument.select(
                     "ul.pagination a[href*=page=], .pagination a[href*=page=], a.page-link[href*=page=]"
                 )
-                    .mapNotNull { Regex("""page=(\d+)""").find(it.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull() }
+                    .mapNotNull { PAGE_PARAM_REGEX.find(it.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull() }
                     .maxOrNull() ?: 1
                 maxPage = discoveredMax.coerceIn(1, 100)
             }
@@ -619,8 +625,8 @@ open class NovelFireAPI : MainAPI() {
     fun normalize(text: String): String {
         return text
             .lowercase()
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-            .replace(Regex("[^a-z0-9]"), "")
+            .replace(COMBINING_MARKS_REGEX, "")
+            .replace(NON_ALNUM_REGEX, "")
     }
 
     override suspend fun loadHtml(url: String): String? {

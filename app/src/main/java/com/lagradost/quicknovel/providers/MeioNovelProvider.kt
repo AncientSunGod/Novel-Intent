@@ -213,5 +213,7 @@ open class MeioNovelAPI : MainAPI() {
         }
     }
 
-    fun String.clean() = this.replace(Regex("\\s+"), " ").trim()
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
+    fun String.clean() = this.replace(WHITESPACE_REGEX, " ").trim()
 }

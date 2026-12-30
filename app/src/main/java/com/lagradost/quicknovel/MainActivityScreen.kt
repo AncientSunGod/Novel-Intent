@@ -83,6 +83,8 @@ import com.lagradost.quicknovel.util.UIHelper.clipboardHelper
 import com.mihon.material.padding
 import kotlinx.coroutines.launch
 
+private val STACK_FRAME_PAREN_REGEX = Regex("""\(([^)]+)\)$""")
+
 private fun Throwable.getStackTracePretty(showMessage: Boolean = true): String {
     val prefix = if (showMessage) this.message?.let { "$it\n" } ?: "" else ""
     return prefix + this.stackTraceToString()
@@ -90,7 +92,7 @@ private fun Throwable.getStackTracePretty(showMessage: Boolean = true): String {
         .mapNotNull { line ->
             val trimmed = line.trim()
             if (!trimmed.startsWith("at ")) return@mapNotNull null
-            Regex("""\(([^)]+)\)$""").find(trimmed)?.groupValues?.get(1)
+            STACK_FRAME_PAREN_REGEX.find(trimmed)?.groupValues?.get(1)
                 ?.replace(":", " ")
         }
         .joinToString("\n")

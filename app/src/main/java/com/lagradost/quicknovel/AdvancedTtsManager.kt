@@ -56,21 +56,32 @@ object AdvancedTtsTextProcessor {
     fun cleanSpokenText(raw: String): String {
         if (raw.isBlank()) return ""
         val trimmed = raw.trim()
-        if (promoLinePatterns.any { it.matches(trimmed) }) {
+        if ((trimmed.contains("chapter", ignoreCase = true) ||
+                trimmed.contains("sponsored", ignoreCase = true) ||
+                trimmed.contains("errors", ignoreCase = true) ||
+                trimmed.contains("patreon", ignoreCase = true)) &&
+            promoLinePatterns.any { it.matches(trimmed) }
+        ) {
             return ""
         }
 
-        var cleaned = htmlTagRegex.replace(trimmed, " ")
-        cleaned = cleaned
-            .replace("&nbsp;", " ")
-            .replace("&amp;", " and ")
-            .replace("&lt;", " ")
-            .replace("&gt;", " ")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&#39;", "'")
-        cleaned = htmlEntityRegex.replace(cleaned, " ")
-        cleaned = urlRegex.replace(cleaned, " ")
+        var cleaned = if ('<' in trimmed) htmlTagRegex.replace(trimmed, " ") else trimmed
+        if ('&' in cleaned) {
+            cleaned = cleaned
+                .replace("&nbsp;", " ")
+                .replace("&amp;", " and ")
+                .replace("&lt;", " ")
+                .replace("&gt;", " ")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&#39;", "'")
+            if ('&' in cleaned) {
+                cleaned = htmlEntityRegex.replace(cleaned, " ")
+            }
+        }
+        if (cleaned.contains("http://") || cleaned.contains("https://")) {
+            cleaned = urlRegex.replace(cleaned, " ")
+        }
         cleaned = whitespaceRegex.replace(cleaned, " ").trim()
 
         // Must retain at least one letter or digit to be worth speaking aloud.
