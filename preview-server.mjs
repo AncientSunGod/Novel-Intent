@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,18 +27,83 @@ const APP_TITLE = 'Novel Intent';
 const APP_DESCRIPTION =
   'Browse, search, download as EPUB, and read web novels across 57+ built-in sources with Liquid Glass UI, Edge TTS, customizable reader themes, bionic reading, text-to-speech, and LNReader-compatible extensions.';
 
-function getBuildVersionLabel() {
+function getSourceVersionLabel() {
   try {
     const gradle = fs.readFileSync(path.join(__dirname, 'app', 'build.gradle'), 'utf8');
     const nameMatch = /versionName\s+"([^"]+)"/.exec(gradle);
     const codeMatch = /versionCode\s+(\d+)/.exec(gradle);
     if (nameMatch && codeMatch) {
-      return `${nameMatch[1]}-DEBUG (${codeMatch[1]})`;
+      return `${nameMatch[1]} (${codeMatch[1]})`;
     }
   } catch {
     // Fallback below if Gradle file is unavailable
   }
-  return '3.9.2-DEBUG (58)';
+  return '3.9.2 (58)';
+}
+
+const APK_VERSION_CACHE = new Map();
+
+function readApkVersionName(filePath, stats) {
+  const cacheKey = `${filePath}:${stats.size}:${stats.mtimeMs}`;
+  if (APK_VERSION_CACHE.has(cacheKey)) return APK_VERSION_CACHE.get(cacheKey);
+  let detected = null;
+  let fd = null;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const tailLen = Math.min(stats.size, 22 + 65535);
+    const tailBuf = Buffer.allocUnsafe(tailLen);
+    fs.readSync(fd, tailBuf, 0, tailLen, stats.size - tailLen);
+    let eocdRel = -1;
+    for (let i = tailLen - 22; i >= 0; i--) {
+      if (tailBuf[i] === 0x50 && tailBuf[i + 1] === 0x4b && tailBuf[i + 2] === 0x05 && tailBuf[i + 3] === 0x06) {
+        if (i + 22 + tailBuf.readUInt16LE(i + 20) === tailLen) {
+          eocdRel = i;
+          break;
+        }
+      }
+    }
+    if (eocdRel >= 0) {
+      const cdSize = tailBuf.readUInt32LE(eocdRel + 12);
+      const cdOffset = tailBuf.readUInt32LE(eocdRel + 16);
+      const cdBuf = Buffer.allocUnsafe(cdSize);
+      fs.readSync(fd, cdBuf, 0, cdSize, cdOffset);
+      let cursor = 0;
+      while (cursor + 46 <= cdSize) {
+        if (cdBuf[cursor] !== 0x50 || cdBuf[cursor + 1] !== 0x4b || cdBuf[cursor + 2] !== 0x01 || cdBuf[cursor + 3] !== 0x02) break;
+        const method = cdBuf.readUInt16LE(cursor + 10);
+        const compSize = cdBuf.readUInt32LE(cursor + 20);
+        const nameLen = cdBuf.readUInt16LE(cursor + 28);
+        const extraLen = cdBuf.readUInt16LE(cursor + 30);
+        const commentLen = cdBuf.readUInt16LE(cursor + 32);
+        const lho = cdBuf.readUInt32LE(cursor + 42);
+        const name = cdBuf.toString('utf8', cursor + 46, cursor + 46 + nameLen);
+        if (name === 'AndroidManifest.xml') {
+          const lfh = Buffer.allocUnsafe(30);
+          fs.readSync(fd, lfh, 0, 30, lho);
+          const dataOffset = lho + 30 + lfh.readUInt16LE(26) + lfh.readUInt16LE(28);
+          const compBuf = Buffer.allocUnsafe(compSize);
+          fs.readSync(fd, compBuf, 0, compSize, dataOffset);
+          const raw = method === 0 ? compBuf : method === 8 ? zlib.inflateRawSync(compBuf) : null;
+          if (raw) {
+            const text = raw.toString('utf16le');
+            const m = /(\d+\.\d+(?:\.\d+)?(?:-DEBUG)?)/.exec(text);
+            if (m) detected = m[1];
+          }
+          break;
+        }
+        cursor += 46 + nameLen + extraLen + commentLen;
+      }
+    }
+  } catch {
+    detected = null;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+  if (APK_VERSION_CACHE.size > 16) APK_VERSION_CACHE.clear();
+  APK_VERSION_CACHE.set(cacheKey, detected);
+  return detected;
 }
 
 function formatFileSize(bytes) {
@@ -190,6 +256,7 @@ function getApkMeta() {
           sizeLabel: formatFileSize(stats.size),
           updatedIso: stats.mtime.toISOString(),
           updatedHuman: stats.mtime.toUTCString(),
+          apkVersion: readApkVersionName(candidate, stats),
         };
       }
     } catch {
@@ -229,10 +296,14 @@ function renderHtmlPage() {
           <span class="muted">Chunked browser transfer bypasses proxy size limits to deliver the complete ${apkMeta.sizeLabel} APK.</span>
         </div>
       </div>`
-    : `<div class="notice">Debug APK not built yet. Run <code>./gradlew :app:assembleDebug</code> to generate <code>app/build/outputs/apk/debug/app-debug.apk</code>.</div>`;
+    : `<div class="notice">Debug APK is not ready yet (if the workspace just restarted, it may still be restoring—wait ~30 seconds and refresh). To build the latest <code>v${getSourceVersionLabel()}</code> APK, run <code>./gradlew :app:assembleDebug</code> in Android Studio or via GitHub Actions.</div>`;
 
   const updatedRow = apkMeta
     ? `<div class="meta-item"><span class="meta-label">Built</span><span class="meta-value">${apkMeta.updatedHuman}</span></div>`
+    : '';
+
+  const apkVersionRow = apkMeta && apkMeta.apkVersion
+    ? `<div class="meta-item"><span class="meta-label">APK Version</span><span class="meta-value">${apkMeta.apkVersion}</span></div>`
     : '';
 
   const sizeRow = apkMeta
@@ -431,9 +502,10 @@ function renderHtmlPage() {
         <span class="meta-value">com.lagradost.quicknovel.debug</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Version</span>
-        <span class="meta-value">${getBuildVersionLabel()}</span>
+        <span class="meta-label">Source Version</span>
+        <span class="meta-value">${getSourceVersionLabel()}</span>
       </div>
+      ${apkVersionRow}
       <div class="meta-item">
         <span class="meta-label">Compatibility</span>
         <span class="meta-value">Android 6.0+ (API 23–37)</span>
