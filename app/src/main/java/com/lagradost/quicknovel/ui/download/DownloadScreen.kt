@@ -11,6 +11,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,8 +37,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -231,12 +233,13 @@ fun DownloadScreen(
         containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
-            CustomFlexibleTopAppBar(scrollBehavior = scrollBehavior) {
+            CustomFlexibleTopAppBar(
+                scrollBehavior = scrollBehavior,
+                containerColor = MaterialTheme.colorScheme.background.copy(alpha = headerWashAlpha),
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = headerWashAlpha))
-                        .statusBarsPadding()
                         .padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -380,6 +383,33 @@ fun DownloadScreen(
         }
         LaunchedEffect(currentPage) {
             onAction(DownloadPageAction.SelectPage(currentPage))
+            if (scrollBehavior.state.heightOffset != 0f) {
+                scrollBehavior.state.heightOffset = 0f
+            }
+        }
+        val isCurrentPageEmpty = remember(
+            currentPage,
+            state.categories,
+            state.pages,
+            state.neoNexusPacks,
+            state.query,
+        ) {
+            val cat = state.categories.getOrNull(currentPage)
+            if (cat?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
+                val q = state.query.trim()
+                if (q.isBlank()) {
+                    state.neoNexusPacks.isEmpty()
+                } else {
+                    state.neoNexusPacks.none { it.name.contains(q, ignoreCase = true) }
+                }
+            } else {
+                state.pages.getOrNull(currentPage)?.sorted?.isEmpty() ?: true
+            }
+        }
+        LaunchedEffect(isCurrentPageEmpty, isActive) {
+            if (isCurrentPageEmpty && scrollBehavior.state.heightOffset != 0f) {
+                scrollBehavior.state.heightOffset = 0f
+            }
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -2760,70 +2790,75 @@ fun DownloadRow(
         modifier = Modifier.fillMaxSize()
     ) {
         if (row.sorted.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 172.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
-                        .liquidGlass(shape = GlassCardShape(), accentGlow = true)
-                        .interactiveFrostTouch(shape = GlassCardShape())
-                        .padding(horizontal = 26.dp, vertical = 22.dp),
+                        .fillMaxWidth()
+                        .heightIn(min = maxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 172.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
-                            .size(64.dp)
-                            .liquidGlass(
-                                shape = CircleShape,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                borderAlpha = 0.28f,
-                            ),
+                            .liquidGlass(shape = GlassCardShape(), accentGlow = true)
+                            .interactiveFrostTouch(shape = GlassCardShape())
+                            .padding(horizontal = 26.dp, vertical = 22.dp),
                     ) {
-                        Icon(
-                            painter = painterResource(
-                                if (isDownloadsTab) R.drawable.ic_baseline_menu_book_24
-                                else R.drawable.ic_baseline_bookmark_24
-                            ),
-                            contentDescription = null,
-                            modifier = Modifier.size(30.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Text(
-                        text = if (isDownloadsTab) {
-                            stringResource(R.string.downloads_empty_title)
-                        } else {
-                            "No books in $categoryName"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (isDownloadsTab) {
-                        Text(
-                            text = stringResource(R.string.downloads_empty_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Button(
-                            onClick = { MainActivity.importEpub() },
-                            shape = CircleShape,
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .liquidGlass(
+                                    shape = CircleShape,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    borderAlpha = 0.28f,
+                                ),
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_baseline_add_24),
+                                painter = painterResource(
+                                    if (isDownloadsTab) R.drawable.ic_baseline_menu_book_24
+                                    else R.drawable.ic_baseline_bookmark_24
+                                ),
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(30.dp),
+                                tint = MaterialTheme.colorScheme.primary,
                             )
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text(stringResource(R.string.import_epub))
+                        }
+                        Text(
+                            text = if (isDownloadsTab) {
+                                stringResource(R.string.downloads_empty_title)
+                            } else {
+                                "No books in $categoryName"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (isDownloadsTab) {
+                            Text(
+                                text = stringResource(R.string.downloads_empty_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(
+                                onClick = { MainActivity.importEpub() },
+                                shape = CircleShape,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_baseline_add_24),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(stringResource(R.string.import_epub))
+                            }
                         }
                     }
                 }
@@ -2844,7 +2879,7 @@ fun DownloadRow(
                 compactGrid = compactGrid,
                 state = row,
                 searchAction = searchAction,
-                modifier = Modifier,
+                modifier = Modifier.fillMaxSize(),
                 lazyGridState = lazyGridState,
                 selectionMode = selectionMode,
                 selectedIds = selectedIds,

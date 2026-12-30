@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -89,13 +90,15 @@ fun BaseSearchBar(
     } else {
         (glassStyle.containerAlpha * 0.56f + blurBoost * 0.5f).coerceIn(0.32f, 0.68f)
     }
-    CustomFlexibleTopAppBar(scrollBehavior = scrollBehavior) {
+    val headerWashColor = MaterialTheme.colorScheme.background.copy(alpha = headerWashAlpha)
+    CustomFlexibleTopAppBar(
+        scrollBehavior = scrollBehavior,
+        containerColor = headerWashColor,
+    ) {
         Column(
             modifier
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = headerWashAlpha))
-                .statusBarsPadding()
                 .padding(top = 6.dp)
                 .semantics { isTraversalGroup = true },
         ) {
@@ -254,13 +257,22 @@ fun RootBaseSearchBar(
 fun CustomFlexibleTopAppBar(
     modifier: Modifier = Modifier,
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    containerColor: Color = Color.Transparent,
+    pinStatusBar: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val measuredHeightLimitRef = remember { floatArrayOf(0f) }
     SideEffect {
         val target = measuredHeightLimitRef[0]
-        if (scrollBehavior != null && scrollBehavior.state.heightOffsetLimit != target) {
-            scrollBehavior.state.heightOffsetLimit = target
+        if (scrollBehavior != null) {
+            if (scrollBehavior.state.heightOffsetLimit != target) {
+                scrollBehavior.state.heightOffsetLimit = target
+            }
+            if (scrollBehavior.state.heightOffset < target) {
+                scrollBehavior.state.heightOffset = target
+            } else if (scrollBehavior.state.heightOffset > 0f) {
+                scrollBehavior.state.heightOffset = 0f
+            }
         }
     }
 
@@ -284,28 +296,35 @@ fun CustomFlexibleTopAppBar(
         Modifier
     }
 
-    // Compose a Surface with a TopAppBarLayout content.
-    // The height of the app bar is determined by subtracting the bar's height offset from the
-    // app bar's measured height.
-    Surface(
-        color = Color.Transparent,
-        modifier = modifier.then(appBarDragModifier),
+    // Keep the status bar inset fixed outside the clipped collapsible layout so collapsing
+    // the header never pushes search bars or chips underneath system status bar icons.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (containerColor != Color.Transparent) Modifier.background(containerColor) else Modifier)
+            .then(if (pinStatusBar) Modifier.statusBarsPadding() else Modifier)
+            .clipToBounds()
+            .then(appBarDragModifier),
     ) {
         Layout(
             content = content,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clipToBounds(),
             measurePolicy = { measurables, constraints ->
                 val placeable = measurables.firstOrNull()?.measure(constraints.copy(minWidth = 0))
                 if (placeable == null) {
                     measuredHeightLimitRef[0] = 0f
                     layout(constraints.maxWidth, 0) {}
                 } else {
-                    measuredHeightLimitRef[0] = placeable.height.toFloat() * -1f
-                    val scrollOffset = (scrollBehavior?.state?.heightOffset ?: 0f).takeIf { it.isFinite() } ?: 0f
+                    val limit = placeable.height.toFloat() * -1f
+                    measuredHeightLimitRef[0] = limit
+                    val rawOffset = (scrollBehavior?.state?.heightOffset ?: 0f).takeIf { it.isFinite() } ?: 0f
+                    val scrollOffset = rawOffset.coerceIn(limit, 0f)
                     val height = placeable.height.toFloat() + scrollOffset
                     val layoutHeight = if (height.isFinite()) maxOf(0, height.roundToInt()) else placeable.height
                     layout(constraints.maxWidth, layoutHeight) {
-                        placeable.place(0, scrollOffset.toInt())
+                        placeable.place(0, scrollOffset.roundToInt())
                     }
                 }
             }

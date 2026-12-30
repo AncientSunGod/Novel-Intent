@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,8 +30,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -156,6 +160,13 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null)
     val listState = rememberLazyGridState()
     var lastQuery by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(state.isQueryOpen, state.isLoading, state.searchRows.isEmpty()) {
+        if ((state.isQueryOpen && !state.isLoading && state.searchRows.isEmpty()) &&
+            scrollBehavior.state.heightOffset != 0f
+        ) {
+            scrollBehavior.state.heightOffset = 0f
+        }
+    }
 
 
     val searchAction = remember<(SearchResponseAction) -> Unit>(action) {
@@ -263,36 +274,45 @@ fun SearchScreen(state: HomeViewModelState, action: (HomeAction) -> Unit) {
     ) { innerPadding ->
         if (state.isQueryOpen) {
             if (!state.isLoading && state.searchRows.isEmpty()) {
-                androidx.compose.foundation.layout.Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
                             start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
                             end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                             top = innerPadding.calculateTopPadding(),
-                        ),
-                    contentAlignment = Alignment.Center,
+                        )
+                        .clipToBounds(),
                 ) {
                     Column(
                         modifier = Modifier
-                            .padding(24.dp)
-                            .liquidGlass(shape = RoundedCornerShape(22.dp))
-                            .padding(24.dp),
+                            .fillMaxWidth()
+                            .heightIn(min = maxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 112.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.search_icon),
-                            contentDescription = null,
-                            modifier = Modifier.size(44.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "No results found across selected sources.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .liquidGlass(shape = RoundedCornerShape(22.dp))
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.search_icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "No results found across selected sources.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             } else {
