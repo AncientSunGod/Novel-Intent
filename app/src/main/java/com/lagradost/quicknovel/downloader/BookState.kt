@@ -274,7 +274,7 @@ object BookState {
         replaceExisting: Boolean,
     ) {
         setupMutex.withLock {
-            val keys = getKeys(DOWNLOAD_FOLDER)
+            val keys = getKeys(DOWNLOAD_FOLDER).orEmpty()
             val seenIds = HashSet<Int>(keys.size)
             keys.forEach { key ->
                 runCatching {

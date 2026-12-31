@@ -1665,7 +1665,7 @@ object BookDownloader2 {
 
     fun reloadFromPrefs(clearMissing: Boolean = true) = CoroutineScope(Dispatchers.Default).launchSafe {
         downloadInfoMutex.withLock {
-            val keys = getKeys(DOWNLOAD_FOLDER)
+            val keys = getKeys(DOWNLOAD_FOLDER).orEmpty()
             val seenIds = HashSet<Int>(keys.size)
             keys.forEach { key ->
                 val res = getKey<DownloadFragment.DownloadData>(key) ?: return@forEach
