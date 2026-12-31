@@ -11,6 +11,7 @@ import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.mapper
 import com.lagradost.quicknovel.DataStore.setKey
+import com.lagradost.quicknovel.DataStore.setKeySync
 import com.lagradost.quicknovel.LIBRARY_COLLECTIONS_TAB_NAME
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_COLUMNS
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
@@ -644,7 +645,7 @@ object NeoNexusPackStore {
 
     fun savePacks(context: Context, packs: List<NeoNexusPack>) {
         synchronized(packLock) {
-            context.setKey(
+            context.setKeySync(
                 DOWNLOAD_SETTINGS,
                 LIBRARY_NEONEXUS_PACKS,
                 NeoNexusPackEngine.encodeSnapshot(packs),
@@ -750,7 +751,7 @@ object NeoNexusPackStore {
 
     fun saveTabName(context: Context, rawName: String): String {
         val normalized = NeoNexusPackEngine.normalizeTabName(rawName)
-        context.setKey(DOWNLOAD_SETTINGS, LIBRARY_COLLECTIONS_TAB_NAME, normalized)
+        context.setKeySync(DOWNLOAD_SETTINGS, LIBRARY_COLLECTIONS_TAB_NAME, normalized)
         return normalized
     }
 
@@ -806,7 +807,7 @@ object NeoNexusPackStore {
     }
 
     fun saveColumns(context: Context, columns: Int) {
-        context.setKey(
+        context.setKeySync(
             DOWNLOAD_SETTINGS,
             LIBRARY_NEONEXUS_COLUMNS,
             NeoNexusPackEngine.clampColumns(columns),

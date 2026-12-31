@@ -24,6 +24,7 @@ import com.lagradost.quicknovel.DataStore
 import com.lagradost.quicknovel.DataStore.getDefaultSharedPrefs
 import com.lagradost.quicknovel.DataStore.getSharedPrefs
 import com.lagradost.quicknovel.DataStore.mapper
+import com.lagradost.quicknovel.Editor
 import com.lagradost.quicknovel.EPUB_BITSET_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_ML
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
@@ -176,6 +177,9 @@ object BackupUtils {
             lower.contains("secret")
     }
 
+    internal fun isTransientUiSettingKey(key: String): Boolean =
+        key == "download_current_tab"
+
     internal fun shouldIncludeDatastoreKey(key: String, scope: BackupScope): Boolean {
         if (isSensitiveKey(key)) return false
         return when {
@@ -200,6 +204,18 @@ object BackupUtils {
             else -> null
         }
     }
+
+    internal fun decodeJsonString(raw: String?): String? {
+        if (raw == null) return null
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("\"")) {
+            return runCatching { mapper.readValue(trimmed, String::class.java) }.getOrNull() ?: raw
+        }
+        return raw
+    }
+
+    internal fun encodeDataStoreString(raw: String): String =
+        mapper.writeValueAsString(decodeJsonString(raw) ?: raw)
 
     private fun decodeJsonInt(raw: String?): Int? =
         raw?.let { runCatching { mapper.readValue(it, Int::class.java) }.getOrNull() }
@@ -359,13 +375,13 @@ object BackupUtils {
             (backup.advancedTts?.resumePoints?.size ?: 0)
         val customCatKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CUSTOM_CATEGORIES"
         val customCategoryCount = runCatching {
-            val json = backup.datastore._String?.get(customCatKey)
+            val json = decodeJsonString(backup.datastore._String?.get(customCatKey))
             LibraryCategoryStoreHelper.deserializeCustomCategories(json).size
         }.getOrDefault(0)
 
         val packsKey = "$DOWNLOAD_SETTINGS/$LIBRARY_NEONEXUS_PACKS"
         val decodedPacks = runCatching {
-            NeoNexusPackEngine.decodeSnapshot(backup.datastore._String?.get(packsKey))
+            NeoNexusPackEngine.decodeSnapshot(decodeJsonString(backup.datastore._String?.get(packsKey)))
         }.getOrDefault(emptyList())
         val collectionNovelCount = decodedPacks.sumOf { NeoNexusPackEngine.activeNovelCount(it) }
         val extensionCount = backup.extensions?.installed?.size ?: 0
@@ -409,19 +425,17 @@ object BackupUtils {
             runCatching { summarize(readBackupFileFromUri(context, uri)) }
         }
 
-    private fun <T> Context.restoreMapFiltered(
+    private fun <T> putMapFiltered(
+        editor: Editor,
         map: Map<String, T>?,
-        isEditingAppSettings: Boolean = false,
         keyFilter: (String) -> Boolean = { true },
     ) {
         if (map.isNullOrEmpty()) return
-        val editor = DataStore.editor(this, isEditingAppSettings)
         map.forEach { (key, value) ->
             if (!isSensitiveKey(key) && keyFilter(key)) {
                 editor.setKeyRaw(key, value)
             }
         }
-        editor.apply()
     }
 
     suspend fun restoreFromUri(
@@ -440,7 +454,17 @@ object BackupUtils {
                     restoreDataStore = scope.includeBookmarks || scope.includeProgress || scope.includeSettings,
                     scope = scope,
                     mergeExisting = mergeExisting,
+                    triggerAsyncReload = false,
                 )
+                if (scope.includeBookmarks || scope.includeProgress) {
+                    runCatching {
+                        BookState.reloadFromPrefsAndWait(context, clearMissing = !mergeExisting)
+                    }
+                    runCatching {
+                        BookDownloader2.reloadFromPrefsAndWait(clearMissing = !mergeExisting)
+                    }
+                    runCatching { BookDownloader2.categoriesChanged(Unit) }
+                }
                 summarize(restoredValue)
             }
         }
@@ -540,23 +564,34 @@ object BackupUtils {
             includeProgress = restoreDataStore,
         ),
         mergeExisting: Boolean = true,
+        triggerAsyncReload: Boolean = true,
     ) {
         val prefs = context.getSharedPrefs()
         val customCatKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CUSTOM_CATEGORIES"
         val orderKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CATEGORIES_ORDER"
         val assignmentsKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CATEGORY_ASSIGNMENTS"
         val packsKey = "$DOWNLOAD_SETTINGS/$LIBRARY_NEONEXUS_PACKS"
+        val collectionsTabNameKey = "$DOWNLOAD_SETTINGS/$LIBRARY_COLLECTIONS_TAB_NAME"
+        val dataStoreJsonStringKeys = setOf(
+            customCatKey,
+            orderKey,
+            assignmentsKey,
+            packsKey,
+            collectionsTabNameKey,
+        )
 
         val existingCustomCats = if (mergeExisting && scope.includeBookmarks) {
             LibraryCategoryStoreHelper.mergeAndOrderCategories(
-                customJson = prefs.getString(customCatKey, "[]"),
-                orderJson = prefs.getString(orderKey, "[]"),
+                customJson = decodeJsonString(prefs.getString(customCatKey, null)) ?: "[]",
+                orderJson = decodeJsonString(prefs.getString(orderKey, null)) ?: "[]",
             )
         } else {
             emptyList()
         }
         val existingAssignments = if (mergeExisting && scope.includeBookmarks) {
-            LibraryCategoryStoreHelper.deserializeAssignments(prefs.getString(assignmentsKey, "{}"))
+            LibraryCategoryStoreHelper.deserializeAssignments(
+                decodeJsonString(prefs.getString(assignmentsKey, null)) ?: "{}"
+            )
         } else {
             emptyMap()
         }
@@ -571,7 +606,7 @@ object BackupUtils {
         } else {
             emptyMap()
         }
-        val existingPacksJson = prefs.getString(packsKey, null)
+        val existingPacksJson = decodeJsonString(prefs.getString(packsKey, null))
 
         // Track book titles whose local chapter progress is strictly ahead of incoming backup
         // so Safe Merge does not regress scroll/sentence offsets back to an older chapter.
@@ -598,59 +633,53 @@ object BackupUtils {
 
         context.apply {
             if (restoreSettings && scope.includeSettings) {
+                val defaultPrefs = getDefaultSharedPrefs()
+                val settingsEditor = DataStore.editor(this, true)
                 if (!mergeExisting) {
-                    val defaultPrefs = getDefaultSharedPrefs()
-                    val clearEditor = defaultPrefs.edit()
                     defaultPrefs.all.keys.forEach { key ->
                         if (!isSensitiveKey(key)) {
-                            clearEditor.remove(key)
+                            settingsEditor.editor.remove(key)
                         }
                     }
-                    clearEditor.apply()
                 }
-                restoreMapFiltered(backupFile.settings._Bool, true)
-                restoreMapFiltered(backupFile.settings._Int, true)
-                restoreMapFiltered(backupFile.settings._String, true)
-                restoreMapFiltered(backupFile.settings._Float, true)
-                restoreMapFiltered(backupFile.settings._Long, true)
-                restoreMapFiltered(backupFile.settings._StringSet, true)
+                putMapFiltered(settingsEditor, backupFile.settings._Bool)
+                putMapFiltered(settingsEditor, backupFile.settings._Int) { key -> !isTransientUiSettingKey(key) }
+                putMapFiltered(settingsEditor, backupFile.settings._String)
+                putMapFiltered(settingsEditor, backupFile.settings._Float)
+                putMapFiltered(settingsEditor, backupFile.settings._Long)
+                putMapFiltered(settingsEditor, backupFile.settings._StringSet)
+                settingsEditor.commit()
             }
 
             if (restoreDataStore) {
                 val filter: (String) -> Boolean = { key -> shouldIncludeDatastoreKey(key, scope) }
+                val editor = DataStore.editor(this, false)
                 if (!mergeExisting) {
-                    val clearEditor = prefs.edit()
                     prefs.all.keys.forEach { key ->
                         if (!isSensitiveKey(key) && filter(key)) {
-                            clearEditor.remove(key)
+                            editor.editor.remove(key)
                         }
                     }
-                    clearEditor.apply()
                 }
 
-                restoreMapFiltered(backupFile.datastore._Bool, false, filter)
-                restoreMapFiltered(backupFile.datastore._Int, false, filter)
-                restoreMapFiltered(backupFile.datastore._Float, false, filter)
-                restoreMapFiltered(backupFile.datastore._StringSet, false, filter)
+                putMapFiltered(editor, backupFile.datastore._Bool, filter)
+                putMapFiltered(editor, backupFile.datastore._Int, filter)
+                putMapFiltered(editor, backupFile.datastore._Float, filter)
+                putMapFiltered(editor, backupFile.datastore._StringSet, filter)
 
-                if (!backupFile.datastore._Long.isNullOrEmpty()) {
-                    val longEditor = DataStore.editor(this, false)
-                    backupFile.datastore._Long.forEach { (key, value) ->
-                        if (isSensitiveKey(key) || !filter(key)) return@forEach
-                        val finalVal = if (mergeExisting && isMaxMergeLongKey(key)) {
-                            val existingLong = (prefs.all[key] as? Long) ?: Long.MIN_VALUE
-                            maxOf(existingLong, value)
-                        } else {
-                            value
-                        }
-                        longEditor.setKeyRaw(key, finalVal)
+                backupFile.datastore._Long?.forEach { (key, value) ->
+                    if (isSensitiveKey(key) || !filter(key)) return@forEach
+                    val finalVal = if (mergeExisting && isMaxMergeLongKey(key)) {
+                        val existingLong = (prefs.all[key] as? Long) ?: Long.MIN_VALUE
+                        maxOf(existingLong, value)
+                    } else {
+                        value
                     }
-                    longEditor.apply()
+                    editor.setKeyRaw(key, finalVal)
                 }
 
                 // Restore DataStore JSON strings with safe cover-preserving, BitSet OR-union,
                 // history, progress, and Collection pack merges.
-                val editor = DataStore.editor(this, false)
                 backupFile.datastore._String?.forEach { (key, value) ->
                     if (isSensitiveKey(key) || !filter(key)) return@forEach
 
@@ -721,16 +750,21 @@ object BackupUtils {
                         }
                     }
 
-                    editor.setKeyRaw(key, value)
+                    val normalizedValue = if (key in dataStoreJsonStringKeys) {
+                        encodeDataStoreString(value)
+                    } else {
+                        value
+                    }
+                    editor.setKeyRaw(key, normalizedValue)
                 }
 
                 if (mergeExisting && scope.includeBookmarks) {
                     val incomingCustomCats = LibraryCategoryStoreHelper.deserializeCustomCategories(
-                        backupFile.datastore._String?.get(customCatKey)
+                        decodeJsonString(backupFile.datastore._String?.get(customCatKey))
                     )
                     val (mergedCats, catIdRemap) = mergeCustomCategoriesWithRemap(existingCustomCats, incomingCustomCats)
                     val incomingAssignments = LibraryCategoryStoreHelper.deserializeAssignments(
-                        backupFile.datastore._String?.get(assignmentsKey)
+                        decodeJsonString(backupFile.datastore._String?.get(assignmentsKey))
                     )
                     val mergedAssignments = linkedMapOf<Int, MutableSet<Int>>()
                     existingAssignments.forEach { (catId, ids) ->
@@ -741,31 +775,50 @@ object BackupUtils {
                         mergedAssignments.getOrPut(resolvedCatId) { mutableSetOf() }.addAll(ids)
                     }
 
-                    if (incomingCustomCats.isNotEmpty() || existingCustomCats.any { !it.isSystem }) {
-                        editor.setKeyRaw(customCatKey, LibraryCategoryStoreHelper.serializeCustomCategories(mergedCats))
-                        editor.setKeyRaw(orderKey, LibraryCategoryStoreHelper.serializeOrder(mergedCats))
+                    val hasCustomCatsOrOrder =
+                        incomingCustomCats.isNotEmpty() ||
+                            existingCustomCats.any { !it.isSystem } ||
+                            !backupFile.datastore._String?.get(orderKey).isNullOrBlank() ||
+                            !prefs.getString(orderKey, null).isNullOrBlank()
+                    if (hasCustomCatsOrOrder) {
+                        editor.setKeyRaw(
+                            customCatKey,
+                            mapper.writeValueAsString(LibraryCategoryStoreHelper.serializeCustomCategories(mergedCats)),
+                        )
+                        editor.setKeyRaw(
+                            orderKey,
+                            mapper.writeValueAsString(LibraryCategoryStoreHelper.serializeOrder(mergedCats)),
+                        )
                     }
                     if (mergedAssignments.isNotEmpty()) {
-                        editor.setKeyRaw(assignmentsKey, LibraryCategoryStoreHelper.serializeAssignments(mergedAssignments))
+                        editor.setKeyRaw(
+                            assignmentsKey,
+                            mapper.writeValueAsString(LibraryCategoryStoreHelper.serializeAssignments(mergedAssignments)),
+                        )
                     }
 
                     val existingPacks = NeoNexusPackEngine.decodeSnapshot(existingPacksJson)
-                    val incomingPacks = NeoNexusPackEngine.decodeSnapshot(backupFile.datastore._String?.get(packsKey))
+                    val incomingPacks = NeoNexusPackEngine.decodeSnapshot(
+                        decodeJsonString(backupFile.datastore._String?.get(packsKey))
+                    )
                     if (existingPacks.isNotEmpty() || incomingPacks.isNotEmpty()) {
                         val mergedPacks = NeoNexusPackEngine.mergePackSnapshots(existingPacks, incomingPacks)
-                        editor.setKeyRaw(packsKey, NeoNexusPackEngine.encodeSnapshot(mergedPacks))
+                        editor.setKeyRaw(
+                            packsKey,
+                            mapper.writeValueAsString(NeoNexusPackEngine.encodeSnapshot(mergedPacks)),
+                        )
                     }
                 }
-                editor.apply()
+                editor.commit()
 
                 // Hydrate reading progress stored inside Collection packs into DataStore keys if missing/lower.
-                val incomingPacksRaw = backupFile.datastore._String?.get(packsKey)
+                val incomingPacksRaw = decodeJsonString(backupFile.datastore._String?.get(packsKey))
                 if (scope.includeProgress && !incomingPacksRaw.isNullOrBlank()) {
                     val incomingPacks = NeoNexusPackEngine.decodeSnapshot(incomingPacksRaw)
                     for (pack in incomingPacks) {
                         for (entry in pack.novels) {
                             val canonicalId = NeoNexusPackEngine.canonicalNovelId(entry)
-                            CategoryPackHelper.restoreReadingProgress(this, canonicalId, entry)
+                            CategoryPackHelper.restoreReadingProgress(this, canonicalId, entry, sync = true)
                         }
                     }
                 }
@@ -840,7 +893,7 @@ object BackupUtils {
                 }
             }
 
-            if (scope.includeBookmarks || scope.includeProgress) {
+            if (triggerAsyncReload && (scope.includeBookmarks || scope.includeProgress)) {
                 runCatching {
                     BookState.reloadFromPrefs(this, clearMissing = !mergeExisting)
                 }

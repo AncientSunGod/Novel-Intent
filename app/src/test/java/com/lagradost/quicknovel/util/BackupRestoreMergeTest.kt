@@ -13,6 +13,7 @@ import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_SCROLL_CHAR
 import com.lagradost.quicknovel.EPUB_EXACT_RESUME
 import com.lagradost.quicknovel.HISTORY_FOLDER
+import com.lagradost.quicknovel.LIBRARY_CUSTOM_CATEGORIES
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
 import com.lagradost.quicknovel.PerNovelTtsPrefs
 import com.lagradost.quicknovel.RESULT_BOOKMARK
@@ -24,6 +25,8 @@ import com.lagradost.quicknovel.TOTAL_READING_TIME_MS
 import com.lagradost.quicknovel.ui.ReadType
 import com.lagradost.quicknovel.ui.download.CategoryPackNovel
 import com.lagradost.quicknovel.ui.download.CategoryPackReadingProgress
+import com.lagradost.quicknovel.ui.download.LibraryCategory
+import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
 import com.lagradost.quicknovel.ui.download.NeoNexusPack
 import com.lagradost.quicknovel.ui.download.NeoNexusPackEngine
 import com.lagradost.quicknovel.updates.ChapterUpdateEntry
@@ -72,6 +75,8 @@ class BackupRestoreMergeTest {
         val fullScope = BackupUtils.BackupScope(true, true, true)
         assertFalse(BackupUtils.shouldIncludeDatastoreKey("tg_bot_token", fullScope))
         assertFalse(BackupUtils.shouldIncludeDatastoreKey("api_key_custom", fullScope))
+        assertTrue(BackupUtils.isTransientUiSettingKey("download_current_tab"))
+        assertFalse(BackupUtils.isTransientUiSettingKey("theme_key"))
     }
 
     @Test
@@ -227,4 +232,57 @@ class BackupRestoreMergeTest {
         assertEquals(65, mergedUpdates.followed.single().lastKnownChapterCount)
         assertTrue(mergedUpdates.entries.single().isRead)
     }
+
+    @Test
+    fun summarizeAndDecodeJsonStringHandleJacksonEncodedDataStoreStrings() {
+        val rawPacksJson = NeoNexusPackEngine.encodeSnapshot(
+            listOf(
+                NeoNexusPack(
+                    id = "pack-1",
+                    name = "Favorites",
+                    novels = listOf(
+                        CategoryPackNovel(
+                            id = 777,
+                            source = "https://example.com/villain",
+                            name = "The Villain Is Destined to Die",
+                            apiName = "NovelBin",
+                            totalChapters = 352,
+                        )
+                    ),
+                )
+            )
+        )
+        val rawCatsJson = LibraryCategoryStoreHelper.serializeCustomCategories(
+            listOf(LibraryCategory(id = 100, name = "Top Picks", isSystem = false))
+        )
+
+        // DataStore.setKey<String> writes Jackson-encoded JSON strings into SharedPreferences.
+        val storedPacksPref = mapper.writeValueAsString(rawPacksJson)
+        val storedCatsPref = mapper.writeValueAsString(rawCatsJson)
+
+        assertEquals(rawPacksJson, BackupUtils.decodeJsonString(storedPacksPref))
+        assertEquals(rawCatsJson, BackupUtils.decodeJsonString(storedCatsPref))
+        assertEquals(storedPacksJsonSafe(storedPacksPref), BackupUtils.encodeDataStoreString(rawPacksJson))
+        assertEquals(storedPacksJsonSafe(storedPacksPref), BackupUtils.encodeDataStoreString(storedPacksPref))
+
+        val summary = BackupUtils.summarize(
+            BackupUtils.BackupFile(
+                datastore = BackupUtils.BackupVars(
+                    _String = mapOf(
+                        "$DOWNLOAD_FOLDER/777" to mapper.writeValueAsString("NovelBin/villain"),
+                        "$DOWNLOAD_SETTINGS/$LIBRARY_CUSTOM_CATEGORIES" to storedCatsPref,
+                        "$DOWNLOAD_SETTINGS/$LIBRARY_NEONEXUS_PACKS" to storedPacksPref,
+                    )
+                ),
+                schemaVersion = 4,
+            )
+        )
+
+        assertEquals(1, summary.downloadCount)
+        assertEquals(1, summary.customCategoryCount)
+        assertEquals(1, summary.collectionPackCount)
+        assertEquals(1, summary.collectionNovelCount)
+    }
+
+    private fun storedPacksJsonSafe(encoded: String): String = encoded
 }

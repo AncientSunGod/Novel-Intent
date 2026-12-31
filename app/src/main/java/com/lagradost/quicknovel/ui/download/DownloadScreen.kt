@@ -70,10 +70,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,6 +145,7 @@ import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -197,10 +201,89 @@ fun DownloadScreen(
         }.toPersistentList()
     }
 
-    val isOnNeoNexusTab = state.categories.getOrNull(state.activePage)?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID
+    val safePageCount = state.categories.size.coerceAtLeast(1)
+    val pagerState = rememberPagerState(
+        initialPage = state.activePage.coerceIn(0, safePageCount - 1),
+        pageCount = { state.categories.size }
+    )
+    val hasContentReady = state.pages.isNotEmpty() && state.categories.isNotEmpty()
+    val displayedPage = if (hasContentReady) {
+        pagerState.currentPage.coerceIn(0, state.categories.lastIndex)
+    } else {
+        state.activePage.coerceIn(0, (state.categories.size - 1).coerceAtLeast(0))
+    }
+    val displayedCategory = state.categories.getOrNull(displayedPage)
+    val isOnNeoNexusTab = displayedCategory?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID
     val activeNeoNexusPack = remember(state.activeNeoNexusPackId, state.neoNexusPacks) {
         val id = state.activeNeoNexusPackId ?: return@remember null
         state.neoNexusPacks.firstOrNull { it.id == id }
+    }
+
+    val latestActivePage by rememberUpdatedState(state.activePage)
+    val latestPageCount by rememberUpdatedState(state.categories.size)
+    var lastObservedSettled by remember { mutableIntStateOf(pagerState.settledPage) }
+    var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
+    var programmaticSyncSeq by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(hasContentReady, state.activePage, state.categories.size) {
+        if (!hasContentReady) return@LaunchedEffect
+        val maxIdx = state.categories.lastIndex
+        val target = state.activePage.coerceIn(0, maxIdx)
+        if (pagerState.currentPage != target) {
+            val seq = ++programmaticSyncSeq
+            programmaticTargetPage = target
+            try {
+                pagerState.scrollToPage(target)
+            } finally {
+                lastObservedSettled = pagerState.settledPage.coerceIn(0, maxIdx)
+                if (programmaticSyncSeq == seq) {
+                    programmaticTargetPage = null
+                }
+            }
+        } else {
+            lastObservedSettled = pagerState.settledPage.coerceIn(0, maxIdx)
+        }
+    }
+
+    LaunchedEffect(hasContentReady, pagerState) {
+        if (!hasContentReady) return@LaunchedEffect
+        lastObservedSettled = pagerState.settledPage.coerceIn(0, (latestPageCount - 1).coerceAtLeast(0))
+        snapshotFlow {
+            Triple(pagerState.settledPage, pagerState.isScrollInProgress, latestPageCount)
+        }
+            .distinctUntilChanged()
+            .collect { (settled, scrolling, count) ->
+                if (scrolling || count <= 0) return@collect
+                val bounded = settled.coerceIn(0, count - 1)
+                val inFlightTarget = programmaticTargetPage
+                if (inFlightTarget != null && inFlightTarget != bounded) return@collect
+                if (bounded != lastObservedSettled) {
+                    lastObservedSettled = bounded
+                    if (bounded != latestActivePage) {
+                        onAction(DownloadPageAction.SelectPage(bounded))
+                    }
+                }
+            }
+    }
+
+    val isCurrentPageEmpty = remember(
+        displayedPage,
+        state.categories,
+        state.pages,
+        state.neoNexusPacks,
+        state.query,
+    ) {
+        val cat = state.categories.getOrNull(displayedPage)
+        if (cat?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
+            val q = state.query.trim()
+            if (q.isBlank()) {
+                state.neoNexusPacks.isEmpty()
+            } else {
+                state.neoNexusPacks.none { it.name.contains(q, ignoreCase = true) }
+            }
+        } else {
+            state.pages.getOrNull(displayedPage)?.sorted?.isEmpty() ?: true
+        }
     }
 
     DisposableEffect(isActive, activeNeoNexusPack != null) {
@@ -218,6 +301,11 @@ fun DownloadScreen(
     }
 
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null)
+    LaunchedEffect(displayedPage, isOnNeoNexusTab, isCurrentPageEmpty, isActive) {
+        if ((isCurrentPageEmpty || scrollBehavior.state.heightOffset != 0f)) {
+            scrollBehavior.state.heightOffset = 0f
+        }
+    }
     val glassStyle = LocalGlassStyle.current
     val hasWallpaper = glassStyle.hasWallpaper
     val blurBoost = (glassStyle.glassBlurPercent.coerceIn(0, 100) / 100f) * 0.05f
@@ -257,7 +345,7 @@ fun DownloadScreen(
                             sourceFilter = state.sourceFilter,
                             availableSources = state.availableSources,
                             selectionMode = state.selectionMode,
-                            activeCategory = state.categories.getOrNull(state.activePage),
+                            activeCategory = displayedCategory,
                             onAction = onAction,
                         )
                     }
@@ -362,60 +450,12 @@ fun DownloadScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { innerPadding ->
-        if (state.pages.isEmpty() || state.categories.isEmpty()) return@Scaffold
-
-        val pagerState = rememberPagerState(
-            initialPage = state.activePage.coerceIn(0, (state.categories.size - 1).coerceAtLeast(0)),
-            pageCount = { state.categories.size }
-        )
-
-        val currentPage = pagerState.currentPage.coerceIn(0, state.categories.lastIndex)
-        LaunchedEffect(state.categories.size) {
-            if (pagerState.currentPage >= state.categories.size && state.categories.isNotEmpty()) {
-                pagerState.scrollToPage(state.categories.lastIndex)
-            }
-        }
-        LaunchedEffect(state.activePage) {
-            val target = state.activePage.coerceIn(0, (state.categories.size - 1).coerceAtLeast(0))
-            if (pagerState.currentPage != target && !pagerState.isScrollInProgress) {
-                pagerState.scrollToPage(target)
-            }
-        }
-        LaunchedEffect(currentPage) {
-            onAction(DownloadPageAction.SelectPage(currentPage))
-            if (scrollBehavior.state.heightOffset != 0f) {
-                scrollBehavior.state.heightOffset = 0f
-            }
-        }
-        val isCurrentPageEmpty = remember(
-            currentPage,
-            state.categories,
-            state.pages,
-            state.neoNexusPacks,
-            state.query,
-        ) {
-            val cat = state.categories.getOrNull(currentPage)
-            if (cat?.id == LibraryCategoryDefaults.NEONEXUS_CATEGORY_ID) {
-                val q = state.query.trim()
-                if (q.isBlank()) {
-                    state.neoNexusPacks.isEmpty()
-                } else {
-                    state.neoNexusPacks.none { it.name.contains(q, ignoreCase = true) }
-                }
-            } else {
-                state.pages.getOrNull(currentPage)?.sorted?.isEmpty() ?: true
-            }
-        }
-        LaunchedEffect(isCurrentPageEmpty, isActive) {
-            if (isCurrentPageEmpty && scrollBehavior.state.heightOffset != 0f) {
-                scrollBehavior.state.heightOffset = 0f
-            }
-        }
+        if (!hasContentReady) return@Scaffold
 
         Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
-                key = { page -> state.categories.getOrNull(page)?.id ?: page },
+                key = { page -> state.categories.getOrNull(page)?.id ?: "fallback_$page" },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(

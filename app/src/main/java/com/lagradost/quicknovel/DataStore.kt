@@ -121,6 +121,10 @@ data class Editor(
     fun apply() {
         editor.apply()
     }
+
+    fun commit(): Boolean {
+        return editor.commit()
+    }
 }
 
 object DataStore {
@@ -216,6 +220,22 @@ object DataStore {
 
     fun <T> Context.setKey(folder: String, path: String, value: T) {
         setKey(getFolderName(folder, path), value)
+    }
+
+    fun <T> Context.setKeySync(path: String, value: T): Boolean {
+        return try {
+            getSharedPrefs().edit(commit = true) {
+                putString(path, mapper.writeValueAsString(value))
+            }
+            true
+        } catch (e: Exception) {
+            logError(e)
+            false
+        }
+    }
+
+    fun <T> Context.setKeySync(folder: String, path: String, value: T): Boolean {
+        return setKeySync(getFolderName(folder, path), value)
     }
 
     inline fun <reified T : Any> String.toKotlinObject(): T {

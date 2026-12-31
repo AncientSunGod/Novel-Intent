@@ -13,6 +13,8 @@ import com.lagradost.quicknovel.BookDownloader2Helper.IMPORT_SOURCE_PDF
 import com.lagradost.quicknovel.DOWNLOAD_FOLDER
 import com.lagradost.quicknovel.DOWNLOAD_OFFSET
 import com.lagradost.quicknovel.DOWNLOAD_TOTAL
+import com.lagradost.quicknovel.DataStore.getKey
+import com.lagradost.quicknovel.DataStore.getKeys
 import com.lagradost.quicknovel.RESULT_BOOKMARK
 import com.lagradost.quicknovel.downloader.BookFiles.updatePersistentData
 import com.lagradost.quicknovel.mvvm.launchSafe
@@ -259,13 +261,18 @@ object BookState {
         loadEntriesFromPrefs(context = context, clearMissing = false, replaceExisting = false)
     }
 
-    fun reloadFromPrefs(context: Context, clearMissing: Boolean = true) =
-        CoroutineScope(Dispatchers.Default).launchSafe {
+    suspend fun reloadFromPrefsAndWait(context: Context, clearMissing: Boolean = true) =
+        withContext(Dispatchers.Default) {
             loadEntriesFromPrefs(
                 context = context,
                 clearMissing = clearMissing,
                 replaceExisting = true,
             )
+        }
+
+    fun reloadFromPrefs(context: Context, clearMissing: Boolean = true) =
+        CoroutineScope(Dispatchers.Default).launchSafe {
+            reloadFromPrefsAndWait(context = context, clearMissing = clearMissing)
         }
 
     private suspend fun loadEntriesFromPrefs(
@@ -274,11 +281,11 @@ object BookState {
         replaceExisting: Boolean,
     ) {
         setupMutex.withLock {
-            val keys = getKeys(DOWNLOAD_FOLDER).orEmpty()
+            val keys = context.getKeys(DOWNLOAD_FOLDER)
             val seenIds = HashSet<Int>(keys.size)
             keys.forEach { key ->
                 runCatching {
-                    val res = getKey<DownloadFragment.DownloadData>(key) ?: return@runCatching
+                    val res = context.getKey<DownloadFragment.DownloadData>(key) ?: return@runCatching
                     val localId = BookDownloader2Helper.generateId(res.apiName, res.author, res.name)
                     seenIds.add(localId)
                     val response = ImmutableSearchResponse.from(localId, res)
@@ -302,8 +309,8 @@ object BookState {
                     // on disk (e.g. after restoring a JSON backup onto a fresh install) so Downloads
                     // preserves every entry and lets the user re-download or re-open it.
                     val isImported = res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF
-                    val downloadOffset = getKey<Int>(DOWNLOAD_OFFSET, localId.toString()) ?: 0
-                    val downloadTotal = (getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0)
+                    val downloadOffset = context.getKey<Int>(DOWNLOAD_OFFSET, localId.toString()) ?: 0
+                    val downloadTotal = (context.getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0)
                         .let { total -> if (total <= 0 && isImported) 1 else total }
 
                     val newStatus = BookStatus(

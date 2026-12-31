@@ -643,6 +643,7 @@ object UpdateCenterStore {
 
     private fun mutate(
         context: Context,
+        sync: Boolean = false,
         transform: (UpdateCenterSnapshot) -> UpdateCenterSnapshot,
     ): UpdateCenterSnapshot {
         val appContext = context.applicationContext
@@ -653,7 +654,9 @@ object UpdateCenterStore {
             _unreadCount.value = updated.unreadCount
             runCatching {
                 val encoded = DataStore.mapper.writeValueAsString(updated)
-                prefs(appContext).edit().putString(PREF_KEY_SNAPSHOT, encoded).apply()
+                prefs(appContext).edit().putString(PREF_KEY_SNAPSHOT, encoded).apply {
+                    if (sync) commit() else apply()
+                }
             }.onFailure { logError(it) }
             updated
         }
@@ -920,7 +923,7 @@ object UpdateCenterStore {
         context: Context,
         incoming: UpdateCenterSnapshot,
         mergeExisting: Boolean,
-    ): UpdateCenterSnapshot = mutate(context) { current ->
+    ): UpdateCenterSnapshot = mutate(context, sync = true) { current ->
         if (mergeExisting) {
             UpdateCenterEngine.mergeSnapshots(current, incoming)
         } else {

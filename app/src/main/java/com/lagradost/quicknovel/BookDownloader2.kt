@@ -1663,43 +1663,48 @@ object BookDownloader2 {
         val page: Int,
     )
 
-    fun reloadFromPrefs(clearMissing: Boolean = true) = CoroutineScope(Dispatchers.Default).launchSafe {
-        downloadInfoMutex.withLock {
-            val keys = getKeys(DOWNLOAD_FOLDER).orEmpty()
-            val seenIds = HashSet<Int>(keys.size)
-            keys.forEach { key ->
-                val res = getKey<DownloadFragment.DownloadData>(key) ?: return@forEach
-                val localId = generateId(res.apiName, res.author, res.name)
-                seenIds.add(localId)
-                val info = BookDownloader2Helper.downloadInfo(
-                    context,
-                    res.author,
-                    res.name,
-                    res.apiName
-                )
-                val totalFallback = (getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0).toLong()
-                downloadData[localId] = res
-                val existingState = downloadProgress[localId]?.state
-                if (existingState != DownloadState.IsDownloading &&
-                    existingState != DownloadState.IsPending &&
-                    existingState != DownloadState.IsPaused
-                ) {
-                    downloadProgress[localId] = DownloadProgressState(
-                        state = DownloadState.Nothing,
-                        progress = info?.progress ?: 0L,
-                        total = (info?.total ?: totalFallback).coerceAtLeast(if (res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF) 1L else 0L),
-                        downloaded = info?.downloaded ?: 0L,
-                        lastUpdatedMs = System.currentTimeMillis(),
-                        etaMs = null
+    suspend fun reloadFromPrefsAndWait(clearMissing: Boolean = true) =
+        kotlinx.coroutines.withContext(Dispatchers.Default) {
+            downloadInfoMutex.withLock {
+                val keys = getKeys(DOWNLOAD_FOLDER).orEmpty()
+                val seenIds = HashSet<Int>(keys.size)
+                keys.forEach { key ->
+                    val res = getKey<DownloadFragment.DownloadData>(key) ?: return@forEach
+                    val localId = generateId(res.apiName, res.author, res.name)
+                    seenIds.add(localId)
+                    val info = BookDownloader2Helper.downloadInfo(
+                        context,
+                        res.author,
+                        res.name,
+                        res.apiName
                     )
+                    val totalFallback = (getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0).toLong()
+                    downloadData[localId] = res
+                    val existingState = downloadProgress[localId]?.state
+                    if (existingState != DownloadState.IsDownloading &&
+                        existingState != DownloadState.IsPending &&
+                        existingState != DownloadState.IsPaused
+                    ) {
+                        downloadProgress[localId] = DownloadProgressState(
+                            state = DownloadState.Nothing,
+                            progress = info?.progress ?: 0L,
+                            total = (info?.total ?: totalFallback).coerceAtLeast(if (res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF) 1L else 0L),
+                            downloaded = info?.downloaded ?: 0L,
+                            lastUpdatedMs = System.currentTimeMillis(),
+                            etaMs = null
+                        )
+                    }
+                }
+                if (clearMissing) {
+                    downloadData.keys.removeAll { it !in seenIds && !currentDownloads.containsKey(it) }
+                    downloadProgress.keys.removeAll { it !in seenIds && !currentDownloads.containsKey(it) }
                 }
             }
-            if (clearMissing) {
-                downloadData.keys.removeAll { it !in seenIds && !currentDownloads.containsKey(it) }
-                downloadProgress.keys.removeAll { it !in seenIds && !currentDownloads.containsKey(it) }
-            }
+            downloadDataRefreshed.invoke(0)
         }
-        downloadDataRefreshed.invoke(0)
+
+    fun reloadFromPrefs(clearMissing: Boolean = true) = CoroutineScope(Dispatchers.Default).launchSafe {
+        reloadFromPrefsAndWait(clearMissing = clearMissing)
     }
 
     private fun initDownloadProgress() = reloadFromPrefs(clearMissing = false)

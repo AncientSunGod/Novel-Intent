@@ -9,9 +9,9 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.quicknovel.BookDownloader2
 import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
+import com.lagradost.quicknovel.DataStore
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.mapper
-import com.lagradost.quicknovel.DataStore.setKey
 import com.lagradost.quicknovel.EPUB_BITSET_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_CHAPTER
@@ -233,11 +233,17 @@ object CategoryPackHelper {
         context: Context,
         canonicalId: Int,
         entry: CategoryPackNovel,
+        sync: Boolean = false,
     ): Boolean {
         val hasProgress = hasReadingProgress(entry)
         val hasReadState = entry.readType != ReadType.NONE.prefValue
         if (!hasProgress && !hasReadState) return false
         var changed = false
+        val editor = DataStore.editor(context)
+        fun <T> writeKey(folder: String, path: String, value: T) {
+            editor.setKeyRaw(DataStore.getFolderName(folder, path), mapper.writeValueAsString(value))
+            changed = true
+        }
 
         val incomingPos: Int? = when {
             entry.currentPosition != null && entry.currentPosition >= 0 -> entry.currentPosition
@@ -257,27 +263,24 @@ object CategoryPackHelper {
         val shouldUpdateDetails = incomingPos != null && (existingPos == null || incomingPos >= existingPos)
 
         if (shouldUpdatePosition && incomingPos != null) {
-            context.setKey(EPUB_CURRENT_VISUAL_POSITION, canonicalId.toString(), incomingPos)
+            writeKey(EPUB_CURRENT_VISUAL_POSITION, canonicalId.toString(), incomingPos)
             if (entry.name.isNotBlank()) {
-                context.setKey(EPUB_CURRENT_POSITION, entry.name, incomingPos)
+                writeKey(EPUB_CURRENT_POSITION, entry.name, incomingPos)
             }
-            changed = true
         }
 
         if (shouldUpdateDetails && incomingPos != null && entry.name.isNotBlank()) {
             entry.currentChapterTitle?.takeIf { it.isNotBlank() }?.let { title ->
                 val existingTitle = context.getKey<String>(EPUB_CURRENT_POSITION_CHAPTER, entry.name)
                 if (existingTitle.isNullOrBlank() || shouldUpdatePosition) {
-                    context.setKey(EPUB_CURRENT_POSITION_CHAPTER, entry.name, title)
-                    changed = true
+                    writeKey(EPUB_CURRENT_POSITION_CHAPTER, entry.name, title)
                 }
             }
             entry.currentScroll?.let { scroll ->
                 if (scroll >= 0) {
                     val existingScroll = context.getKey<Int>(EPUB_CURRENT_POSITION_SCROLL, entry.name)
                     if (existingScroll == null || shouldUpdatePosition) {
-                        context.setKey(EPUB_CURRENT_POSITION_SCROLL, entry.name, scroll)
-                        changed = true
+                        writeKey(EPUB_CURRENT_POSITION_SCROLL, entry.name, scroll)
                     }
                 }
             }
@@ -285,8 +288,7 @@ object CategoryPackHelper {
                 if (scrollChar >= 0) {
                     val existingChar = context.getKey<Int>(EPUB_CURRENT_POSITION_SCROLL_CHAR, entry.name)
                     if (existingChar == null || shouldUpdatePosition) {
-                        context.setKey(EPUB_CURRENT_POSITION_SCROLL_CHAR, entry.name, scrollChar)
-                        changed = true
+                        writeKey(EPUB_CURRENT_POSITION_SCROLL_CHAR, entry.name, scrollChar)
                     }
                 }
             }
@@ -294,8 +296,7 @@ object CategoryPackHelper {
                 val readAtKey = "${entry.name}/$incomingPos"
                 val existingReadAt = context.getKey<Long>(EPUB_CURRENT_POSITION_READ_AT, readAtKey) ?: 0L
                 if (entry.lastReadAtMs > existingReadAt) {
-                    context.setKey(EPUB_CURRENT_POSITION_READ_AT, readAtKey, entry.lastReadAtMs)
-                    changed = true
+                    writeKey(EPUB_CURRENT_POSITION_READ_AT, readAtKey, entry.lastReadAtMs)
                 }
             }
         }
@@ -309,15 +310,13 @@ object CategoryPackHelper {
         )
         if (mergedIndices.size > existingIndices.size) {
             val mergedBits = indicesToBitSet(mergedIndices)
-            context.setKey<ByteArray>(EPUB_BITSET_POSITION, canonicalId.toString(), mergedBits.toByteArray())
-            changed = true
+            writeKey<ByteArray>(EPUB_BITSET_POSITION, canonicalId.toString(), mergedBits.toByteArray())
         }
 
         if (entry.lastAccessMs > 0L) {
             val existingAccess = context.getKey<Long>(DOWNLOAD_EPUB_LAST_ACCESS, canonicalId.toString()) ?: 0L
             if (entry.lastAccessMs > existingAccess) {
-                context.setKey(DOWNLOAD_EPUB_LAST_ACCESS, canonicalId.toString(), entry.lastAccessMs)
-                changed = true
+                writeKey(DOWNLOAD_EPUB_LAST_ACCESS, canonicalId.toString(), entry.lastAccessMs)
             }
         }
 
@@ -325,13 +324,19 @@ object CategoryPackHelper {
         if (currentState == null) {
             when {
                 entry.readType != ReadType.NONE.prefValue -> {
-                    context.setKey(RESULT_BOOKMARK_STATE, canonicalId.toString(), entry.readType)
-                    changed = true
+                    writeKey(RESULT_BOOKMARK_STATE, canonicalId.toString(), entry.readType)
                 }
                 entry.isRead -> {
-                    context.setKey(RESULT_BOOKMARK_STATE, canonicalId.toString(), ReadType.COMPLETED.prefValue)
-                    changed = true
+                    writeKey(RESULT_BOOKMARK_STATE, canonicalId.toString(), ReadType.COMPLETED.prefValue)
                 }
+            }
+        }
+
+        if (changed) {
+            if (sync) {
+                editor.commit()
+            } else {
+                editor.apply()
             }
         }
 

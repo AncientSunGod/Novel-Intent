@@ -246,6 +246,7 @@ object ReaderIntelligenceStore {
 
     private fun mutate(
         context: Context,
+        sync: Boolean = false,
         transform: (ReaderIntelligenceSnapshot) -> ReaderIntelligenceSnapshot,
     ): ReaderIntelligenceSnapshot {
         val appContext = context.applicationContext
@@ -254,7 +255,9 @@ object ReaderIntelligenceStore {
             cached = updated
             runCatching {
                 val encoded = DataStore.mapper.writeValueAsString(updated)
-                prefs(appContext).edit().putString(PREF_KEY_SNAPSHOT, encoded).apply()
+                prefs(appContext).edit().putString(PREF_KEY_SNAPSHOT, encoded).apply {
+                    if (sync) commit() else apply()
+                }
             }.onFailure { logError(it) }
             updated
         }
@@ -302,7 +305,7 @@ object ReaderIntelligenceStore {
         context: Context,
         incoming: ReaderIntelligenceSnapshot,
         mergeExisting: Boolean,
-    ): ReaderIntelligenceSnapshot = mutate(context) { current ->
+    ): ReaderIntelligenceSnapshot = mutate(context, sync = true) { current ->
         if (mergeExisting) {
             ReaderIntelligenceEngine.mergeSnapshots(current, incoming)
         } else {

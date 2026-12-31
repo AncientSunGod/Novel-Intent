@@ -238,6 +238,7 @@ object AdvancedTtsStore {
 
     private fun mutate(
         context: Context,
+        sync: Boolean = false,
         transform: (AdvancedTtsSnapshot) -> AdvancedTtsSnapshot,
     ): AdvancedTtsSnapshot {
         val appContext = context.applicationContext
@@ -246,7 +247,9 @@ object AdvancedTtsStore {
             cached = updated
             runCatching {
                 val encoded = DataStore.mapper.writeValueAsString(updated)
-                prefs(appContext).edit().putString(PREF_KEY_SNAPSHOT, encoded).apply()
+                prefs(appContext).edit().putString(PREF_KEY_SNAPSHOT, encoded).apply {
+                    if (sync) commit() else apply()
+                }
             }.onFailure { logError(it) }
             updated
         }
@@ -303,7 +306,7 @@ object AdvancedTtsStore {
         mergeExisting: Boolean,
         includePrefs: Boolean = true,
         includeResumePoints: Boolean = true,
-    ): AdvancedTtsSnapshot = mutate(context) { current ->
+    ): AdvancedTtsSnapshot = mutate(context, sync = true) { current ->
         if (mergeExisting) {
             AdvancedTtsTextProcessor.mergeSnapshots(
                 existing = current,

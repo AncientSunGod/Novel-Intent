@@ -10,40 +10,41 @@ import com.lagradost.quicknovel.SlopStatus
 
 
 class DownloadFragment : BaseComposeFragment(), Screen by DownloadScreen {
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     data class DownloadData(
         @JsonProperty("source")
-        val source: String,
+        val source: String = "",
         @JsonProperty("name")
-        val name: String,
+        val name: String = "",
         @JsonProperty("author")
-        val author: String?,
+        val author: String? = null,
         @JsonProperty("posterUrl")
-        val posterUrl: String?,
+        val posterUrl: String? = null,
         //RATING IS FROM 0-100
         @JsonProperty("rating")
-        val rating: Int?,
+        val rating: Int? = null,
         @JsonProperty("peopleVoted")
-        val peopleVoted: Int?,
+        val peopleVoted: Int? = null,
         @JsonProperty("views")
-        val views: Int?,
+        val views: Int? = null,
         @JsonProperty("synopsis")
-        val synopsis: String?,
+        val synopsis: String? = null,
         @JsonProperty("tags")
-        val tags: List<String>?,
+        val tags: List<String>? = null,
         @JsonProperty("contentWarnings")
-        val contentWarnings: List<String>?,
+        val contentWarnings: List<String>? = null,
         @JsonProperty("genre")
-        val genre: List<String>?,
+        val genre: List<String>? = null,
         @JsonProperty("slopStatus")
-        val slopStatus: SlopStatus?,
+        val slopStatus: SlopStatus? = null,
         @JsonProperty("apiName")
-        val apiName: String,
+        val apiName: String = "",
         /** Unix time ms, downloaded update check */
         @JsonProperty("lastUpdated")
-        val lastUpdated: Long?,
+        val lastUpdated: Long? = null,
         /** Unix time ms, last chapter downloaded */
         @JsonProperty("lastDownloaded")
-        val lastDownloaded: Long?,
+        val lastDownloaded: Long? = null,
         @JsonProperty("posterHeaders")
         val posterHeaders: Map<String, String>? = null,
     )
