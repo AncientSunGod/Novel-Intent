@@ -82,12 +82,21 @@ object ExtensionHttpClient {
             ?.getSharedPreferences(CLOUDFLARE_PREFS, android.content.Context.MODE_PRIVATE)
             ?.getBoolean(CLOUDFLARE_RECOVERY_KEY, true) ?: true
 
-    fun setCloudflareRecoveryEnabled(enabled: Boolean) {
-        com.lagradost.quicknovel.BaseApplication.context
-            ?.getSharedPreferences(CLOUDFLARE_PREFS, android.content.Context.MODE_PRIVATE)
-            ?.edit()
-            ?.putBoolean(CLOUDFLARE_RECOVERY_KEY, enabled)
-            ?.apply()
+    fun setCloudflareRecoveryEnabled(
+        enabled: Boolean,
+        context: android.content.Context? = null,
+        sync: Boolean = false,
+    ) {
+        val targetContext = context ?: com.lagradost.quicknovel.BaseApplication.context ?: return
+        val editor = targetContext
+            .getSharedPreferences(CLOUDFLARE_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(CLOUDFLARE_RECOVERY_KEY, enabled)
+        if (sync) {
+            editor.commit()
+        } else {
+            editor.apply()
+        }
     }
 
     data class TextResponse(

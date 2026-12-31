@@ -693,13 +693,14 @@ fun SearchResponseRow(
                     } / ${formatFileSize(LocalContext.current, downloadState.totalBytes)}"
                     "$prefixText $chaptersEnding"
                 } else if (!response.isImported) {
-                    val downloaded = downloadState.totalDownloadedAfterOffset
+                    val downloaded = downloadState.displayDownloadedCount
                     val chapters = response.chapters
                     if (chapters != null) {
+                        val suffix = if (downloadState.isDownloadMetadataOnly) " (re-download)" else ""
                         if (downloaded != chapters) {
-                            "$downloaded/$chapters $chaptersEnding"
+                            "$downloaded/$chapters $chaptersEnding$suffix"
                         } else {
-                            "$chapters $chaptersEnding"
+                            "$chapters $chaptersEnding$suffix"
                         }
                     } else {
                         null
@@ -1306,6 +1307,41 @@ fun SearchResponseItem(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
                                 )
+                            }
+                        }
+
+                        val dlState = response.downloadState
+                        if (dlState != null) {
+                            val dlCount = dlState.displayDownloadedCount
+                            if (dlCount > 0 && dlCount != response.lastChaptersRead && !response.isImported) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (dlState.isDownloadMetadataOnly) {
+                                                Color.Black.copy(alpha = 0.58f)
+                                            } else {
+                                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.90f)
+                                            }
+                                        )
+                                        .border(
+                                            width = 0.7.dp,
+                                            color = Color.White.copy(alpha = 0.24f),
+                                            shape = CircleShape,
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "↓$dlCount",
+                                        color = if (dlState.isDownloadMetadataOnly) {
+                                            Color.White.copy(alpha = 0.88f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         }
 

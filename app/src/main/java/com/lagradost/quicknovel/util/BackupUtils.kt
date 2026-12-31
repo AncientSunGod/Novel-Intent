@@ -10,6 +10,7 @@ import com.lagradost.quicknovel.APIRepository
 import com.lagradost.quicknovel.AdvancedTtsSnapshot
 import com.lagradost.quicknovel.AdvancedTtsStore
 import com.lagradost.quicknovel.BookDownloader2
+import com.lagradost.quicknovel.BookDownloader2Helper
 import com.lagradost.quicknovel.BookDownloader2Helper.checkWrite
 import com.lagradost.quicknovel.BookDownloader2Helper.requestRW
 import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
@@ -42,17 +43,20 @@ import com.lagradost.quicknovel.LIBRARY_COLLECTIONS_TAB_NAME
 import com.lagradost.quicknovel.LIBRARY_CUSTOM_CATEGORIES
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_COLUMNS
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
+import com.lagradost.quicknovel.R
 import com.lagradost.quicknovel.RESULT_BOOKMARK
 import com.lagradost.quicknovel.RESULT_BOOKMARK_STATE
 import com.lagradost.quicknovel.ReaderIntelligenceSnapshot
 import com.lagradost.quicknovel.ReaderIntelligenceStore
 import com.lagradost.quicknovel.TOTAL_READING_TIME_MS
+import com.lagradost.quicknovel.downloader.BookFileHandle
 import com.lagradost.quicknovel.downloader.BookState
 import com.lagradost.quicknovel.extensions.ExtensionHttpClient
 import com.lagradost.quicknovel.extensions.ExtensionJsRuntime
 import com.lagradost.quicknovel.extensions.ExtensionProviderRegistry
 import com.lagradost.quicknovel.extensions.ExtensionRepositoryManager
 import com.lagradost.quicknovel.ui.download.CategoryPackHelper
+import com.lagradost.quicknovel.ui.download.DownloadFragment
 import com.lagradost.quicknovel.ui.download.LibraryCategory
 import com.lagradost.quicknovel.ui.download.LibraryCategoryDefaults
 import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
@@ -61,8 +65,10 @@ import com.lagradost.quicknovel.ui.download.NeoNexusPackStore
 import com.lagradost.quicknovel.updates.UpdateCenterSnapshot
 import com.lagradost.quicknovel.updates.UpdateCenterStore
 import com.lagradost.quicknovel.util.Apis.Companion.getApiSettings
+import com.lagradost.quicknovel.util.Apis.Companion.getInstalledExtensionProviderInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.System.currentTimeMillis
@@ -73,7 +79,8 @@ import java.util.Locale
 
 object BackupUtils {
     private const val MAX_BACKUP_BYTES = 50L * 1024L * 1024L
-    private const val MAX_EXTENSIONS_BACKUP_TOTAL_CHARS = 16 * 1024 * 1024
+    private const val MAX_EXTENSIONS_BACKUP_TOTAL_CHARS = 24 * 1024 * 1024
+    private const val EXTENSION_SEEN_KEY = "extension_provider_names_seen"
 
     data class BackupScope(
         val includeBookmarks: Boolean = true,
@@ -93,6 +100,7 @@ object BackupUtils {
         val collectionNovelCount: Int = 0,
         val downloadCount: Int = 0,
         val extensionCount: Int = 0,
+        val extensionRepoCount: Int = 0,
     )
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -226,6 +234,19 @@ object BackupUtils {
     private fun decodeJsonResultCached(raw: String?): ResultCached? =
         raw?.let { runCatching { mapper.readValue(it, ResultCached::class.java) }.getOrNull() }
 
+    internal fun isMaxMergeIntKey(key: String): Boolean =
+        key.startsWith("$DOWNLOAD_SIZE/") ||
+            key.startsWith("$DOWNLOAD_TOTAL/") ||
+            key.startsWith("$DOWNLOAD_EPUB_SIZE/")
+
+    internal fun resolveExtensionBackupId(id: String, manifestJson: String): String {
+        val trimmed = id.trim()
+        if (trimmed.isNotEmpty()) return trimmed
+        return runCatching {
+            JSONObject(manifestJson).optString("id").trim()
+        }.getOrDefault("")
+    }
+
     private fun isMaxMergeLongKey(key: String): Boolean =
         key == TOTAL_READING_TIME_MS ||
             key.startsWith("$DOWNLOAD_EPUB_LAST_ACCESS/") ||
@@ -289,13 +310,86 @@ object BackupUtils {
         )
     }.getOrNull()
 
+    private fun syncLiveDownloadSizesIntoSnapshot(
+        context: Context,
+        allData: Map<String, *>,
+    ): Map<String, Any?> {
+        val merged = LinkedHashMap<String, Any?>(allData)
+        val sizeEditor = DataStore.editor(context, false)
+        var prefsUpdated = false
+
+        allData.forEach { (key, value) ->
+            if (!key.startsWith("$DOWNLOAD_FOLDER/") || value !is String) return@forEach
+            val downloadData = runCatching {
+                mapper.readValue(value, DownloadFragment.DownloadData::class.java)
+            }.getOrNull() ?: return@forEach
+            val keyId = key.substringAfter("/")
+            val localId = BookDownloader2Helper.generateId(
+                downloadData.apiName,
+                downloadData.author,
+                downloadData.name,
+            )
+            val idStr = localId.toString()
+            val liveStatus = BookState.currentStatusMap[localId]?.response
+            val diskCount = liveStatus?.downloadState?.downloadedChapters?.cardinality()?.takeIf { it > 0 }
+                ?: runCatching {
+                    val files = BookFileHandle(
+                        apiName = downloadData.apiName,
+                        author = downloadData.author,
+                        name = downloadData.name,
+                        fileDir = context.filesDir,
+                        cacheDir = context.cacheDir,
+                    )
+                    val epub = files.localEpubFile()
+                    if (epub.exists() && epub.length() > 0L) {
+                        1
+                    } else {
+                        files.directoryFile().listFiles()?.count { it.nameWithoutExtension.toIntOrNull() != null } ?: 0
+                    }
+                }.getOrDefault(0)
+            val existingSize = maxOf(
+                decodeJsonInt(allData["$DOWNLOAD_SIZE/$idStr"] as? String) ?: 0,
+                decodeJsonInt(allData["$DOWNLOAD_SIZE/$keyId"] as? String) ?: 0,
+                decodeJsonInt(allData["$DOWNLOAD_EPUB_SIZE/$idStr"] as? String) ?: 0,
+                decodeJsonInt(allData["$DOWNLOAD_EPUB_SIZE/$keyId"] as? String) ?: 0,
+            )
+            val bestSize = maxOf(diskCount, existingSize)
+            if (bestSize > 0) {
+                val encodedSize = mapper.writeValueAsString(bestSize)
+                merged["$DOWNLOAD_SIZE/$idStr"] = encodedSize
+                if (bestSize != (decodeJsonInt(allData["$DOWNLOAD_SIZE/$idStr"] as? String) ?: 0)) {
+                    sizeEditor.setKeyRaw("$DOWNLOAD_SIZE/$idStr", encodedSize)
+                    prefsUpdated = true
+                }
+            }
+            val liveTotal = liveStatus?.chapters ?: 0
+            val existingTotal = maxOf(
+                decodeJsonInt(allData["$DOWNLOAD_TOTAL/$idStr"] as? String) ?: 0,
+                decodeJsonInt(allData["$DOWNLOAD_TOTAL/$keyId"] as? String) ?: 0,
+            )
+            val bestTotal = maxOf(liveTotal, existingTotal)
+            if (bestTotal > 0) {
+                merged["$DOWNLOAD_TOTAL/$idStr"] = mapper.writeValueAsString(bestTotal)
+            }
+        }
+        if (prefsUpdated) {
+            sizeEditor.commit()
+        }
+        return merged
+    }
+
     fun buildBackupFile(context: Context, scope: BackupScope = BackupScope()): BackupFile {
         // Ensure Collection files hold the latest live reading progress before snapshotting SharedPreferences.
         if (scope.includeBookmarks || scope.includeProgress) {
             runCatching { NeoNexusPackStore.syncPacksWithLiveProgress(context) }
         }
 
-        val allData = context.getSharedPrefs().all
+        val rawData = context.getSharedPrefs().all
+        val allData = if (scope.includeBookmarks || scope.includeProgress) {
+            runCatching { syncLiveDownloadSizesIntoSnapshot(context, rawData) }.getOrDefault(rawData)
+        } else {
+            rawData
+        }
         val allSettings = context.getDefaultSharedPrefs().all
         val datastoreVars = sortMapToBackupVars(allData) { key ->
             shouldIncludeDatastoreKey(key, scope)
@@ -385,6 +479,7 @@ object BackupUtils {
         }.getOrDefault(emptyList())
         val collectionNovelCount = decodedPacks.sumOf { NeoNexusPackEngine.activeNovelCount(it) }
         val extensionCount = backup.extensions?.installed?.size ?: 0
+        val extensionRepoCount = backup.extensions?.repositories?.size ?: 0
 
         return BackupSummary(
             schemaVersion = backup.schemaVersion,
@@ -398,6 +493,7 @@ object BackupUtils {
             collectionNovelCount = collectionNovelCount,
             downloadCount = downloadCount,
             extensionCount = extensionCount,
+            extensionRepoCount = extensionRepoCount,
         )
     }
 
@@ -720,6 +816,14 @@ object BackupUtils {
                                     return@forEach
                                 }
                             }
+                            isMaxMergeIntKey(key) -> {
+                                val existingVal = decodeJsonInt(prefs.getString(key, null))
+                                val incomingVal = decodeJsonInt(value)
+                                if (existingVal != null && incomingVal != null) {
+                                    editor.setKeyRaw(key, mapper.writeValueAsString(maxOf(existingVal, incomingVal)))
+                                    return@forEach
+                                }
+                            }
                             isMaxMergeLongKey(key) -> {
                                 val existingVal = decodeJsonLong(prefs.getString(key, null))
                                 val incomingVal = decodeJsonLong(value)
@@ -860,17 +964,22 @@ object BackupUtils {
                     runCatching {
                         if (!mergeExisting) {
                             ExtensionRepositoryManager.clearInstalledExtensions(this)
-                            ExtensionRepositoryManager.replaceRepositories(this, extSnap.repositories)
+                            ExtensionRepositoryManager.replaceRepositories(this, extSnap.repositories, sync = true)
                         } else {
-                            ExtensionRepositoryManager.mergeRepositories(this, extSnap.repositories)
+                            ExtensionRepositoryManager.mergeRepositories(this, extSnap.repositories, sync = true)
                         }
                         extSnap.cloudflareRecoveryEnabled?.let { enabled ->
-                            ExtensionHttpClient.setCloudflareRecoveryEnabled(enabled)
+                            ExtensionHttpClient.setCloudflareRecoveryEnabled(
+                                enabled = enabled,
+                                context = this,
+                                sync = true,
+                            )
                         }
                         extSnap.installed.forEach { ext ->
+                            val resolvedId = resolveExtensionBackupId(ext.id, ext.manifestJson)
                             ExtensionRepositoryManager.restoreInstalledExtension(
                                 context = this,
-                                id = ext.id,
+                                id = resolvedId,
                                 manifestJson = ext.manifestJson,
                                 bundleJs = ext.bundleJs,
                                 customJs = ext.customJs,
@@ -883,9 +992,34 @@ object BackupUtils {
                                 extensionId = extId,
                                 entries = entries,
                                 mergeExisting = mergeExisting,
+                                sync = true,
                             )
                         }
                         ExtensionProviderRegistry.notifyChanged()
+                        // Explicitly activate restored LNReader providers and their languages synchronously
+                        // so they appear in Search & Providers even if extension_provider_names_seen was already populated.
+                        val installedProviders = getInstalledExtensionProviderInfo(this)
+                        if (installedProviders.isNotEmpty()) {
+                            val defaultPrefs = getDefaultSharedPrefs()
+                            val providerKey = getString(R.string.search_providers_list_key)
+                            val languageKey = getString(R.string.provider_lang_key)
+                            val activeProviders = defaultPrefs.getStringSet(providerKey, null)?.toHashSet()
+                                ?: Apis.apis.map { it.name }.toHashSet()
+                            val activeLangs = defaultPrefs.getStringSet(languageKey, null)?.toHashSet()
+                                ?: hashSetOf("en")
+                            val seenProviders = defaultPrefs.getStringSet(EXTENSION_SEEN_KEY, null)?.toHashSet()
+                                ?: hashSetOf<String>()
+                            installedProviders.forEach { info ->
+                                activeProviders.add(info.name)
+                                activeLangs.add(info.lang)
+                                seenProviders.add(info.name)
+                            }
+                            defaultPrefs.edit()
+                                .putStringSet(providerKey, activeProviders)
+                                .putStringSet(languageKey, activeLangs)
+                                .putStringSet(EXTENSION_SEEN_KEY, seenProviders)
+                                .commit()
+                        }
                     }
                 }
                 runCatching {

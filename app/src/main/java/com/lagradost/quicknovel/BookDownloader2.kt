@@ -1678,18 +1678,30 @@ object BookDownloader2 {
                         res.name,
                         res.apiName
                     )
-                    val totalFallback = (getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0).toLong()
+                    val keyId = key.substringAfter("/", missingDelimiterValue = localId.toString())
+                    val totalFallback = maxOf(
+                        getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0,
+                        getKey<Int>(DOWNLOAD_TOTAL, keyId) ?: 0,
+                    ).toLong()
+                    val savedDownloaded = maxOf(
+                        getKey<Int>(DOWNLOAD_SIZE, localId.toString()) ?: 0,
+                        getKey<Int>(DOWNLOAD_SIZE, keyId) ?: 0,
+                        getKey<Int>(DOWNLOAD_EPUB_SIZE, localId.toString()) ?: 0,
+                        getKey<Int>(DOWNLOAD_EPUB_SIZE, keyId) ?: 0,
+                    ).toLong()
                     downloadData[localId] = res
                     val existingState = downloadProgress[localId]?.state
                     if (existingState != DownloadState.IsDownloading &&
                         existingState != DownloadState.IsPending &&
                         existingState != DownloadState.IsPaused
                     ) {
+                        val effectiveDownloaded = info?.downloaded ?: savedDownloaded
+                        val effectiveProgress = info?.progress ?: savedDownloaded
                         downloadProgress[localId] = DownloadProgressState(
                             state = DownloadState.Nothing,
-                            progress = info?.progress ?: 0L,
+                            progress = effectiveProgress,
                             total = (info?.total ?: totalFallback).coerceAtLeast(if (res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF) 1L else 0L),
-                            downloaded = info?.downloaded ?: 0L,
+                            downloaded = effectiveDownloaded,
                             lastUpdatedMs = System.currentTimeMillis(),
                             etaMs = null
                         )

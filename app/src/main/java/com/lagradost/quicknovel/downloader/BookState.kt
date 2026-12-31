@@ -10,8 +10,10 @@ import com.lagradost.quicknovel.BookDownloader2.bookmarkChanged
 import com.lagradost.quicknovel.BookDownloader2Helper
 import com.lagradost.quicknovel.BookDownloader2Helper.IMPORT_SOURCE
 import com.lagradost.quicknovel.BookDownloader2Helper.IMPORT_SOURCE_PDF
+import com.lagradost.quicknovel.DOWNLOAD_EPUB_SIZE
 import com.lagradost.quicknovel.DOWNLOAD_FOLDER
 import com.lagradost.quicknovel.DOWNLOAD_OFFSET
+import com.lagradost.quicknovel.DOWNLOAD_SIZE
 import com.lagradost.quicknovel.DOWNLOAD_TOTAL
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.getKeys
@@ -193,6 +195,10 @@ object BookState {
         )
 
         val cancelNotification = timeOfChapterDownloaded < handle.created
+        val downloadedCount = currentStatusMap[handle.id]?.response?.downloadState?.downloadedChapters?.cardinality() ?: 0
+        if (downloadedCount > 0) {
+            safe { setKey(DOWNLOAD_SIZE, handle.id.toString(), downloadedCount) }
+        }
 
         updateState(handle.id, notify = !cancelNotification) {
             copy(
@@ -203,7 +209,8 @@ object BookState {
                     chapterProgress = null,
                     estimateDownloadTime = null,
                     pendingChapters = BitSet(),
-                    downloadStatus = BookDownloadStatus.Done
+                    downloadStatus = BookDownloadStatus.Done,
+                    savedDownloadedCount = if (downloadedChapters.isEmpty) savedDownloadedCount else 0,
                 )
             )
         }
@@ -308,10 +315,34 @@ object BookState {
                     // Keep restored DOWNLOAD_FOLDER metadata even when chapter/EPUB files are not yet
                     // on disk (e.g. after restoring a JSON backup onto a fresh install) so Downloads
                     // preserves every entry and lets the user re-download or re-open it.
+                    val keyId = key.substringAfter("/", missingDelimiterValue = localId.toString())
                     val isImported = res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF
-                    val downloadOffset = context.getKey<Int>(DOWNLOAD_OFFSET, localId.toString()) ?: 0
-                    val downloadTotal = (context.getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0)
-                        .let { total -> if (total <= 0 && isImported) 1 else total }
+                    val downloadOffset = context.getKey<Int>(DOWNLOAD_OFFSET, localId.toString())
+                        ?: context.getKey<Int>(DOWNLOAD_OFFSET, keyId)
+                        ?: 0
+                    val bookmarkTotal = context.getKey<ResultCached>(RESULT_BOOKMARK, localId.toString())?.totalChapters
+                        ?: context.getKey<ResultCached>(RESULT_BOOKMARK, keyId)?.totalChapters
+                        ?: 0
+                    val rawTotal = context.getKey<Int>(DOWNLOAD_TOTAL, localId.toString())
+                        ?: context.getKey<Int>(DOWNLOAD_TOTAL, keyId)
+                        ?: 0
+                    val downloadTotal = when {
+                        rawTotal > 0 -> rawTotal
+                        bookmarkTotal > 0 -> bookmarkTotal
+                        isImported -> 1
+                        else -> 0
+                    }
+                    val savedSize = maxOf(
+                        context.getKey<Int>(DOWNLOAD_SIZE, localId.toString()) ?: 0,
+                        context.getKey<Int>(DOWNLOAD_SIZE, keyId) ?: 0,
+                        context.getKey<Int>(DOWNLOAD_EPUB_SIZE, localId.toString()) ?: 0,
+                        context.getKey<Int>(DOWNLOAD_EPUB_SIZE, keyId) ?: 0,
+                    ).coerceAtLeast(0)
+                    val diskCount = downloads.cardinality()
+                    if (diskCount > 0 && diskCount != savedSize) {
+                        safe { setKey(DOWNLOAD_SIZE, localId.toString(), diskCount) }
+                    }
+                    val savedDownloadedCount = if (downloads.isEmpty) savedSize else 0
 
                     val newStatus = BookStatus(
                         handle = BookHandle(
@@ -333,7 +364,8 @@ object BookState {
                                 totalBytes = 0L,
                                 downloadStatus = BookDownloadStatus.Idle,
                                 error = null,
-                                downloadOffset = downloadOffset
+                                downloadOffset = downloadOffset,
+                                savedDownloadedCount = savedDownloadedCount,
                             )
                         ),
                     )

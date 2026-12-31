@@ -909,8 +909,11 @@ object SettingScreen : SearchableSettings {
                                     )
                                 }
                                 Text("App & reader settings: ${summary.settingsCount}", style = MaterialTheme.typography.bodyMedium)
-                                if (summary.extensionCount > 0) {
-                                    Text("Installed extensions: ${summary.extensionCount}", style = MaterialTheme.typography.bodyMedium)
+                                if (summary.extensionCount > 0 || summary.extensionRepoCount > 0) {
+                                    Text(
+                                        "LNReader extensions: ${summary.extensionCount} (${summary.extensionRepoCount} repos)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                 }
                                 Text("Progress & history entries: ${summary.progressCount}", style = MaterialTheme.typography.bodyMedium)
                             }

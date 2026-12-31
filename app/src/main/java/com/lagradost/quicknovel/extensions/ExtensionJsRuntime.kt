@@ -116,6 +116,7 @@ object ExtensionJsRuntime {
         extensionId: String,
         entries: Map<String, String>,
         mergeExisting: Boolean,
+        sync: Boolean = false,
     ) {
         if (!ExtensionRepositoryManager.isValidExtensionId(extensionId)) return
         clearSessionStorage(extensionId)
@@ -132,7 +133,11 @@ object ExtensionJsRuntime {
                 editor.putString(k, v)
             }
         }
-        editor.apply()
+        if (sync) {
+            editor.commit()
+        } else {
+            editor.apply()
+        }
     }
 
     private fun jsByteArray(value: Any?): ByteArray {

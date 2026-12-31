@@ -3,9 +3,12 @@ package com.lagradost.quicknovel.util
 import com.lagradost.quicknovel.AdvancedTtsSnapshot
 import com.lagradost.quicknovel.AdvancedTtsTextProcessor
 import com.lagradost.quicknovel.DOWNLOAD_EPUB_LAST_ACCESS
+import com.lagradost.quicknovel.DOWNLOAD_EPUB_SIZE
 import com.lagradost.quicknovel.DOWNLOAD_FOLDER
 import com.lagradost.quicknovel.DOWNLOAD_POSTER
 import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
+import com.lagradost.quicknovel.DOWNLOAD_SIZE
+import com.lagradost.quicknovel.DOWNLOAD_TOTAL
 import com.lagradost.quicknovel.DataStore.mapper
 import com.lagradost.quicknovel.EPUB_BITSET_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_ML
@@ -17,6 +20,7 @@ import com.lagradost.quicknovel.LIBRARY_CUSTOM_CATEGORIES
 import com.lagradost.quicknovel.LIBRARY_NEONEXUS_PACKS
 import com.lagradost.quicknovel.PerNovelTtsPrefs
 import com.lagradost.quicknovel.RESULT_BOOKMARK
+import com.lagradost.quicknovel.ui.common.ImmutableDownloadState
 import com.lagradost.quicknovel.ReaderBookmark
 import com.lagradost.quicknovel.ReaderIntelligenceEngine
 import com.lagradost.quicknovel.ReaderIntelligenceSnapshot
@@ -282,6 +286,57 @@ class BackupRestoreMergeTest {
         assertEquals(1, summary.customCategoryCount)
         assertEquals(1, summary.collectionPackCount)
         assertEquals(1, summary.collectionNovelCount)
+    }
+
+    @Test
+    fun downloadCountsAndExtensionMetadataSurviveBackupHelpers() {
+        assertTrue(BackupUtils.isMaxMergeIntKey("$DOWNLOAD_SIZE/123"))
+        assertTrue(BackupUtils.isMaxMergeIntKey("$DOWNLOAD_TOTAL/123"))
+        assertTrue(BackupUtils.isMaxMergeIntKey("$DOWNLOAD_EPUB_SIZE/123"))
+        assertFalse(BackupUtils.isMaxMergeIntKey("$DOWNLOAD_FOLDER/123"))
+
+        assertEquals(
+            "novelbin-en",
+            BackupUtils.resolveExtensionBackupId("  novelbin-en ", "{}"),
+        )
+        assertEquals(
+            "recovered-id",
+            BackupUtils.resolveExtensionBackupId("", """{"id":"recovered-id","name":"Test"}"""),
+        )
+
+        val metaOnlyState = ImmutableDownloadState(
+            downloadOffset = 0,
+            downloadedChapters = BitSet(),
+            savedDownloadedCount = 148,
+        )
+        assertTrue(metaOnlyState.isDownloadMetadataOnly)
+        assertEquals(148, metaOnlyState.displayDownloadedCount)
+
+        val diskState = ImmutableDownloadState(
+            downloadOffset = 0,
+            downloadedChapters = BitSet().apply { set(0); set(1); set(2) },
+            savedDownloadedCount = 148,
+        )
+        assertFalse(diskState.isDownloadMetadataOnly)
+        assertEquals(3, diskState.displayDownloadedCount)
+
+        val summary = BackupUtils.summarize(
+            BackupUtils.BackupFile(
+                extensions = BackupUtils.BackupExtensionsSnapshot(
+                    repositories = listOf("https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"),
+                    installed = listOf(
+                        BackupUtils.BackupInstalledExtension(
+                            id = "novelbin-en",
+                            manifestJson = """{"id":"novelbin-en","name":"NovelBin"}""",
+                            bundleJs = "exports.default = {};",
+                        )
+                    ),
+                ),
+                schemaVersion = 4,
+            )
+        )
+        assertEquals(1, summary.extensionCount)
+        assertEquals(1, summary.extensionRepoCount)
     }
 
     private fun storedPacksJsonSafe(encoded: String): String = encoded

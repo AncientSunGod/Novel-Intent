@@ -123,11 +123,15 @@ object ExtensionRepositoryManager {
         return updated
     }
 
-    private fun saveRepositories(context: Context, urls: List<String>) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun saveRepositories(context: Context, urls: List<String>, sync: Boolean = false) {
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putStringSet(REPOSITORIES_KEY, urls.toSet())
-            .apply()
+        if (sync) {
+            editor.commit()
+        } else {
+            editor.apply()
+        }
     }
 
     fun isValidManifestUrl(value: String): Boolean {
@@ -640,15 +644,15 @@ object ExtensionRepositoryManager {
         val customCss: String?,
     )
 
-    internal fun replaceRepositories(context: Context, urls: List<String>) {
+    internal fun replaceRepositories(context: Context, urls: List<String>, sync: Boolean = false) {
         val valid = urls.mapNotNull { raw ->
             val normalized = normalizeManifestUrlInput(raw)
             normalized.takeIf { isValidManifestUrl(it) }
         }.distinct()
-        saveRepositories(context, valid)
+        saveRepositories(context, valid, sync = sync)
     }
 
-    internal fun mergeRepositories(context: Context, urls: List<String>) {
+    internal fun mergeRepositories(context: Context, urls: List<String>, sync: Boolean = false) {
         val existing = getRepositories(context)
         val existingLower = existing.map { it.lowercase(Locale.ROOT) }.toHashSet()
         val additions = urls.mapNotNull { raw ->
@@ -656,14 +660,14 @@ object ExtensionRepositoryManager {
             normalized.takeIf { isValidManifestUrl(it) && existingLower.add(it.lowercase(Locale.ROOT)) }
         }
         if (additions.isNotEmpty()) {
-            saveRepositories(context, existing + additions)
+            saveRepositories(context, existing + additions, sync = sync)
         }
     }
 
     internal fun readRawExtensionFiles(
         context: Context,
         id: String,
-        maxBundleBytes: Int = 2 * 1024 * 1024,
+        maxBundleBytes: Int = MAX_BUNDLE_BYTES,
     ): ExtensionRawFiles? {
         if (!isValidExtensionId(id)) return null
         val directory = File(File(context.filesDir, EXTENSIONS_DIR), id)

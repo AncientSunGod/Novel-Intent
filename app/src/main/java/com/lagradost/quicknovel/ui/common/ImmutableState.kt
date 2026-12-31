@@ -302,7 +302,7 @@ data class ImmutableSearchResponse(
             if (state.downloadedBytes > 0) {
                 state.downloadedBytes.toFloat() / maxOf(state.totalBytes, 1L).toFloat()
             } else {
-                state.totalDownloadedAfterOffset.toFloat() / maxOf(chapters ?: 1, 1).toFloat()
+                state.displayDownloadedCount.toFloat() / maxOf(chapters ?: 1, 1).toFloat()
             }
         }
 
@@ -709,8 +709,12 @@ data class ImmutableDownloadState(
     val totalBytes: Long = 0,
     val downloadStatus: BookDownloadStatus = BookDownloadStatus.Idle,
     val error: Throwable? = null,
+    /** Cached/backed-up downloaded chapter count when local chapter files are not currently on disk. */
+    val savedDownloadedCount: Int = 0,
 ) {
     val totalDownloadedAfterOffset get() = downloadedChapters.nextClearBit(downloadOffset)
+    val isDownloadMetadataOnly get() = downloadedChapters.isEmpty && savedDownloadedCount > 0
+    val displayDownloadedCount get() = if (isDownloadMetadataOnly) savedDownloadedCount else totalDownloadedAfterOffset
 
     /** How many milliseconds until this item is fully downloaded */
     val etaMs: Long? get() = estimateDownloadTime?.toLong(DurationUnit.MILLISECONDS)

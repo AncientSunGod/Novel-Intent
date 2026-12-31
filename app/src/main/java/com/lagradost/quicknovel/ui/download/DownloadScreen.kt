@@ -3004,8 +3004,10 @@ private fun ContinueReadingSpotlight(
         when {
             chapters != null && chapters > 0 && response.lastChaptersRead > 0 ->
                 "Ch. ${response.lastChaptersRead} of $chapters"
-            response.downloadState != null && chapters != null && chapters > 0 ->
-                "${response.downloadState.totalDownloadedAfterOffset}/$chapters downloaded"
+            response.downloadState != null && chapters != null && chapters > 0 -> {
+                val suffix = if (response.downloadState.isDownloadMetadataOnly) " (re-download)" else ""
+                "${response.downloadState.displayDownloadedCount}/$chapters downloaded$suffix"
+            }
             else -> response.apiName
         }
     }
