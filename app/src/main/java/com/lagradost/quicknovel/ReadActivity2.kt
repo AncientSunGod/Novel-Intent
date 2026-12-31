@@ -924,6 +924,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         val topY = getTopY()
         val bottomY = getBottomY()
+        val ttsStartTopY = getEffectiveTtsBounds().first
 
         viewModel.onScroll(
             ScrollVisibilityIndex(
@@ -933,7 +934,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     it.top >= topY
                 },
                 firstFullyVisibleUnderLine = lines.firstOrNull {
-                    it.top >= topBarHeight
+                    it.top >= ttsStartTopY
+                } ?: lines.firstOrNull {
+                    it.bottom > ttsStartTopY
                 },
                 lastHalfVisible = lines.firstOrNull {
                     it.bottom >= bottomY
@@ -1226,36 +1229,76 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
     private fun clampTtsPreScrollDy(dy: Int): Int {
         if (dy == 0 || isTtsAutoScrolling || isApplyingTtsClamp) return dy
-        if (!shouldClampTtsDrag(viewModel.ttsScrollMode, viewModel.ttsDragClamp) || !viewModel.isTTSRunning()) return dy
+        if (!viewModel.isTtsPauseLockMatchActive()) return dy
         val activeLine = viewModel.ttsLine.value ?: return dy
+        val effMode = viewModel.effectiveTtsScrollModeNow()
+        val effClamp = viewModel.effectiveTtsDragClampNow()
         val (ttsTopY, ttsBottomY) = getEffectiveTtsBounds()
         val safeTopGap = ttsSafeTopGapPx()
-        val bounds = findActiveTtsLineWindowBounds(activeLine)
-        if (bounds != null) {
-            return computeLiveTtsPreScrollDy(
-                dy = dy,
-                activeLineTop = bounds.first,
-                activeLineBottom = bounds.second,
-                viewportTopY = ttsTopY,
-                viewportBottomY = ttsBottomY,
-                safeTopGapPx = safeTopGap,
-            )
+        var allowedDy = dy
+
+        if (shouldClampTtsDrag(effMode, effClamp)) {
+            val bounds = findActiveTtsLineWindowBounds(activeLine)
+            if (bounds != null) {
+                allowedDy = computeLiveTtsPreScrollDy(
+                    dy = allowedDy,
+                    activeLineTop = bounds.first,
+                    activeLineBottom = bounds.second,
+                    viewportTopY = ttsTopY,
+                    viewportBottomY = ttsBottomY,
+                    safeTopGapPx = safeTopGap,
+                )
+            } else {
+                val innerIndex = viewModel.innerCharToIndex(activeLine.index, activeLine.startChar) ?: 0
+                val targetPos = findTargetAdapterPosition(
+                    cachedChapter = cachedChapter,
+                    desiredIndex = activeLine.index,
+                    desiredInnerIndex = innerIndex,
+                    desiredChar = activeLine.startChar,
+                )
+                if (targetPos != -1) {
+                    val firstVisible = textLayoutManager.findFirstVisibleItemPosition()
+                    val lastVisible = textLayoutManager.findLastVisibleItemPosition()
+                    allowedDy = when {
+                        firstVisible != RecyclerView.NO_POSITION && targetPos < firstVisible && allowedDy > 0 -> 0
+                        lastVisible != RecyclerView.NO_POSITION && targetPos > lastVisible && allowedDy < 0 -> 0
+                        else -> allowedDy
+                    }
+                }
+            }
         }
-        val innerIndex = viewModel.innerCharToIndex(activeLine.index, activeLine.startChar) ?: 0
-        val targetPos = findTargetAdapterPosition(
-            cachedChapter = cachedChapter,
-            desiredIndex = activeLine.index,
-            desiredInnerIndex = innerIndex,
-            desiredChar = activeLine.startChar,
-        )
-        if (targetPos == -1) return dy
-        val firstVisible = textLayoutManager.findFirstVisibleItemPosition()
-        val lastVisible = textLayoutManager.findLastVisibleItemPosition()
-        return when {
-            firstVisible != RecyclerView.NO_POSITION && targetPos < firstVisible && dy > 0 -> 0
-            lastVisible != RecyclerView.NO_POSITION && targetPos > lastVisible && dy < 0 -> 0
-            else -> dy
+
+        if (allowedDy != 0 && viewModel.shouldLockChapterDuringTts()) {
+            val items = textAdapter.immutableCurrentList
+            val firstIdx = items.indexOfFirst { it.index == activeLine.index && it !is ChapterOverscrollSpanned }
+            val lastIdx = items.indexOfLast { it.index == activeLine.index && it !is ChapterOverscrollSpanned }
+            if (firstIdx != -1 && lastIdx != -1) {
+                val minPos = firstIdx + textAdapter.headers
+                val maxPos = lastIdx + textAdapter.headers
+                val firstVisible = textLayoutManager.findFirstVisibleItemPosition()
+                val lastVisible = textLayoutManager.findLastVisibleItemPosition()
+                if (allowedDy < 0) {
+                    if (lastVisible != RecyclerView.NO_POSITION && lastVisible < minPos) {
+                        allowedDy = 0
+                    } else {
+                        textLayoutManager.findViewByPosition(minPos)?.let { topChild ->
+                            val minUp = (topChild.top - (ttsTopY + safeTopGap)).coerceAtMost(0)
+                            allowedDy = allowedDy.coerceAtLeast(minUp)
+                        }
+                    }
+                } else {
+                    if (firstVisible != RecyclerView.NO_POSITION && firstVisible > maxPos) {
+                        allowedDy = 0
+                    } else {
+                        textLayoutManager.findViewByPosition(maxPos)?.let { bottomChild ->
+                            val maxDown = (bottomChild.bottom - ttsBottomY).coerceAtLeast(0)
+                            allowedDy = allowedDy.coerceAtMost(maxDown)
+                        }
+                    }
+                }
+            }
         }
+        return allowedDy
     }
 
     var lockTop: Int? = null
@@ -1325,7 +1368,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             syncAdapterPayloads()
         }
 
-        val scrollMode = viewModel.ttsScrollMode
+        val scrollMode = viewModel.effectiveTtsScrollModeNow()
+        val dragClamp = viewModel.effectiveTtsDragClampNow()
         val safeTopGap = ttsSafeTopGapPx()
         val (ttsTopY, ttsBottomY) = getEffectiveTtsBounds()
 
@@ -1335,7 +1379,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                 lockBottom = null
                 lastLockBoundsLine = null
                 lastAutoScrolledLine = null
-            } else if (shouldClampTtsDrag(scrollMode, viewModel.ttsDragClamp)) {
+            } else if (shouldClampTtsDrag(scrollMode, dragClamp)) {
                 // Keep live clamp bounds synchronized during finger drags so fast swipes
                 // cannot break out of Top-Anchored Lock when a sentence advances.
                 val lines = getAllLines()
@@ -1403,7 +1447,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         val topScroll = top.top - ttsTopY
         val bottomScroll = bottom.bottom - ttsBottomY
 
-        if (shouldClampTtsDrag(scrollMode, viewModel.ttsDragClamp)) {
+        if (shouldClampTtsDrag(scrollMode, dragClamp)) {
             // Top-Anchored Lock: clamp drag bounds so the active sentence stays framed cleanly
             val (nextLockTop, nextLockBottom) = computeUpstreamTtsLockBounds(
                 currentScroll = currentScroll,
@@ -2584,7 +2628,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
     private var currentOverScroll: Float
         get() = currentOverScrollValue
         set(value) {
-            currentOverScrollValue = if (viewModel.readerType != ReadingType.OVERSCROLL_SCROLL) {
+            currentOverScrollValue = if (
+                viewModel.readerType != ReadingType.OVERSCROLL_SCROLL ||
+                viewModel.shouldLockChapterDuringTts()
+            ) {
                 0.0f
             } else {
                 val setTo = value.coerceIn(-1.0f, 1.0f)
@@ -2966,9 +3013,17 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
 
         binding.ttsActionPausePlay.setOnClickListener {
-            lockTop = null
-            lockBottom = null
             viewModel.pausePlayTTS()
+            if (viewModel.isTtsPauseLockMatchActive()) {
+                binding.realText.post {
+                    if (!isFinishing && !isDestroyed) {
+                        updateTTSLine(viewModel.ttsLine.value)
+                    }
+                }
+            } else {
+                lockTop = null
+                lockBottom = null
+            }
         }
 
         binding.ttsActionStop.setOnClickListener {
@@ -3382,11 +3437,15 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     TTSHelper.TTSStatus.IsStopped -> R.drawable.ic_baseline_play_arrow_24
                 }
             )
-            if (status == TTSHelper.TTSStatus.IsRunning && viewModel.ttsLock) {
+            if (viewModel.isTtsPauseLockMatchActive() &&
+                viewModel.effectiveTtsScrollModeNow() != TtsScrollMode.MANUAL
+            ) {
                 binding.realText.post {
-                    updateTTSLine(viewModel.ttsLine.value)
+                    if (!isFinishing && !isDestroyed) {
+                        updateTTSLine(viewModel.ttsLine.value)
+                    }
                 }
-            } else if (status == TTSHelper.TTSStatus.IsStopped) {
+            } else {
                 lockTop = null
                 lockBottom = null
             }
@@ -3580,10 +3639,13 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             // so flicking down cannot shoot across the chapter past lockTop.
             onFlingListener = object : RecyclerView.OnFlingListener() {
                 override fun onFling(velocityX: Int, velocityY: Int): Boolean {
-                    if (shouldClampTtsDrag(viewModel.ttsScrollMode, viewModel.ttsDragClamp) &&
-                        viewModel.isTTSRunning() &&
+                    val lockActive = viewModel.isTtsPauseLockMatchActive()
+                    val effMode = viewModel.effectiveTtsScrollModeNow()
+                    val effClamp = viewModel.effectiveTtsDragClampNow()
+                    if (lockActive &&
                         !isTtsAutoScrolling &&
-                        velocityY != 0
+                        velocityY != 0 &&
+                        (shouldClampTtsDrag(effMode, effClamp) || viewModel.shouldLockChapterDuringTts())
                     ) {
                         val activeLine = viewModel.ttsLine.value
                         if (activeLine != null) {
@@ -3595,14 +3657,14 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                         }
                     }
                     if (shouldBlockFlingDuringTtsClamp(
-                            scrollMode = viewModel.ttsScrollMode,
-                            isTtsRunning = viewModel.isTTSRunning(),
+                            scrollMode = effMode,
+                            isTtsRunning = lockActive,
                             isTtsAutoScrolling = isTtsAutoScrolling,
                             lockTop = lockTop,
                             lockBottom = lockBottom,
                             currentScroll = currentScroll,
                             velocityY = velocityY,
-                            dragClampEnabled = viewModel.ttsDragClamp,
+                            dragClampEnabled = effClamp,
                         )
                     ) {
                         stopScroll()
@@ -3711,8 +3773,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                             if (isSystemUiVisible || binding.readerReturnParagraphHolder.isVisible) {
                                 refreshLiquidGlassBackdrops(force = true)
                             }
-                            if (shouldClampTtsDrag(viewModel.ttsScrollMode, viewModel.ttsDragClamp) &&
-                                viewModel.isTTSRunning() &&
+                            if (shouldClampTtsDrag(
+                                    viewModel.effectiveTtsScrollModeNow(),
+                                    viewModel.effectiveTtsDragClampNow(),
+                                ) &&
+                                viewModel.isTtsPauseLockMatchActive() &&
                                 viewModel.ttsLine.value != null
                             ) {
                                 updateTTSLine(viewModel.ttsLine.value)
@@ -4242,160 +4307,11 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
                     "${binding.readMlTitle.context.getString(R.string.google_translate)} (${mlSettings.fromDisplay} -> ${mlSettings.toDisplay}$engineNote)"
             }
 
-            fun showEdgeVoicePicker(filterLocale: String? = null) {
-                val ctx = binding.readVoice.context ?: return
-                val currentEdgeVoice = viewModel.getSelectedEdgeTTSVoiceName()
-                val isEdgeActive = viewModel.isEdgeTTSEngine()
-                ioSafe {
-                    val allVoices = EdgeTtsVoiceCatalog.fetchVoices()
-                    val filtered = if (!filterLocale.isNullOrBlank()) {
-                        allVoices.filter { it.locale.equals(filterLocale, ignoreCase = true) }
-                            .ifEmpty { allVoices }
-                    } else {
-                        allVoices
-                    }
-                    val sorted = EdgeTtsVoiceCatalog.sortedVoices(
-                        filtered,
-                        preferredLocale = filterLocale ?: Locale.getDefault().toLanguageTag(),
-                    )
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        val labels = sorted.map { it.displayLabel() }
-                        val selectedIdx = if (isEdgeActive) {
-                            sorted.indexOfFirst { it.shortName.equals(currentEdgeVoice, ignoreCase = true) }
-                        } else {
-                            -1
-                        }
-                        val title = if (!filterLocale.isNullOrBlank()) {
-                            "Edge TTS Voices ($filterLocale)"
-                        } else {
-                            "Edge TTS (Neural Voices)"
-                        }
-                        ctx.showDialog(labels, selectedIdx, title, false, {}) { index ->
-                            val chosen = sorted.getOrNull(index) ?: return@showDialog
-                            viewModel.setEdgeTTSVoice(chosen)
-                            showToast("Edge TTS: ${chosen.compactLabel()}")
-                        }
-                    }
-                }
-            }
-
-            fun showSystemVoicePicker() {
-                ioSafe {
-                    val tts = viewModel.ttsSession?.requireTTS() ?: return@ioSafe
-
-                    runOnUiThread {
-                        val matchAgainst = tts.voice.locale
-                        val ctx = binding.readLanguage.context ?: return@runOnUiThread
-                        val voices =
-                            mutableListOf<Pair<String, Voice?>>(ctx.getString(R.string.default_text) to null).apply {
-                                val systemVoices =
-                                    tts.voices.filter { it != null && it.locale == matchAgainst }
-                                        .map {
-                                            ("${it.name} ${
-                                                if (it.isNetworkConnectionRequired) {
-                                                    "(☁)"
-                                                } else {
-                                                    ""
-                                                }
-                                            }") to it
-                                        }
-
-                                addAll(systemVoices.sortedBy { (name, _) -> name })
-                            }
-
-                        val selectedIdx = if (!viewModel.isEdgeTTSEngine()) {
-                            voices.map { it.second }.indexOf(tts.voice)
-                        } else {
-                            -1
-                        }
-
-                        ctx.showDialog(
-                            voices.map { it.first },
-                            selectedIdx,
-                            ctx.getString(R.string.tts_locale), false, {}
-                        ) { index ->
-                            val voice = voices.getOrNull(index)?.second
-                            viewModel.setTTSVoice(voice)
-                        }
-                    }
-                }
-            }
-
-            fun showSystemLanguagePicker() {
-                ioSafe {
-                    val tts = viewModel.ttsSession?.requireTTS() ?: return@ioSafe
-
-                    runOnUiThread {
-                        val languages = mutableListOf<Locale?>(null).apply {
-                            addAll(tts.availableLanguages?.filterNotNull() ?: emptySet())
-                        }
-                        val ctx = binding.readLanguage.context ?: return@runOnUiThread
-                        ctx.showDialog(
-                            languages.map {
-                                it?.displayName ?: ctx.getString(R.string.default_text)
-                            },
-                            languages.indexOf(tts.voice?.locale),
-                            ctx.getString(R.string.tts_locale), false, {}
-                        ) { index ->
-                            viewModel.setTTSLanguage(languages.getOrNull(index))
-                        }
-                    }
-                }
-            }
-
             binding.readLanguage.setOnClickListener { _ ->
                 if (viewModel.isEdgeTTSEngine()) {
-                    val ctx = binding.readLanguage.context ?: return@setOnClickListener
-                    ioSafe {
-                        val voices = EdgeTtsVoiceCatalog.fetchVoices()
-                        val locales = voices
-                            .map { it.locale to it.localeName.ifBlank { it.locale } }
-                            .distinctBy { it.first }
-                            .sortedWith(
-                                compareBy<Pair<String, String>>(
-                                    {
-                                        when {
-                                            it.first.equals("en-US", ignoreCase = true) -> 0
-                                            it.first.startsWith("en-", ignoreCase = true) -> 1
-                                            else -> 2
-                                        }
-                                    },
-                                    { it.second },
-                                )
-                            )
-                        val currentLocale = EdgeTtsVoiceCatalog
-                            .findVoice(viewModel.getSelectedEdgeTTSVoiceName())
-                            ?.locale
-                        runOnUiThread {
-                            if (isFinishing || isDestroyed) return@runOnUiThread
-                            val options = mutableListOf("All Edge TTS Voices").apply {
-                                addAll(locales.map { (code, name) -> "$name ($code)" })
-                                add("System TTS Languages")
-                            }
-                            val selectedIdx = if (currentLocale != null) {
-                                locales.indexOfFirst { it.first.equals(currentLocale, ignoreCase = true) }
-                                    .let { if (it >= 0) it + 1 else 0 }
-                            } else {
-                                0
-                            }
-                            ctx.showDialog(
-                                options,
-                                selectedIdx,
-                                "Edge TTS Language",
-                                false,
-                                {}
-                            ) { index ->
-                                when {
-                                    index == 0 -> showEdgeVoicePicker(null)
-                                    index == options.lastIndex -> showSystemLanguagePicker()
-                                    else -> locales.getOrNull(index - 1)?.first?.let { showEdgeVoicePicker(it) }
-                                }
-                            }
-                        }
-                    }
+                    openEdgeLanguagePicker(this@ReadActivity2)
                 } else {
-                    showSystemLanguagePicker()
+                    openSystemLanguagePicker(this@ReadActivity2)
                 }
             }
 
@@ -4467,35 +4383,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
 
             binding.readVoice.setOnClickListener {
-                val ctx = binding.readVoice.context ?: return@setOnClickListener
-                val isEdgeActive = viewModel.isEdgeTTSEngine()
-                val activeEdgeLabel = EdgeTtsVoiceCatalog
-                    .findVoice(viewModel.getSelectedEdgeTTSVoiceName())
-                    ?.compactLabel()
-                    ?: viewModel.getSelectedEdgeTTSVoiceName()
-                val edgeOption = if (isEdgeActive) {
-                    "★ Edge TTS • $activeEdgeLabel"
-                } else {
-                    "★ Edge TTS (Neural Voices)"
-                }
-                val options = listOf(
-                    edgeOption,
-                    "System TTS Voices",
-                    "${ctx.getString(R.string.default_text)} (System)",
-                )
-                ctx.showDialog(
-                    options,
-                    if (isEdgeActive) 0 else 1,
-                    ctx.getString(R.string.tts_locale),
-                    false,
-                    {}
-                ) { index ->
-                    when (index) {
-                        0 -> showEdgeVoicePicker(null)
-                        1 -> showSystemVoicePicker()
-                        2 -> viewModel.setTTSVoice(null)
-                    }
-                }
+                openUnifiedVoicePicker(this@ReadActivity2)
             }
 
             binding.apply {
@@ -5302,6 +5190,212 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
     }
 
+    private fun showEdgeVoicePicker(
+        ctx: Context,
+        filterLocale: String? = null,
+        onSelected: (() -> Unit)? = null,
+    ) {
+        val currentEdgeVoice = viewModel.getSelectedEdgeTTSVoiceName()
+        val isEdgeActive = viewModel.isEdgeTTSEngine()
+        ioSafe {
+            val allVoices = EdgeTtsVoiceCatalog.fetchVoices()
+            val filtered = if (!filterLocale.isNullOrBlank()) {
+                allVoices.filter { it.locale.equals(filterLocale, ignoreCase = true) }
+                    .ifEmpty { allVoices }
+            } else {
+                allVoices
+            }
+            val sorted = EdgeTtsVoiceCatalog.sortedVoices(
+                filtered,
+                preferredLocale = filterLocale ?: Locale.getDefault().toLanguageTag(),
+            )
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val labels = sorted.map { it.displayLabel() }
+                val selectedIdx = if (isEdgeActive) {
+                    sorted.indexOfFirst { it.shortName.equals(currentEdgeVoice, ignoreCase = true) }
+                } else {
+                    -1
+                }
+                val title = if (!filterLocale.isNullOrBlank()) {
+                    "Edge TTS Voices ($filterLocale)"
+                } else {
+                    "Edge TTS (Neural Voices)"
+                }
+                ctx.showDialog(labels, selectedIdx, title, false, {}) { index ->
+                    val chosen = sorted.getOrNull(index) ?: return@showDialog
+                    viewModel.setEdgeTTSVoice(chosen)
+                    showToast("Edge TTS: ${chosen.compactLabel()}")
+                    onSelected?.invoke()
+                }
+            }
+        }
+    }
+
+    private fun showSystemVoicePicker(
+        ctx: Context,
+        onSelected: (() -> Unit)? = null,
+    ) {
+        ioSafe {
+            val tts = viewModel.ttsSession?.requireTTS() ?: return@ioSafe
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val matchAgainst = tts.voice.locale
+                val voices =
+                    mutableListOf<Pair<String, Voice?>>(ctx.getString(R.string.default_text) to null).apply {
+                        val systemVoices =
+                            tts.voices.filter { it != null && it.locale == matchAgainst }
+                                .map {
+                                    ("${it.name} ${
+                                        if (it.isNetworkConnectionRequired) {
+                                            "(☁)"
+                                        } else {
+                                            ""
+                                        }
+                                    }") to it
+                                }
+
+                        addAll(systemVoices.sortedBy { (name, _) -> name })
+                    }
+
+                val selectedIdx = if (!viewModel.isEdgeTTSEngine()) {
+                    voices.map { it.second }.indexOf(tts.voice)
+                } else {
+                    -1
+                }
+
+                ctx.showDialog(
+                    voices.map { it.first },
+                    selectedIdx,
+                    ctx.getString(R.string.tts_locale), false, {}
+                ) { index ->
+                    val voice = voices.getOrNull(index)?.second
+                    viewModel.setTTSVoice(voice)
+                    onSelected?.invoke()
+                }
+            }
+        }
+    }
+
+    private fun openSystemLanguagePicker(
+        ctx: Context,
+        onSelected: (() -> Unit)? = null,
+    ) {
+        ioSafe {
+            val tts = viewModel.ttsSession?.requireTTS() ?: return@ioSafe
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val languages = mutableListOf<Locale?>(null).apply {
+                    addAll(tts.availableLanguages?.filterNotNull() ?: emptySet())
+                }
+                ctx.showDialog(
+                    languages.map {
+                        it?.displayName ?: ctx.getString(R.string.default_text)
+                    },
+                    languages.indexOf(tts.voice?.locale),
+                    ctx.getString(R.string.tts_locale), false, {}
+                ) { index ->
+                    viewModel.setTTSLanguage(languages.getOrNull(index))
+                    onSelected?.invoke()
+                }
+            }
+        }
+    }
+
+    private fun openEdgeLanguagePicker(
+        ctx: Context,
+        onSelected: (() -> Unit)? = null,
+    ) {
+        ioSafe {
+            val voices = EdgeTtsVoiceCatalog.fetchVoices()
+            val locales = voices
+                .map { it.locale to it.localeName.ifBlank { it.locale } }
+                .distinctBy { it.first }
+                .sortedWith(
+                    compareBy<Pair<String, String>>(
+                        {
+                            when {
+                                it.first.equals("en-US", ignoreCase = true) -> 0
+                                it.first.startsWith("en-", ignoreCase = true) -> 1
+                                else -> 2
+                            }
+                        },
+                        { it.second },
+                    )
+                )
+            val currentLocale = EdgeTtsVoiceCatalog
+                .findVoice(viewModel.getSelectedEdgeTTSVoiceName())
+                ?.locale
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val options = mutableListOf("All Edge TTS Voices").apply {
+                    addAll(locales.map { (code, name) -> "$name ($code)" })
+                    add("System TTS Languages")
+                }
+                val selectedIdx = if (currentLocale != null) {
+                    locales.indexOfFirst { it.first.equals(currentLocale, ignoreCase = true) }
+                        .let { if (it >= 0) it + 1 else 0 }
+                } else {
+                    0
+                }
+                ctx.showDialog(
+                    options,
+                    selectedIdx,
+                    "Edge TTS Language",
+                    false,
+                    {}
+                ) { index ->
+                    when {
+                        index == 0 -> showEdgeVoicePicker(ctx, null, onSelected)
+                        index == options.lastIndex -> openSystemLanguagePicker(ctx, onSelected)
+                        else -> locales.getOrNull(index - 1)?.first?.let {
+                            showEdgeVoicePicker(ctx, it, onSelected)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openUnifiedVoicePicker(
+        ctx: Context,
+        onSelected: (() -> Unit)? = null,
+    ) {
+        val isEdgeActive = viewModel.isEdgeTTSEngine()
+        val activeEdgeLabel = EdgeTtsVoiceCatalog
+            .findVoice(viewModel.getSelectedEdgeTTSVoiceName())
+            ?.compactLabel()
+            ?: viewModel.getSelectedEdgeTTSVoiceName()
+        val edgeOption = if (isEdgeActive) {
+            "★ Edge TTS • $activeEdgeLabel"
+        } else {
+            "★ Edge TTS (Neural Voices)"
+        }
+        val options = listOf(
+            edgeOption,
+            "System TTS Voices",
+            "${ctx.getString(R.string.default_text)} (System)",
+        )
+        ctx.showDialog(
+            options,
+            if (isEdgeActive) 0 else 1,
+            ctx.getString(R.string.tts_locale),
+            false,
+            {}
+        ) { index ->
+            when (index) {
+                0 -> showEdgeVoicePicker(ctx, null, onSelected)
+                1 -> showSystemVoicePicker(ctx, onSelected)
+                2 -> {
+                    viewModel.setTTSVoice(null)
+                    onSelected?.invoke()
+                }
+            }
+        }
+    }
+
     private fun showAdvancedTtsDialog() {
         val palette = buildReaderDialogPalette()
         val resume = viewModel.getLastSpokenSentenceResume()
@@ -5324,6 +5418,10 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         } else {
             Color.WHITE
         }
+        val checkboxTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(readableAccent, palette.mutedTextColor),
+        )
 
         val scrollView = android.widget.ScrollView(this)
         val root = LinearLayout(this).apply {
@@ -5334,7 +5432,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
 
         var dialogRef: AlertDialog? = null
 
-        fun makeSectionLabel(text: String, topDp: Int = 12): android.widget.TextView {
+        fun makeSectionLabel(text: String, topDp: Int = 14): android.widget.TextView {
             return android.widget.TextView(this).apply {
                 this.text = text
                 textSize = 11f
@@ -5358,48 +5456,483 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
         }
 
-        // 1. Resume last spoken sentence
-        root.addView(makeSectionLabel("RESUME", topDp = 2))
-        val resumeCard = makeCard()
-        if (resume != null) {
-            val info = android.widget.TextView(this).apply {
-                text = "Ch. ${resume.chapterIndex + 1} • “${resume.sentencePreview.take(72)}”"
-                textSize = 13.5f
-                setTextColor(palette.textColor)
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
+        fun styleChip(tv: android.widget.TextView, isSelected: Boolean) {
+            tv.setTextColor(if (isSelected) onAccentColor else palette.textColor)
+            tv.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            tv.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16.toPx.toFloat()
+                setColor(if (isSelected) palette.accentColor else palette.cardFillColor)
+                if (!isSelected) setStroke(1.toPx, palette.borderColor)
             }
-            val resumeBtn = com.google.android.material.button.MaterialButton(this).apply {
-                text = "Resume from here"
-                isAllCaps = false
-                setTextColor(onAccentColor)
-                backgroundTintList = ColorStateList.valueOf(palette.accentColor)
-                cornerRadius = 18.toPx
-                setOnClickListener {
-                    dialogRef?.dismiss()
-                    if (!viewModel.resumeFromLastSpokenSentence()) {
-                        showToast("Could not resume saved sentence")
+        }
+
+        fun reapplyTtsLockIfActive() {
+            if (viewModel.isTtsPauseLockMatchActive()) {
+                if (viewModel.effectiveTtsScrollModeNow() == TtsScrollMode.MANUAL) {
+                    lockTop = null
+                    lockBottom = null
+                } else {
+                    binding.realText.post {
+                        if (!isFinishing && !isDestroyed) {
+                            updateTTSLine(viewModel.ttsLine.value)
+                        }
                     }
                 }
             }
-            resumeCard.addView(info)
-            resumeCard.addView(
-                resumeBtn,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = 8.toPx },
-            )
-        } else {
-            resumeCard.addView(android.widget.TextView(this).apply {
-                text = "Start TTS reading once and your exact sentence will be saved here."
-                textSize = 13f
-                setTextColor(palette.mutedTextColor)
-            })
         }
-        root.addView(resumeCard)
 
-        // 2. Sleep timer quick presets
+        // 1. ENGINE & VOICE
+        lateinit var refreshNovelPresetUi: () -> Unit
+        root.addView(makeSectionLabel("ENGINE & VOICE", topDp = 2))
+        val engineCard = makeCard()
+        val engineRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val edgeChip = android.widget.TextView(this).apply {
+            text = "Edge Neural TTS"
+            textSize = 13f
+            gravity = android.view.Gravity.CENTER
+            setPadding(12.toPx, 8.toPx, 12.toPx, 8.toPx)
+        }
+        val systemChip = android.widget.TextView(this).apply {
+            text = "System TTS"
+            textSize = 13f
+            gravity = android.view.Gravity.CENTER
+            setPadding(12.toPx, 8.toPx, 12.toPx, 8.toPx)
+        }
+        engineRow.addView(
+            edgeChip,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 6.toPx },
+        )
+        engineRow.addView(
+            systemChip,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        val activeVoiceSummary = android.widget.TextView(this).apply {
+            textSize = 13f
+            setTextColor(palette.mutedTextColor)
+            setPadding(0, 8.toPx, 0, 8.toPx)
+        }
+        val voiceActionsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chooseVoiceBtn = com.google.android.material.button.MaterialButton(this).apply {
+            text = "Choose Voice"
+            isAllCaps = false
+            setTextColor(palette.textColor)
+            backgroundTintList = ColorStateList.valueOf(palette.cardFillColor)
+            strokeColor = ColorStateList.valueOf(palette.borderColor)
+            strokeWidth = 1.toPx
+            cornerRadius = 18.toPx
+        }
+        val chooseLangBtn = com.google.android.material.button.MaterialButton(this).apply {
+            text = "Language"
+            isAllCaps = false
+            setTextColor(palette.textColor)
+            backgroundTintList = ColorStateList.valueOf(palette.cardFillColor)
+            strokeColor = ColorStateList.valueOf(palette.borderColor)
+            strokeWidth = 1.toPx
+            cornerRadius = 18.toPx
+        }
+        voiceActionsRow.addView(
+            chooseVoiceBtn,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 6.toPx },
+        )
+        voiceActionsRow.addView(
+            chooseLangBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
+
+        lateinit var refreshEdgeSectionVisibility: () -> Unit
+        fun refreshEngineUi() {
+            val isEdge = viewModel.isEdgeTTSEngine()
+            styleChip(edgeChip, isEdge)
+            styleChip(systemChip, !isEdge)
+            activeVoiceSummary.text = if (isEdge) {
+                val raw = viewModel.getSelectedEdgeTTSVoiceName()
+                val label = EdgeTtsVoiceCatalog.findVoice(raw)?.displayLabel() ?: raw
+                "Active: $label"
+            } else {
+                val savedSys = BaseApplication.getKey<String>(EPUB_VOICE)
+                if (!savedSys.isNullOrBlank()) {
+                    "Active System Voice: $savedSys"
+                } else {
+                    "Active System Voice: Device Default"
+                }
+            }
+            chooseLangBtn.text = if (isEdge) "Region" else "Language"
+            refreshEdgeSectionVisibility()
+            refreshNovelPresetUi()
+        }
+
+        edgeChip.setOnClickListener {
+            if (!viewModel.isEdgeTTSEngine()) {
+                viewModel.setEngineToEdge(true)
+                refreshEngineUi()
+            }
+        }
+        systemChip.setOnClickListener {
+            if (viewModel.isEdgeTTSEngine()) {
+                viewModel.setEngineToEdge(false)
+                refreshEngineUi()
+            }
+        }
+        chooseVoiceBtn.setOnClickListener {
+            if (viewModel.isEdgeTTSEngine()) {
+                showEdgeVoicePicker(this, null) { refreshEngineUi() }
+            } else {
+                showSystemVoicePicker(this) { refreshEngineUi() }
+            }
+        }
+        chooseLangBtn.setOnClickListener {
+            if (viewModel.isEdgeTTSEngine()) {
+                openEdgeLanguagePicker(this) { refreshEngineUi() }
+            } else {
+                openSystemLanguagePicker(this) { refreshEngineUi() }
+            }
+        }
+        engineCard.addView(engineRow)
+        engineCard.addView(activeVoiceSummary)
+        engineCard.addView(voiceActionsRow)
+        root.addView(engineCard)
+
+        // 2. SPEED & PITCH
+        root.addView(makeSectionLabel("SPEED & PITCH"))
+        val audioCard = makeCard()
+        val speedHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val speedLabel = android.widget.TextView(this).apply {
+            textSize = 13.5f
+            setTextColor(palette.textColor)
+        }
+        val speedReset = android.widget.TextView(this).apply {
+            text = "Reset"
+            textSize = 12f
+            setTextColor(readableAccent)
+            setPadding(8.toPx, 4.toPx, 4.toPx, 4.toPx)
+        }
+        speedHeader.addView(speedLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        speedHeader.addView(speedReset)
+
+        val speedSlider = Slider(this).apply {
+            valueFrom = 0.5f
+            valueTo = 3.0f
+            stepSize = 0.1f
+            setValueRounded(viewModel.ttsSpeed)
+            thumbTintList = ColorStateList.valueOf(palette.accentColor)
+            trackActiveTintList = ColorStateList.valueOf(palette.accentColor)
+        }
+
+        val pitchHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 6.toPx, 0, 0)
+        }
+        val pitchLabel = android.widget.TextView(this).apply {
+            textSize = 13.5f
+            setTextColor(palette.textColor)
+        }
+        val pitchReset = android.widget.TextView(this).apply {
+            text = "Reset"
+            textSize = 12f
+            setTextColor(readableAccent)
+            setPadding(8.toPx, 4.toPx, 4.toPx, 4.toPx)
+        }
+        pitchHeader.addView(pitchLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        pitchHeader.addView(pitchReset)
+
+        val pitchSlider = Slider(this).apply {
+            valueFrom = 0.5f
+            valueTo = 2.0f
+            stepSize = 0.1f
+            setValueRounded(viewModel.ttsPitch)
+            thumbTintList = ColorStateList.valueOf(palette.accentColor)
+            trackActiveTintList = ColorStateList.valueOf(palette.accentColor)
+        }
+
+        lateinit var refreshEdgeGapControlUi: () -> Unit
+        fun refreshSpeedPitchLabels() {
+            speedLabel.text = "Speaking Speed: ${String.format(Locale.US, "%.1fx", viewModel.ttsSpeed)}"
+            pitchLabel.text = "Voice Pitch: ${String.format(Locale.US, "%.1f", viewModel.ttsPitch)}"
+            refreshEdgeGapControlUi()
+            refreshNovelPresetUi()
+        }
+        speedSlider.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                viewModel.ttsSpeed = value
+                refreshSpeedPitchLabels()
+            }
+        }
+        speedReset.setOnClickListener {
+            viewModel.ttsSpeed = 1.0f
+            speedSlider.setValueRounded(1.0f)
+            refreshSpeedPitchLabels()
+        }
+        pitchSlider.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                viewModel.ttsPitch = value
+                refreshSpeedPitchLabels()
+            }
+        }
+        pitchReset.setOnClickListener {
+            viewModel.ttsPitch = 1.0f
+            pitchSlider.setValueRounded(1.0f)
+            refreshSpeedPitchLabels()
+        }
+
+        audioCard.addView(speedHeader)
+        audioCard.addView(speedSlider)
+        audioCard.addView(pitchHeader)
+        audioCard.addView(pitchSlider)
+        root.addView(audioCard)
+
+        // 3. SCROLL & PAUSE LOCK
+        root.addView(makeSectionLabel("SCROLL & PAUSE LOCK"))
+        val scrollLockCard = makeCard()
+        val followModeTitle = android.widget.TextView(this).apply {
+            text = "Active Follow Mode"
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(palette.textColor)
+        }
+        val followModeDesc = android.widget.TextView(this).apply {
+            textSize = 12f
+            setTextColor(palette.mutedTextColor)
+            setPadding(0, 2.toPx, 0, 8.toPx)
+        }
+        val followModeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val followModes = listOf(
+            "Top Lock" to TtsScrollMode.CLASSIC_TOP,
+            "Free Drag" to TtsScrollMode.STICKY_LOCK,
+            "Manual" to TtsScrollMode.MANUAL,
+        )
+        val followModeChips = ArrayList<android.widget.TextView>()
+
+        val pauseModeTitle = android.widget.TextView(this).apply {
+            text = "When TTS is Paused"
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(palette.textColor)
+            setPadding(0, 12.toPx, 0, 0)
+        }
+        val pauseModeDesc = android.widget.TextView(this).apply {
+            textSize = 12f
+            setTextColor(palette.mutedTextColor)
+            setPadding(0, 2.toPx, 0, 8.toPx)
+        }
+        val pauseModeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val pauseModes = TtsPauseScrollMode.entries
+        val pauseModeChips = ArrayList<android.widget.TextView>()
+
+        val dragClampCheck = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = "Keep active sentence inside screen while dragging"
+            textSize = 13.5f
+            isChecked = viewModel.ttsDragClamp
+            setTextColor(palette.textColor)
+            buttonTintList = checkboxTint
+            buttonIconTintList = ColorStateList.valueOf(onReadableAccent)
+            setOnCheckedChangeListener { _, isChecked ->
+                viewModel.ttsDragClamp = isChecked
+                if (!isChecked) {
+                    lockTop = null
+                    lockBottom = null
+                }
+                reapplyTtsLockIfActive()
+            }
+        }
+        val chapterLockCheck = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = "Lock scrolling within current chapter during TTS"
+            textSize = 13.5f
+            isChecked = viewModel.ttsChapterLock
+            setTextColor(palette.textColor)
+            buttonTintList = checkboxTint
+            buttonIconTintList = ColorStateList.valueOf(onReadableAccent)
+            setOnCheckedChangeListener { _, isChecked ->
+                viewModel.ttsChapterLock = isChecked
+            }
+        }
+
+        fun refreshScrollLockUi() {
+            val activeFollow = viewModel.ttsScrollMode
+            followModeDesc.text = when (activeFollow) {
+                TtsScrollMode.CLASSIC_TOP -> "Anchors spoken sentences to top and prevents scrolling past them."
+                TtsScrollMode.STICKY_LOCK -> "Smoothly follows sentences; lets you peek around with a cooldown."
+                TtsScrollMode.MANUAL -> "TTS reads aloud without moving or locking your scroll position."
+            }
+            followModes.forEachIndexed { idx, (_, mode) ->
+                followModeChips.getOrNull(idx)?.let { styleChip(it, activeFollow == mode) }
+            }
+            dragClampCheck.isEnabled = activeFollow == TtsScrollMode.CLASSIC_TOP ||
+                viewModel.ttsPauseScrollMode == TtsPauseScrollMode.STRICT_LOCK
+            dragClampCheck.alpha = if (dragClampCheck.isEnabled) 1.0f else 0.48f
+
+            val activePause = viewModel.ttsPauseScrollMode
+            pauseModeDesc.text = activePause.description
+            pauseModes.forEachIndexed { idx, mode ->
+                pauseModeChips.getOrNull(idx)?.let { styleChip(it, activePause == mode) }
+            }
+        }
+
+        followModes.forEachIndexed { idx, (label, mode) ->
+            val chip = android.widget.TextView(this).apply {
+                text = label
+                textSize = 12.5f
+                gravity = android.view.Gravity.CENTER
+                setPadding(8.toPx, 7.toPx, 8.toPx, 7.toPx)
+                setOnClickListener {
+                    viewModel.ttsScrollMode = mode
+                    lockTop = null
+                    lockBottom = null
+                    refreshScrollLockUi()
+                    reapplyTtsLockIfActive()
+                }
+            }
+            followModeChips.add(chip)
+            followModeRow.addView(
+                chip,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < followModes.lastIndex) marginEnd = 6.toPx
+                },
+            )
+        }
+
+        pauseModes.forEachIndexed { idx, mode ->
+            val chip = android.widget.TextView(this).apply {
+                text = mode.label
+                textSize = 12f
+                gravity = android.view.Gravity.CENTER
+                setPadding(6.toPx, 7.toPx, 6.toPx, 7.toPx)
+                setOnClickListener {
+                    viewModel.ttsPauseScrollMode = mode
+                    lockTop = null
+                    lockBottom = null
+                    refreshScrollLockUi()
+                    reapplyTtsLockIfActive()
+                }
+            }
+            pauseModeChips.add(chip)
+            pauseModeRow.addView(
+                chip,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < pauseModes.lastIndex) marginEnd = 6.toPx
+                },
+            )
+        }
+
+        scrollLockCard.addView(followModeTitle)
+        scrollLockCard.addView(followModeDesc)
+        scrollLockCard.addView(followModeRow)
+        scrollLockCard.addView(pauseModeTitle)
+        scrollLockCard.addView(pauseModeDesc)
+        scrollLockCard.addView(pauseModeRow)
+        scrollLockCard.addView(dragClampCheck, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 6.toPx })
+        scrollLockCard.addView(chapterLockCheck)
+        root.addView(scrollLockCard)
+        refreshScrollLockUi()
+
+        // 4. EDGE TTS TIMING
+        val edgeSectionLabel = makeSectionLabel("EDGE TTS SENTENCE TIMING")
+        root.addView(edgeSectionLabel)
+        val edgeTimingCard = makeCard()
+        val edgeGapEnabledCheck = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = "Pause slightly between sentences"
+            textSize = 13.5f
+            isChecked = viewModel.edgeTtsSentenceGapEnabled
+            setTextColor(palette.textColor)
+            buttonTintList = checkboxTint
+            buttonIconTintList = ColorStateList.valueOf(onReadableAccent)
+        }
+        val edgeGapStatus = android.widget.TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(palette.mutedTextColor)
+            setPadding(0, 2.toPx, 0, 2.toPx)
+        }
+        val edgeGapSlider = Slider(this).apply {
+            valueFrom = 0f
+            valueTo = EdgeTtsProtocol.MAX_SENTENCE_GAP_MS.toFloat()
+            stepSize = 25f
+            val snappedGap = ((viewModel.edgeTtsSentenceGapMs / 25f).roundToInt() * 25f)
+                .coerceIn(0f, EdgeTtsProtocol.MAX_SENTENCE_GAP_MS.toFloat())
+            setValueRounded(snappedGap)
+            thumbTintList = ColorStateList.valueOf(palette.accentColor)
+            trackActiveTintList = ColorStateList.valueOf(palette.accentColor)
+        }
+        val edgeAutoScaleCheck = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = "Auto-scale sentence pause with speed"
+            textSize = 13.5f
+            isChecked = viewModel.edgeTtsGapAutoScaleSpeed
+            setTextColor(palette.textColor)
+            buttonTintList = checkboxTint
+            buttonIconTintList = ColorStateList.valueOf(onReadableAccent)
+        }
+        val edgeCalibrateBtn = com.google.android.material.button.MaterialButton(this).apply {
+            isAllCaps = false
+            setTextColor(palette.textColor)
+            backgroundTintList = ColorStateList.valueOf(palette.cardFillColor)
+            strokeColor = ColorStateList.valueOf(palette.borderColor)
+            strokeWidth = 1.toPx
+            cornerRadius = 18.toPx
+        }
+
+        refreshEdgeGapControlUi = {
+            val enabled = viewModel.edgeTtsSentenceGapEnabled
+            val baseMs = viewModel.edgeTtsSentenceGapMs
+            val autoScale = viewModel.edgeTtsGapAutoScaleSpeed
+            val effectiveMs = viewModel.effectiveEdgeGapMs()
+            val refStr = String.format(Locale.US, "%.1fx", viewModel.edgeTtsGapRefSpeed)
+            val curStr = String.format(Locale.US, "%.1fx", viewModel.ttsSpeed)
+            edgeGapStatus.text = when {
+                !enabled || baseMs == 0 -> "Off (0 ms continuous)"
+                autoScale -> "$baseMs ms base • $effectiveMs ms at $curStr (ref $refStr)"
+                else -> "$baseMs ms fixed gap between sentences"
+            }
+            edgeGapSlider.isEnabled = enabled
+            edgeGapSlider.alpha = if (enabled) 1.0f else 0.45f
+            edgeAutoScaleCheck.isEnabled = enabled
+            edgeAutoScaleCheck.alpha = if (enabled) 1.0f else 0.45f
+            edgeCalibrateBtn.isEnabled = enabled
+            edgeCalibrateBtn.alpha = if (enabled) 1.0f else 0.45f
+            edgeCalibrateBtn.text = if (autoScale) {
+                "Lock pause feel at $curStr (ref $refStr)"
+            } else {
+                "Match pause feel to current speed ($curStr)"
+            }
+        }
+        refreshEdgeSectionVisibility = {
+            val isEdge = viewModel.isEdgeTTSEngine()
+            edgeSectionLabel.isVisible = isEdge
+            edgeTimingCard.isVisible = isEdge
+        }
+        edgeGapEnabledCheck.setOnCheckedChangeListener { _, isChecked ->
+            viewModel.edgeTtsSentenceGapEnabled = isChecked
+            refreshEdgeGapControlUi()
+        }
+        edgeGapSlider.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                viewModel.edgeTtsSentenceGapMs = value.roundToInt()
+            }
+            refreshEdgeGapControlUi()
+        }
+        edgeAutoScaleCheck.setOnCheckedChangeListener { _, isChecked ->
+            viewModel.edgeTtsGapAutoScaleSpeed = isChecked
+            refreshEdgeGapControlUi()
+        }
+        edgeCalibrateBtn.setOnClickListener {
+            viewModel.calibrateEdgeGapToCurrentSpeed()
+            edgeGapEnabledCheck.isChecked = true
+            edgeAutoScaleCheck.isChecked = true
+            val speedStr = String.format(Locale.US, "%.1fx", viewModel.ttsSpeed)
+            showToast("Edge TTS gap calibrated to $speedStr")
+            refreshEdgeGapControlUi()
+        }
+
+        edgeTimingCard.addView(edgeGapEnabledCheck)
+        edgeTimingCard.addView(edgeGapStatus)
+        edgeTimingCard.addView(edgeGapSlider)
+        edgeTimingCard.addView(edgeAutoScaleCheck)
+        edgeTimingCard.addView(edgeCalibrateBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 4.toPx })
+        root.addView(edgeTimingCard)
+
+        // 5. SLEEP TIMER
         root.addView(makeSectionLabel("SLEEP TIMER"))
         val sleepStatus = android.widget.TextView(this).apply {
             textSize = 13f
@@ -5431,15 +5964,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             }
             presets.forEachIndexed { idx, (_, mode, ms) ->
                 val isSelected = activeMode == mode && (mode != TtsSleepTimerMode.DURATION || activeDuration == ms)
-                val tv = chipViews.getOrNull(idx) ?: return@forEachIndexed
-                tv.setTextColor(if (isSelected) onAccentColor else palette.textColor)
-                tv.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                tv.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 16.toPx.toFloat()
-                    setColor(if (isSelected) palette.accentColor else palette.cardFillColor)
-                    if (!isSelected) setStroke(1.toPx, palette.borderColor)
-                }
+                chipViews.getOrNull(idx)?.let { styleChip(it, isSelected) }
             }
         }
 
@@ -5474,12 +5999,8 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         root.addView(timerScroll)
         refreshSleepUi()
 
-        // 3. Playback toggle
-        root.addView(makeSectionLabel("PLAYBACK"))
-        val checkboxTint = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(readableAccent, palette.mutedTextColor),
-        )
+        // 6. PLAYBACK & RESUME
+        root.addView(makeSectionLabel("PLAYBACK & RESUME"))
         val autoNextCheck = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
             text = "Continue to next chapter automatically"
             textSize = 14f
@@ -5493,7 +6014,46 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         }
         root.addView(autoNextCheck)
 
-        // 4. Per-novel voice & speed preset
+        val resumeCard = makeCard()
+        if (resume != null) {
+            val info = android.widget.TextView(this).apply {
+                text = "Last spoken: Ch. ${resume.chapterIndex + 1} • “${resume.sentencePreview.take(72)}”"
+                textSize = 13.5f
+                setTextColor(palette.textColor)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val resumeBtn = com.google.android.material.button.MaterialButton(this).apply {
+                text = "Resume from saved sentence"
+                isAllCaps = false
+                setTextColor(onAccentColor)
+                backgroundTintList = ColorStateList.valueOf(palette.accentColor)
+                cornerRadius = 18.toPx
+                setOnClickListener {
+                    dialogRef?.dismiss()
+                    if (!viewModel.resumeFromLastSpokenSentence()) {
+                        showToast("Could not resume saved sentence")
+                    }
+                }
+            }
+            resumeCard.addView(info)
+            resumeCard.addView(
+                resumeBtn,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = 8.toPx },
+            )
+        } else {
+            resumeCard.addView(android.widget.TextView(this).apply {
+                text = "Start TTS reading once and your exact sentence will be saved here."
+                textSize = 13f
+                setTextColor(palette.mutedTextColor)
+            })
+        }
+        root.addView(resumeCard)
+
+        // 7. PER-NOVEL PRESET
         root.addView(makeSectionLabel("THIS NOVEL"))
         val novelCard = makeCard()
         val presetSummary = android.widget.TextView(this).apply {
@@ -5526,7 +6086,7 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
             cornerRadius = 18.toPx
         }
 
-        fun refreshNovelPresetUi() {
+        refreshNovelPresetUi = {
             val current = viewModel.getNovelTtsPrefs()
             if (current != null) {
                 presetSummary.text = "Saved for this novel:\n${viewModel.getTtsPresetSummary(current)}"
@@ -5569,7 +6129,9 @@ class ReadActivity2 : AppCompatActivity(), ColorPickerDialogListener {
         novelCard.addView(presetSummary)
         novelCard.addView(novelBtns)
         root.addView(novelCard)
-        refreshNovelPresetUi()
+
+        refreshEngineUi()
+        refreshSpeedPitchLabels()
 
         dialogRef = showGlassAlertDialog(
             AlertDialog.Builder(this, R.style.AlertDialogCustom)

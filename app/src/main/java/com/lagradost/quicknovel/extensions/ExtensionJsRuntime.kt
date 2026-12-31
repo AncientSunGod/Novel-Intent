@@ -87,6 +87,54 @@ object ExtensionJsRuntime {
         ).edit().clear().apply()
     }
 
+    internal fun exportAllExtensionStorage(
+        context: AndroidContext,
+        extensionIds: Collection<String>,
+    ): Map<String, Map<String, String>> {
+        val result = linkedMapOf<String, Map<String, String>>()
+        for (id in extensionIds) {
+            if (!ExtensionRepositoryManager.isValidExtensionId(id)) continue
+            val prefs = context.getSharedPreferences(
+                "quicknovel_extension_storage_$id",
+                AndroidContext.MODE_PRIVATE,
+            )
+            val entries = linkedMapOf<String, String>()
+            prefs.all.forEach { (k, v) ->
+                if (v is String) {
+                    entries[k] = v
+                }
+            }
+            if (entries.isNotEmpty()) {
+                result[id] = entries
+            }
+        }
+        return result
+    }
+
+    internal fun importExtensionStorage(
+        context: AndroidContext,
+        extensionId: String,
+        entries: Map<String, String>,
+        mergeExisting: Boolean,
+    ) {
+        if (!ExtensionRepositoryManager.isValidExtensionId(extensionId)) return
+        clearSessionStorage(extensionId)
+        val prefs = context.getSharedPreferences(
+            "quicknovel_extension_storage_$extensionId",
+            AndroidContext.MODE_PRIVATE,
+        )
+        val editor = prefs.edit()
+        if (!mergeExisting) {
+            editor.clear()
+        }
+        entries.forEach { (k, v) ->
+            if (!mergeExisting || !prefs.contains(k)) {
+                editor.putString(k, v)
+            }
+        }
+        editor.apply()
+    }
+
     private fun jsByteArray(value: Any?): ByteArray {
         val array = value as? Scriptable
             ?: throw IllegalArgumentException("AES input must be a byte array.")

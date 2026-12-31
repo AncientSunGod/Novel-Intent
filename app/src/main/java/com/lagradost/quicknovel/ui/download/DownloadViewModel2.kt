@@ -2444,6 +2444,7 @@ class DownloadViewModel2(
         }
         BookState.onRemoved += this::onDownloadRemoved
         BookState.onStatusChanged += this::onDownloadAdded
+        BookState.onDataRefreshed += this::onBookStateRefreshed
 
         BookDownloader2.bookmarkChanged += this::onBookmarkChanged
         BookDownloader2.categoriesChanged += this::onCategoriesChanged
@@ -2457,6 +2458,7 @@ class DownloadViewModel2(
         bulkMigrateJob?.cancel()
         BookState.onRemoved -= this::onDownloadRemoved
         BookState.onStatusChanged -= this::onDownloadAdded
+        BookState.onDataRefreshed -= this::onBookStateRefreshed
 
         BookDownloader2.bookmarkChanged -= this::onBookmarkChanged
         BookDownloader2.categoriesChanged -= this::onCategoriesChanged
@@ -2623,6 +2625,12 @@ class DownloadViewModel2(
             downloadsMap = downloadsMap.toMutableMap().apply { remove(id) }
         }
         rebuildPagesLocked()
+    }
+
+    private fun onBookStateRefreshed(ignored: Unit) {
+        viewModelScope.launch {
+            loadAll()
+        }
     }
 
     suspend fun loadAll() = librarySyncMutex.withLock {

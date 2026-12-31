@@ -306,6 +306,14 @@ class ReaderPreferences(preferences: PreferenceStore) {
         "reader_tts_scroll_mode",
         0,
     )
+    val ttsPauseScrollMode = preferences.getInt(
+        "reader_tts_pause_scroll_mode",
+        0,
+    )
+    val ttsChapterLock = preferences.getBoolean(
+        "reader_tts_chapter_lock",
+        true,
+    )
 }
 
 class ProviderPreferences(preferences: PreferenceStore) {

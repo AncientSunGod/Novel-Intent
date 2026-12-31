@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.lagradost.quicknovel.APIRepository
 import com.lagradost.quicknovel.AdvancedTtsSnapshot
 import com.lagradost.quicknovel.AdvancedTtsStore
 import com.lagradost.quicknovel.BookDownloader2
@@ -45,13 +46,20 @@ import com.lagradost.quicknovel.RESULT_BOOKMARK_STATE
 import com.lagradost.quicknovel.ReaderIntelligenceSnapshot
 import com.lagradost.quicknovel.ReaderIntelligenceStore
 import com.lagradost.quicknovel.TOTAL_READING_TIME_MS
+import com.lagradost.quicknovel.downloader.BookState
+import com.lagradost.quicknovel.extensions.ExtensionHttpClient
+import com.lagradost.quicknovel.extensions.ExtensionJsRuntime
+import com.lagradost.quicknovel.extensions.ExtensionProviderRegistry
+import com.lagradost.quicknovel.extensions.ExtensionRepositoryManager
 import com.lagradost.quicknovel.ui.download.CategoryPackHelper
 import com.lagradost.quicknovel.ui.download.LibraryCategory
+import com.lagradost.quicknovel.ui.download.LibraryCategoryDefaults
 import com.lagradost.quicknovel.ui.download.LibraryCategoryStoreHelper
 import com.lagradost.quicknovel.ui.download.NeoNexusPackEngine
 import com.lagradost.quicknovel.ui.download.NeoNexusPackStore
 import com.lagradost.quicknovel.updates.UpdateCenterSnapshot
 import com.lagradost.quicknovel.updates.UpdateCenterStore
+import com.lagradost.quicknovel.util.Apis.Companion.getApiSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -64,6 +72,7 @@ import java.util.Locale
 
 object BackupUtils {
     private const val MAX_BACKUP_BYTES = 50L * 1024L * 1024L
+    private const val MAX_EXTENSIONS_BACKUP_TOTAL_CHARS = 16 * 1024 * 1024
 
     data class BackupScope(
         val includeBookmarks: Boolean = true,
@@ -81,6 +90,25 @@ object BackupUtils {
         val progressCount: Int,
         val collectionPackCount: Int = 0,
         val collectionNovelCount: Int = 0,
+        val downloadCount: Int = 0,
+        val extensionCount: Int = 0,
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class BackupInstalledExtension(
+        @JsonProperty("id") val id: String = "",
+        @JsonProperty("manifestJson") val manifestJson: String = "",
+        @JsonProperty("bundleJs") val bundleJs: String = "",
+        @JsonProperty("customJs") val customJs: String? = null,
+        @JsonProperty("customCss") val customCss: String? = null,
+    )
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class BackupExtensionsSnapshot(
+        @JsonProperty("repositories") val repositories: List<String> = emptyList(),
+        @JsonProperty("cloudflareRecoveryEnabled") val cloudflareRecoveryEnabled: Boolean? = null,
+        @JsonProperty("installed") val installed: List<BackupInstalledExtension> = emptyList(),
+        @JsonProperty("storage") val storage: Map<String, Map<String, String>> = emptyMap(),
     )
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -97,12 +125,13 @@ object BackupUtils {
     data class BackupFile(
         @JsonProperty("datastore") val datastore: BackupVars = BackupVars(),
         @JsonProperty("settings") val settings: BackupVars = BackupVars(),
-        @JsonProperty("schemaVersion") val schemaVersion: Int = 3,
+        @JsonProperty("schemaVersion") val schemaVersion: Int = 4,
         @JsonProperty("appName") val appName: String = "Novel Intent",
         @JsonProperty("createdAt") val createdAt: Long = 0L,
         @JsonProperty("advancedTts") val advancedTts: AdvancedTtsSnapshot? = null,
         @JsonProperty("readerIntelligence") val readerIntelligence: ReaderIntelligenceSnapshot? = null,
         @JsonProperty("updateCenter") val updateCenter: UpdateCenterSnapshot? = null,
+        @JsonProperty("extensions") val extensions: BackupExtensionsSnapshot? = null,
     )
 
     internal fun isBookmarkKey(key: String): Boolean =
@@ -204,6 +233,46 @@ object BackupUtils {
         )
     }
 
+    private fun buildExtensionsSnapshot(context: Context): BackupExtensionsSnapshot? = runCatching {
+        val repos = ExtensionRepositoryManager.getRepositories(context)
+        val installedList = ExtensionRepositoryManager.getInstalledExtensions(context)
+        var totalChars = 0
+        val serializedExtensions = buildList {
+            for (ext in installedList) {
+                val raw = ExtensionRepositoryManager.readRawExtensionFiles(context, ext.id) ?: continue
+                val entryChars = raw.manifestJson.length +
+                    raw.bundleJs.length +
+                    (raw.customJs?.length ?: 0) +
+                    (raw.customCss?.length ?: 0)
+                if (totalChars + entryChars > MAX_EXTENSIONS_BACKUP_TOTAL_CHARS) continue
+                totalChars += entryChars
+                add(
+                    BackupInstalledExtension(
+                        id = ext.id,
+                        manifestJson = raw.manifestJson,
+                        bundleJs = raw.bundleJs,
+                        customJs = raw.customJs,
+                        customCss = raw.customCss,
+                    )
+                )
+            }
+        }
+        val storage = ExtensionJsRuntime.exportAllExtensionStorage(
+            context = context,
+            extensionIds = installedList.map { it.id },
+        )
+        val cloudflareEnabled = ExtensionHttpClient.isCloudflareRecoveryEnabled()
+        if (repos.isEmpty() && serializedExtensions.isEmpty() && storage.isEmpty() && cloudflareEnabled) {
+            return@runCatching null
+        }
+        BackupExtensionsSnapshot(
+            repositories = repos,
+            cloudflareRecoveryEnabled = cloudflareEnabled,
+            installed = serializedExtensions,
+            storage = storage,
+        )
+    }.getOrNull()
+
     fun buildBackupFile(context: Context, scope: BackupScope = BackupScope()): BackupFile {
         // Ensure Collection files hold the latest live reading progress before snapshotting SharedPreferences.
         if (scope.includeBookmarks || scope.includeProgress) {
@@ -246,15 +315,22 @@ object BackupUtils {
             null
         }
 
+        val scopedExtensions = if (scope.includeSettings) {
+            buildExtensionsSnapshot(context)
+        } else {
+            null
+        }
+
         return BackupFile(
             datastore = datastoreVars,
             settings = settingsVars,
-            schemaVersion = 3,
+            schemaVersion = 4,
             appName = "Novel Intent",
             createdAt = currentTimeMillis(),
             advancedTts = scopedTts,
             readerIntelligence = scopedIntelligence,
             updateCenter = scopedUpdateCenter,
+            extensions = scopedExtensions,
         )
     }
 
@@ -274,9 +350,11 @@ object BackupUtils {
                 (backup.settings._Float?.size ?: 0) +
                 (backup.settings._Long?.size ?: 0) +
                 (backup.settings._StringSet?.size ?: 0) +
-                (backup.advancedTts?.novelPrefs?.size ?: 0)
+                (backup.advancedTts?.novelPrefs?.size ?: 0) +
+                (backup.extensions?.repositories?.size ?: 0)
 
         val bookmarkCount = allDsKeys.count { it.startsWith("$RESULT_BOOKMARK/") }
+        val downloadCount = allDsKeys.count { it.startsWith("$DOWNLOAD_FOLDER/") }
         val progressCount = allDsKeys.count { isProgressKey(it) } +
             (backup.advancedTts?.resumePoints?.size ?: 0)
         val customCatKey = "$DOWNLOAD_SETTINGS/$LIBRARY_CUSTOM_CATEGORIES"
@@ -290,6 +368,7 @@ object BackupUtils {
             NeoNexusPackEngine.decodeSnapshot(backup.datastore._String?.get(packsKey))
         }.getOrDefault(emptyList())
         val collectionNovelCount = decodedPacks.sumOf { NeoNexusPackEngine.activeNovelCount(it) }
+        val extensionCount = backup.extensions?.installed?.size ?: 0
 
         return BackupSummary(
             schemaVersion = backup.schemaVersion,
@@ -301,6 +380,8 @@ object BackupUtils {
             progressCount = progressCount,
             collectionPackCount = decodedPacks.size,
             collectionNovelCount = collectionNovelCount,
+            downloadCount = downloadCount,
+            extensionCount = extensionCount,
         )
     }
 
@@ -517,6 +598,16 @@ object BackupUtils {
 
         context.apply {
             if (restoreSettings && scope.includeSettings) {
+                if (!mergeExisting) {
+                    val defaultPrefs = getDefaultSharedPrefs()
+                    val clearEditor = defaultPrefs.edit()
+                    defaultPrefs.all.keys.forEach { key ->
+                        if (!isSensitiveKey(key)) {
+                            clearEditor.remove(key)
+                        }
+                    }
+                    clearEditor.apply()
+                }
                 restoreMapFiltered(backupFile.settings._Bool, true)
                 restoreMapFiltered(backupFile.settings._Int, true)
                 restoreMapFiltered(backupFile.settings._String, true)
@@ -527,6 +618,16 @@ object BackupUtils {
 
             if (restoreDataStore) {
                 val filter: (String) -> Boolean = { key -> shouldIncludeDatastoreKey(key, scope) }
+                if (!mergeExisting) {
+                    val clearEditor = prefs.edit()
+                    prefs.all.keys.forEach { key ->
+                        if (!isSensitiveKey(key) && filter(key)) {
+                            clearEditor.remove(key)
+                        }
+                    }
+                    clearEditor.apply()
+                }
+
                 restoreMapFiltered(backupFile.datastore._Bool, false, filter)
                 restoreMapFiltered(backupFile.datastore._Int, false, filter)
                 restoreMapFiltered(backupFile.datastore._Float, false, filter)
@@ -627,7 +728,7 @@ object BackupUtils {
                     val incomingCustomCats = LibraryCategoryStoreHelper.deserializeCustomCategories(
                         backupFile.datastore._String?.get(customCatKey)
                     )
-                    val mergedCats = mergeCustomCategories(existingCustomCats, incomingCustomCats)
+                    val (mergedCats, catIdRemap) = mergeCustomCategoriesWithRemap(existingCustomCats, incomingCustomCats)
                     val incomingAssignments = LibraryCategoryStoreHelper.deserializeAssignments(
                         backupFile.datastore._String?.get(assignmentsKey)
                     )
@@ -636,7 +737,8 @@ object BackupUtils {
                         mergedAssignments.getOrPut(catId) { mutableSetOf() }.addAll(ids)
                     }
                     incomingAssignments.forEach { (catId, ids) ->
-                        mergedAssignments.getOrPut(catId) { mutableSetOf() }.addAll(ids)
+                        val resolvedCatId = catIdRemap[catId] ?: catId
+                        mergedAssignments.getOrPut(resolvedCatId) { mutableSetOf() }.addAll(ids)
                     }
 
                     if (incomingCustomCats.isNotEmpty() || existingCustomCats.any { !it.isSystem }) {
@@ -700,27 +802,84 @@ object BackupUtils {
                 }
             }
 
+            if (restoreSettings && scope.includeSettings) {
+                backupFile.extensions?.let { extSnap ->
+                    runCatching {
+                        if (!mergeExisting) {
+                            ExtensionRepositoryManager.clearInstalledExtensions(this)
+                            ExtensionRepositoryManager.replaceRepositories(this, extSnap.repositories)
+                        } else {
+                            ExtensionRepositoryManager.mergeRepositories(this, extSnap.repositories)
+                        }
+                        extSnap.cloudflareRecoveryEnabled?.let { enabled ->
+                            ExtensionHttpClient.setCloudflareRecoveryEnabled(enabled)
+                        }
+                        extSnap.installed.forEach { ext ->
+                            ExtensionRepositoryManager.restoreInstalledExtension(
+                                context = this,
+                                id = ext.id,
+                                manifestJson = ext.manifestJson,
+                                bundleJs = ext.bundleJs,
+                                customJs = ext.customJs,
+                                customCss = ext.customCss,
+                            )
+                        }
+                        extSnap.storage.forEach { (extId, entries) ->
+                            ExtensionJsRuntime.importExtensionStorage(
+                                context = this,
+                                extensionId = extId,
+                                entries = entries,
+                                mergeExisting = mergeExisting,
+                            )
+                        }
+                        ExtensionProviderRegistry.notifyChanged()
+                    }
+                }
+                runCatching {
+                    APIRepository.providersActive = getApiSettings()
+                }
+            }
+
             if (scope.includeBookmarks || scope.includeProgress) {
+                runCatching {
+                    BookState.reloadFromPrefs(this, clearMissing = !mergeExisting)
+                }
+                runCatching {
+                    BookDownloader2.reloadFromPrefs(clearMissing = !mergeExisting)
+                }
                 runCatching { BookDownloader2.categoriesChanged(Unit) }
             }
         }
     }
 
-    private fun mergeCustomCategories(
+    private fun mergeCustomCategoriesWithRemap(
         existing: List<LibraryCategory>,
         incoming: List<LibraryCategory>,
-    ): List<LibraryCategory> {
+    ): Pair<List<LibraryCategory>, Map<Int, Int>> {
         var result = existing.ifEmpty {
             LibraryCategoryStoreHelper.mergeAndOrderCategories(null, null)
         }
+        val idRemap = HashMap<Int, Int>()
         for (cat in incoming) {
-            if (cat.isSystem) continue
-            val alreadyById = result.any { !it.isSystem && it.id == cat.id }
-            val alreadyByName = result.any { !it.isSystem && it.name.equals(cat.name, ignoreCase = true) }
-            if (!alreadyById && !alreadyByName) {
-                result = result + cat
+            if (cat.isSystem) {
+                idRemap[cat.id] = cat.id
+                continue
             }
+            val existingByName = result.firstOrNull { !it.isSystem && it.name.equals(cat.name, ignoreCase = true) }
+            if (existingByName != null) {
+                idRemap[cat.id] = existingByName.id
+                continue
+            }
+            val idCollides = result.any { it.id == cat.id }
+            val assignedId = if (!idCollides && cat.id >= LibraryCategoryDefaults.CUSTOM_CATEGORY_START_ID) {
+                cat.id
+            } else {
+                ((result.maxOfOrNull { it.id } ?: (LibraryCategoryDefaults.CUSTOM_CATEGORY_START_ID - 1)) + 1)
+                    .coerceAtLeast(LibraryCategoryDefaults.CUSTOM_CATEGORY_START_ID)
+            }
+            idRemap[cat.id] = assignedId
+            result = result + cat.copy(id = assignedId, isSystem = false, readType = null)
         }
-        return result
+        return result to idRemap
     }
 }

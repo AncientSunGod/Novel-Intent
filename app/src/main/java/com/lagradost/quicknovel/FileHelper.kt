@@ -145,10 +145,11 @@ object FileHelper {
         name: String,
         mimeType: String,
     ): StorageFile? {
-        // Use uri directly if set, always works
+        // Use uri directly if set and still accessible; otherwise fall back safely
         if (storageLocation != null) {
-            return StorageFile.from(context, storageLocation)
+            StorageFile.from(context, storageLocation)
                 ?.createFile(name = name, mimeType = mimeType, CreateMode.REPLACE)
+                ?.let { return it }
         }
 
         // Try DocumentFileCompat first, as the user might have granted perms that MediaStoreCompat cant find
@@ -201,10 +202,11 @@ object FileHelper {
         val mimeExt = MimeType.getExtensionFromMimeType(mimeType)
         val path = "$name.$mimeExt"
 
-        // Use uri directly if set, always works
+        // Use uri directly if set and still accessible; otherwise fall back safely
         if (storageLocation != null) {
-            return StorageFile.from(context, storageLocation)
+            StorageFile.from(context, storageLocation)
                 ?.child(path = path, requiresWriteAccess = requiresWriteAccess)
+                ?.let { return it }
         }
 
         // Try DocumentFileCompat first, as the user might have granted perms that MediaStoreCompat cant find

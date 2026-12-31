@@ -1945,6 +1945,53 @@ class ReadActivityViewModel : ViewModel() {
         return currentTTSStatus == TTSHelper.TTSStatus.IsRunning
     }
 
+    fun isTTSSessionActive(): Boolean {
+        return currentTTSStatus != TTSHelper.TTSStatus.IsStopped
+    }
+
+    fun isTtsPauseLockMatchActive(): Boolean {
+        return when (currentTTSStatus) {
+            TTSHelper.TTSStatus.IsRunning -> true
+            TTSHelper.TTSStatus.IsPaused -> ttsPauseScrollMode != TtsPauseScrollMode.FREE_SCROLL
+            TTSHelper.TTSStatus.IsStopped -> false
+        }
+    }
+
+    fun effectiveTtsScrollModeNow(): TtsScrollMode {
+        if (currentTTSStatus == TTSHelper.TTSStatus.IsPaused &&
+            ttsPauseScrollMode == TtsPauseScrollMode.STRICT_LOCK
+        ) {
+            return TtsScrollMode.CLASSIC_TOP
+        }
+        return ttsScrollMode
+    }
+
+    fun effectiveTtsDragClampNow(): Boolean {
+        if (currentTTSStatus == TTSHelper.TTSStatus.IsPaused &&
+            ttsPauseScrollMode == TtsPauseScrollMode.STRICT_LOCK
+        ) {
+            return true
+        }
+        return ttsDragClamp
+    }
+
+    fun shouldLockChapterDuringTts(): Boolean {
+        if (!ttsChapterLock || !isTtsPauseLockMatchActive()) return false
+        return effectiveTtsScrollModeNow() != TtsScrollMode.MANUAL
+    }
+
+    fun setEngineToEdge(enabled: Boolean) {
+        if (enabled) {
+            BaseApplication.setKey(EPUB_TTS_ENGINE, EdgeTtsConstants.ENGINE_EDGE)
+            val voice = EdgeTtsVoiceCatalog.findVoice(getSelectedEdgeTTSVoiceName())
+                ?: EdgeTtsVoiceCatalog.fallbackVoices.first()
+            ttsSession?.setEdgeVoice(voice)
+        } else {
+            BaseApplication.setKey(EPUB_TTS_ENGINE, EdgeTtsConstants.ENGINE_SYSTEM)
+            ttsSession?.setSystemEngine()
+        }
+    }
+
 
     private val ttsThreadMutex = Mutex()
 
@@ -2111,7 +2158,7 @@ class ReadActivityViewModel : ViewModel() {
                         return@let
                     }
 
-                    val idx = lines.indexOfFirst { it.startChar >= startChar }
+                    val idx = lines.indexOfFirst { it.endChar > startChar }
                     if (idx != -1) {
                         ttsInnerIndex = idx
                     } else {
@@ -2213,6 +2260,10 @@ class ReadActivityViewModel : ViewModel() {
                             notify()
                         }
 
+                        if (!ttsSession.isValidTTS() && currentTTSStatus == TTSHelper.TTSStatus.IsRunning) {
+                            currentTTSStatus = TTSHelper.TTSStatus.IsStopped
+                        }
+
                         if (ttsSession.isValidTTS() && !wasInterrupted && pendingTTSSkip == 0 && ::book.isInitialized) {
                             persistTtsLineProgress(index, line, forceFlush = currentTTSStatus != TTSHelper.TTSStatus.IsRunning)
                         } else if (wasInterrupted || !ttsSession.isValidTTS() || pendingTTSSkip != 0) {
@@ -2228,6 +2279,8 @@ class ReadActivityViewModel : ViewModel() {
 
                         // do not count in tts sleep
                         ttsEndTime += 100L * isPauseDuration
+
+                        if (currentTTSStatus == TTSHelper.TTSStatus.IsStopped) break
 
                         // if we pause then we resume on the same line
                         if (isPauseDuration > 0) {
@@ -2625,15 +2678,14 @@ class ReadActivityViewModel : ViewModel() {
     val ttsScrollModeLive: MutableLiveData<TtsScrollMode> = MutableLiveData(resolveInitialTtsScrollMode())
 
     var ttsScrollMode: TtsScrollMode
-        get() = context?.let { ctx ->
+        get() {
             val explicit = getKey<Int>(EPUB_TTS_SCROLL_MODE)
-            val appMode = com.lagradost.cloudstream4.AppSettings(ctx).reader.ttsScrollMode.get()
-            if (explicit != null) {
-                TtsScrollMode.fromPref(appMode)
+            return if (explicit != null) {
+                TtsScrollMode.fromPref(explicit)
             } else {
                 resolveInitialTtsScrollMode()
             }
-        } ?: resolveInitialTtsScrollMode()
+        }
         set(value) {
             setKey(EPUB_TTS_SCROLL_MODE, value.prefValue)
             context?.let { ctx ->
@@ -2657,6 +2709,53 @@ class ReadActivityViewModel : ViewModel() {
             ttsScrollMode = restored
         }
     }
+
+    private fun resolveInitialTtsPauseScrollMode(): TtsPauseScrollMode {
+        val explicit = getKey<Int>(EPUB_TTS_PAUSE_SCROLL_MODE)
+        if (explicit != null) {
+            return TtsPauseScrollMode.fromPref(explicit)
+        }
+        val appMode = context?.let { ctx ->
+            com.lagradost.cloudstream4.AppSettings(ctx).reader.ttsPauseScrollMode.get()
+        }
+        return TtsPauseScrollMode.fromPref(appMode)
+    }
+
+    val ttsPauseScrollModeLive: MutableLiveData<TtsPauseScrollMode> =
+        MutableLiveData(resolveInitialTtsPauseScrollMode())
+
+    var ttsPauseScrollMode: TtsPauseScrollMode
+        get() = resolveInitialTtsPauseScrollMode()
+        set(value) {
+            setKey(EPUB_TTS_PAUSE_SCROLL_MODE, value.prefValue)
+            context?.let { ctx ->
+                com.lagradost.cloudstream4.AppSettings(ctx).reader.ttsPauseScrollMode.set(value.prefValue)
+            }
+            ttsPauseScrollModeLive.postValue(value)
+        }
+
+    private fun resolveInitialTtsChapterLock(): Boolean {
+        val explicit = getKey<Boolean>(EPUB_TTS_CHAPTER_LOCK)
+        if (explicit != null) {
+            return explicit
+        }
+        return context?.let { ctx ->
+            com.lagradost.cloudstream4.AppSettings(ctx).reader.ttsChapterLock.get()
+        } ?: true
+    }
+
+    val ttsChapterLockLive: MutableLiveData<Boolean> =
+        MutableLiveData(resolveInitialTtsChapterLock())
+
+    var ttsChapterLock: Boolean
+        get() = resolveInitialTtsChapterLock()
+        set(value) {
+            setKey(EPUB_TTS_CHAPTER_LOCK, value)
+            context?.let { ctx ->
+                com.lagradost.cloudstream4.AppSettings(ctx).reader.ttsChapterLock.set(value)
+            }
+            ttsChapterLockLive.postValue(value)
+        }
     //var ttsOSSpeed by PreferenceDelegate(EPUB_TTS_OS_SPEED, true, Boolean::class)
 
     private var ttsSpeedKey by PreferenceDelegate(EPUB_TTS_SET_SPEED, 1.0f, Float::class)

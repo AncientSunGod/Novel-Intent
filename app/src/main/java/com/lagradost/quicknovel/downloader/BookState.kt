@@ -1,13 +1,15 @@
 package com.lagradost.quicknovel.downloader
 
 import android.content.Context
+import android.net.Uri
 import com.lagradost.quicknovel.BaseApplication.Companion.getKey
 import com.lagradost.quicknovel.BaseApplication.Companion.getKeys
-import com.lagradost.quicknovel.BaseApplication.Companion.removeKey
 import com.lagradost.quicknovel.BaseApplication.Companion.setKey
 import com.lagradost.quicknovel.BookDownloader2
 import com.lagradost.quicknovel.BookDownloader2.bookmarkChanged
 import com.lagradost.quicknovel.BookDownloader2Helper
+import com.lagradost.quicknovel.BookDownloader2Helper.IMPORT_SOURCE
+import com.lagradost.quicknovel.BookDownloader2Helper.IMPORT_SOURCE_PDF
 import com.lagradost.quicknovel.DOWNLOAD_FOLDER
 import com.lagradost.quicknovel.DOWNLOAD_OFFSET
 import com.lagradost.quicknovel.DOWNLOAD_TOTAL
@@ -29,6 +31,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.BitSet
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.contracts.ExperimentalContracts
@@ -224,16 +227,60 @@ object BookState {
         return@withContext out
     }
 
+    private suspend fun tryRestoreImportedLocalFile(
+        context: Context,
+        sourceUri: String,
+        files: BookFileHandle,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (sourceUri.isBlank()) return@withContext false
+        val target = files.localEpubFile()
+        if (target.exists() && target.length() > 0L) return@withContext true
+        val parsed = runCatching { Uri.parse(sourceUri) }.getOrNull() ?: return@withContext false
+        if (parsed.scheme.equals("file", ignoreCase = true)) {
+            val srcFile = parsed.path?.let(::File)
+            if (srcFile != null && srcFile.isFile && srcFile.length() > 0L) {
+                target.parentFile?.mkdirs()
+                runCatching { srcFile.copyTo(target, overwrite = true) }.isSuccess
+            } else {
+                false
+            }
+        } else {
+            runCatching {
+                context.contentResolver.openInputStream(parsed)?.use { input ->
+                    target.parentFile?.mkdirs()
+                    target.outputStream().use { output -> input.copyTo(output) }
+                    target.length() > 0L
+                } ?: false
+            }.getOrDefault(false)
+        }
+    }
+
     fun setup(context: Context) = CoroutineScope(Dispatchers.Default).launchSafe {
-        // 1. 1000ms startup time from reading the *first* key <- this cant be optimized without better db
-        // 2. 100ms to get all keys in DOWNLOAD_FOLDER
+        loadEntriesFromPrefs(context = context, clearMissing = false, replaceExisting = false)
+    }
+
+    fun reloadFromPrefs(context: Context, clearMissing: Boolean = true) =
+        CoroutineScope(Dispatchers.Default).launchSafe {
+            loadEntriesFromPrefs(
+                context = context,
+                clearMissing = clearMissing,
+                replaceExisting = true,
+            )
+        }
+
+    private suspend fun loadEntriesFromPrefs(
+        context: Context,
+        clearMissing: Boolean,
+        replaceExisting: Boolean,
+    ) {
         setupMutex.withLock {
-            val keys = getKeys(DOWNLOAD_FOLDER) ?: return@launchSafe
+            val keys = getKeys(DOWNLOAD_FOLDER)
+            val seenIds = HashSet<Int>(keys.size)
             keys.forEach { key ->
                 runCatching {
-                    val res =
-                        getKey<DownloadFragment.DownloadData>(key) ?: return@runCatching
+                    val res = getKey<DownloadFragment.DownloadData>(key) ?: return@runCatching
                     val localId = BookDownloader2Helper.generateId(res.apiName, res.author, res.name)
+                    seenIds.add(localId)
                     val response = ImmutableSearchResponse.from(localId, res)
                     val files = BookFileHandle(
                         apiName = response.apiName,
@@ -242,41 +289,69 @@ object BookState {
                         fileDir = context.filesDir,
                         cacheDir = context.cacheDir
                     )
-                    val downloads = getDownloads(files = files)
-                    if (downloads.isEmpty) {
-                        removeKey(key)
-                        return@runCatching
+                    var downloads = getDownloads(files = files)
+                    if (downloads.isEmpty &&
+                        (res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF) &&
+                        res.source.isNotBlank()
+                    ) {
+                        if (tryRestoreImportedLocalFile(context, res.source, files)) {
+                            downloads = getDownloads(files = files)
+                        }
                     }
+                    // Keep restored DOWNLOAD_FOLDER metadata even when chapter/EPUB files are not yet
+                    // on disk (e.g. after restoring a JSON backup onto a fresh install) so Downloads
+                    // preserves every entry and lets the user re-download or re-open it.
+                    val isImported = res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF
                     val downloadOffset = getKey<Int>(DOWNLOAD_OFFSET, localId.toString()) ?: 0
-                    val downloadTotal = getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0
-                    currentStatusMap.putIfAbsent(
-                        localId,
-                        BookStatus(
-                            handle = BookHandle(
-                                notification = Channel(
-                                    capacity = 1,
-                                    onBufferOverflow = BufferOverflow.DROP_OLDEST
-                                ),
-                                files = files,
-                                mutex = Mutex(),
-                                id = localId
+                    val downloadTotal = (getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0)
+                        .let { total -> if (total <= 0 && isImported) 1 else total }
+
+                    val newStatus = BookStatus(
+                        handle = BookHandle(
+                            notification = Channel(
+                                capacity = 1,
+                                onBufferOverflow = BufferOverflow.DROP_OLDEST
                             ),
-                            response = response.copy(
-                                visualTotalChapters = downloadTotal,
-                                downloadState = ImmutableDownloadState(
-                                    chapterProgress = null,
-                                    downloadedChapters = downloads,
-                                    pendingChapters = BitSet(),
-                                    downloadedBytes = 0L,
-                                    totalBytes = 0L,
-                                    downloadStatus = BookDownloadStatus.Idle,
-                                    error = null,
-                                    downloadOffset = downloadOffset
-                                )
-                            ),
-                        )
+                            files = files,
+                            mutex = Mutex(),
+                            id = localId
+                        ),
+                        response = response.copy(
+                            visualTotalChapters = downloadTotal,
+                            downloadState = ImmutableDownloadState(
+                                chapterProgress = null,
+                                downloadedChapters = downloads,
+                                pendingChapters = BitSet(),
+                                downloadedBytes = 0L,
+                                totalBytes = 0L,
+                                downloadStatus = BookDownloadStatus.Idle,
+                                error = null,
+                                downloadOffset = downloadOffset
+                            )
+                        ),
                     )
+                    val existing = currentStatusMap[localId]
+                    val activeStatus = existing?.response?.downloadState?.downloadStatus
+                    val isBusy = activeStatus == BookDownloadStatus.Downloading ||
+                        activeStatus == BookDownloadStatus.Pending ||
+                        activeStatus == BookDownloadStatus.Paused
+                    if (existing == null) {
+                        currentStatusMap.putIfAbsent(localId, newStatus)
+                    } else if (replaceExisting && !isBusy) {
+                        currentStatusMap[localId] = newStatus
+                    }
                 }.onFailure { logError(it) }
+            }
+            if (clearMissing) {
+                val toRemove = currentStatusMap.keys.filter { it !in seenIds }
+                for (id in toRemove) {
+                    val activeStatus = currentStatusMap[id]?.response?.downloadState?.downloadStatus
+                    if (activeStatus != BookDownloadStatus.Downloading &&
+                        activeStatus != BookDownloadStatus.Pending
+                    ) {
+                        currentStatusMap.remove(id)
+                    }
+                }
             }
             onDataRefreshed.invoke(Unit)
         }

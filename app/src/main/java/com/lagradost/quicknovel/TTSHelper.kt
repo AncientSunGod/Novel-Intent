@@ -56,7 +56,6 @@ import org.jsoup.Jsoup
 import java.io.File
 import java.util.Locale
 import java.util.Stack
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -140,6 +139,23 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         val spokenText: String,
     )
 
+    private data class UtteranceSlotKey(
+        val index: Int,
+        val startChar: Int,
+        val endChar: Int,
+        val audioKey: PreparedAudioKey,
+    )
+
+    private fun slotKeyFor(
+        line: TTSHelper.TTSLine,
+        audioKey: PreparedAudioKey,
+    ): UtteranceSlotKey = UtteranceSlotKey(
+        index = line.index,
+        startChar = line.startChar,
+        endChar = line.endChar,
+        audioKey = audioKey,
+    )
+
     private data class DecodedPcmRaw(
         val samples: ShortArray,
         val sampleRate: Int,
@@ -192,7 +208,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     private var edgeTrackFramesWritten: Long = 0L
     private data class QueuedEdgeUtterance(
         val playId: Int,
-        val key: PreparedAudioKey,
+        val slotKey: UtteranceSlotKey,
         val startFrame: Long,
         val endFrame: Long,
         val sampleRate: Int,
@@ -206,7 +222,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     private val edgePlayGeneration = AtomicLong(0L)
     private var edgeWriteJob: Job? = null
     private val edgeFifoQueue = ArrayDeque<QueuedEdgeUtterance>()
-    private val edgeQueuedByKey = HashMap<PreparedAudioKey, Int>()
+    private val edgeQueuedBySlot = HashMap<UtteranceSlotKey, Int>()
     private val preparedLock = Any()
     private val maxPreparedCacheEntries = 10
     private val preparedCache = LinkedHashMap<PreparedAudioKey, PreparedEdgeAudio>(
@@ -217,17 +233,6 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
     private val prePrepareJobs = HashMap<PreparedAudioKey, Job>()
     private val preDecodeSemaphore = Semaphore(3)
     private val prePrepareGeneration = AtomicLong(0L)
-    private class CachedPcmDecoder(
-        val codec: MediaCodec,
-        val mime: String,
-        val sampleRate: Int,
-        val channelCount: Int,
-    ) {
-        fun releaseQuietly() {
-            runCatching { codec.stop() }
-            runCatching { codec.release() }
-        }
-    }
 
     private class DirectPcmBuffer(initialCapacity: Int) : ByteArrayOutputStream(initialCapacity) {
         fun toShortArrayLe(): ShortArray? {
@@ -239,59 +244,6 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 .asShortBuffer()
                 .get(samples)
             return samples
-        }
-    }
-
-    private val maxIdlePcmDecoders = 2
-    private val idlePcmDecoders = ConcurrentLinkedQueue<CachedPcmDecoder>()
-    private val idlePcmDecoderCount = AtomicInteger(0)
-
-    private fun releaseIdlePcmDecoders() {
-        while (true) {
-            val decoder = idlePcmDecoders.poll() ?: break
-            idlePcmDecoderCount.decrementAndGet()
-            decoder.releaseQuietly()
-        }
-    }
-
-    private fun pollMatchingPcmDecoder(mime: String, sampleRate: Int, channelCount: Int): CachedPcmDecoder? {
-        val mismatched = ArrayList<CachedPcmDecoder>()
-        var found: CachedPcmDecoder? = null
-        while (true) {
-            val candidate = idlePcmDecoders.poll() ?: break
-            idlePcmDecoderCount.decrementAndGet()
-            if (found == null &&
-                candidate.mime == mime &&
-                candidate.sampleRate == sampleRate &&
-                candidate.channelCount == channelCount
-            ) {
-                found = candidate
-                break
-            } else {
-                mismatched.add(candidate)
-            }
-        }
-        for (other in mismatched) {
-            returnPcmDecoderToPool(other)
-        }
-        return found
-    }
-
-    private fun returnPcmDecoderToPool(decoder: CachedPcmDecoder) {
-        if (isSessionReleased) {
-            decoder.releaseQuietly()
-            return
-        }
-        val flushed = runCatching { decoder.codec.flush() }.isSuccess
-        if (!flushed) {
-            decoder.releaseQuietly()
-            return
-        }
-        if (idlePcmDecoderCount.incrementAndGet() <= maxIdlePcmDecoders) {
-            idlePcmDecoders.offer(decoder)
-        } else {
-            idlePcmDecoderCount.decrementAndGet()
-            decoder.releaseQuietly()
         }
     }
 
@@ -393,7 +345,12 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
     private fun consumePreparedNext(key: PreparedAudioKey): PreparedEdgeAudio? {
         return synchronized(preparedLock) {
-            preparedCache.remove(key)
+            val cached = preparedCache[key] ?: return@synchronized null
+            if (cached.fallbackPlayer != null || cached.fallbackFile != null) {
+                preparedCache.remove(key)
+            } else {
+                cached
+            }
         }
     }
 
@@ -444,7 +401,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
         synchronized(edgeTrackLock) {
             edgeFifoQueue.clear()
-            edgeQueuedByKey.clear()
+            edgeQueuedBySlot.clear()
             val track = edgeAudioTrack
             if (track != null) {
                 runCatching {
@@ -452,28 +409,16 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                         track.pause()
                     }
                     track.flush()
-                    if (!releaseTrack) {
-                        track.stop()
-                    }
+                    track.stop()
+                    track.release()
                 }
-                if (releaseTrack) {
-                    runCatching {
-                        track.stop()
-                        track.release()
-                    }
-                    edgeAudioTrack = null
-                    edgeTrackSampleRate = 0
-                    edgeTrackChannelCount = 0
-                    edgeTrackAppliedSpeed = Float.NaN
-                    edgeTrackAppliedPitch = Float.NaN
-                    edgeTrackFramesWritten = 0L
-                } else {
-                    edgeTrackFramesWritten = playbackHeadFrames(track)
-                }
+                edgeAudioTrack = null
+                edgeTrackSampleRate = 0
+                edgeTrackChannelCount = 0
+                edgeTrackAppliedSpeed = Float.NaN
+                edgeTrackAppliedPitch = Float.NaN
+                edgeTrackFramesWritten = 0L
             }
-        }
-        if (releaseTrack) {
-            releaseIdlePcmDecoders()
         }
 
         val (mp, file) = synchronized(mediaPlayerLock) {
@@ -704,57 +649,20 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             }
 
             extractor.selectTrack(audioTrackIndex)
-            val pooledDecoder = pollMatchingPcmDecoder(mime, initialSampleRate, initialChannelCount)
-            if (pooledDecoder != null) {
-                val decoded = runDecodeLoop(
-                    extractor = extractor,
-                    codec = pooledDecoder.codec,
-                    initialSampleRate = initialSampleRate,
-                    initialChannelCount = initialChannelCount,
-                    expectedBytes = mp3Bytes.size,
-                )
-                if (decoded != null) {
-                    if (decoded.sampleRate == pooledDecoder.sampleRate &&
-                        decoded.channelCount == pooledDecoder.channelCount
-                    ) {
-                        returnPcmDecoderToPool(pooledDecoder)
-                    } else {
-                        pooledDecoder.releaseQuietly()
-                    }
-                    return decoded
-                }
-                // Pooled decoder failed or produced empty output; discard and retry cleanly once.
-                pooledDecoder.releaseQuietly()
-                extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-            }
-
             val createdCodec = MediaCodec.createDecoderByType(mime)
-            var activeDecoder: CachedPcmDecoder? = CachedPcmDecoder(
-                codec = createdCodec,
-                mime = mime,
-                sampleRate = initialSampleRate,
-                channelCount = initialChannelCount,
-            )
             try {
                 createdCodec.configure(trackFormat, null, null, 0)
                 createdCodec.start()
-                val decoded = runDecodeLoop(
+                runDecodeLoop(
                     extractor = extractor,
                     codec = createdCodec,
                     initialSampleRate = initialSampleRate,
                     initialChannelCount = initialChannelCount,
                     expectedBytes = mp3Bytes.size,
                 )
-                if (decoded != null &&
-                    decoded.sampleRate == initialSampleRate &&
-                    decoded.channelCount == initialChannelCount
-                ) {
-                    returnPcmDecoderToPool(activeDecoder!!)
-                    activeDecoder = null
-                }
-                decoded
             } finally {
-                activeDecoder?.releaseQuietly()
+                runCatching { createdCodec.stop() }
+                runCatching { createdCodec.release() }
             }
         } catch (_: Throwable) {
             null
@@ -1023,10 +931,6 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             existing!!
         }
 
-        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
-            track.play()
-        }
-
         val speedChanged = edgeTrackAppliedSpeed.isNaN() || abs(edgeTrackAppliedSpeed - targetSpeed) > 0.005f
         val pitchChanged = edgeTrackAppliedPitch.isNaN() || abs(edgeTrackAppliedPitch - targetPitch) > 0.005f
         if (speedChanged || pitchChanged) {
@@ -1041,6 +945,10 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 edgeTrackAppliedSpeed = 1.0f
                 edgeTrackAppliedPitch = 1.0f
             }
+        }
+
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+            track.play()
         }
         return track
     }
@@ -1086,7 +994,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 synchronized(edgeTrackLock) {
                     if (edgeAudioTrack !== track || edgePlayGeneration.get() != myGen) {
                         edgeFifoQueue.clear()
-                        edgeQueuedByKey.clear()
+                        edgeQueuedBySlot.clear()
                         return@launch
                     }
                     if (edgeFifoQueue.isEmpty()) {
@@ -1105,7 +1013,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                         val written = track.write(samples, entry.samplesWritten, chunk, AudioTrack.WRITE_NON_BLOCKING)
                         if (written < 0) {
                             edgeFifoQueue.clear()
-                            edgeQueuedByKey.clear()
+                            edgeQueuedBySlot.clear()
                             return@launch
                         }
                         if (written > 0) {
@@ -1150,10 +1058,15 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                         .toLong()
                         .coerceIn(0L, 1_500L)
                     val wallEndMs = headEntry.startedWallMs + headEntry.durationMs + pipelineLatencyMs
+                    val elapsedSinceStartMs = now - headEntry.startedWallMs
+                    val minElapsedMs = minOf(headEntry.durationMs / 2L, 120L).coerceAtLeast(25L)
 
                     val allWritten = headEntry.samplesWritten >= headEntry.clip.pcmSamples.size
-                    val reachedByFrame = allWritten && presentedFrame >= thresholdFrame
+                    val reachedByFrame = allWritten &&
+                        elapsedSinceStartMs >= minElapsedMs &&
+                        presentedFrame >= thresholdFrame
                     val reachedByTailStall = allWritten &&
+                        elapsedSinceStartMs >= minElapsedMs &&
                         (headEntry.endFrame - presentedFrame) <= tailToleranceFrames &&
                         (now - lastPresentedAdvanceMs) >= 120L &&
                         now >= wallEndMs - 20L
@@ -1163,8 +1076,8 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
                     if (reachedByFrame || reachedByTailStall || reachedByWallDeadline) {
                         edgeFifoQueue.removeFirst()
-                        if (edgeQueuedByKey[headEntry.key] == headEntry.playId) {
-                            edgeQueuedByKey.remove(headEntry.key)
+                        if (edgeQueuedBySlot[headEntry.slotKey] == headEntry.playId) {
+                            edgeQueuedBySlot.remove(headEntry.slotKey)
                         }
                         finishedPlayId = headEntry.playId
                         // Anchor the next pre-queued utterance cleanly right at the speaker boundary
@@ -1201,7 +1114,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
     private fun enqueueEdgePcmClip(
         playId: Int,
-        key: PreparedAudioKey,
+        slotKey: UtteranceSlotKey,
         clip: PreparedEdgeAudio,
         resetStream: Boolean,
         expectedGenForAppend: Long? = null,
@@ -1231,14 +1144,22 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 edgeWriteJob?.cancel()
                 edgeWriteJob = null
                 edgeFifoQueue.clear()
-                edgeQueuedByKey.clear()
+                edgeQueuedBySlot.clear()
                 edgeAudioTrack?.let { existing ->
                     runCatching {
                         if (existing.playState == AudioTrack.PLAYSTATE_PLAYING) {
                             existing.pause()
                         }
                         existing.flush()
+                        existing.stop()
+                        existing.release()
                     }
+                    edgeAudioTrack = null
+                    edgeTrackSampleRate = 0
+                    edgeTrackChannelCount = 0
+                    edgeTrackAppliedSpeed = Float.NaN
+                    edgeTrackAppliedPitch = Float.NaN
+                    edgeTrackFramesWritten = 0L
                 }
             } else {
                 if (expectedGenForAppend != null &&
@@ -1271,7 +1192,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
             val entry = QueuedEdgeUtterance(
                 playId = playId,
-                key = key,
+                slotKey = slotKey,
                 startFrame = startFrame,
                 endFrame = endFrame,
                 sampleRate = clip.sampleRate,
@@ -1280,7 +1201,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                 clip = clip,
             )
             edgeFifoQueue.addLast(entry)
-            edgeQueuedByKey[key] = playId
+            edgeQueuedBySlot[slotKey] = playId
             if (edgeFifoQueue.size == 1) {
                 TTSStartSpeakId = maxOf(TTSStartSpeakId, playId)
             }
@@ -1303,10 +1224,11 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             val spokenNext = AdvancedTtsTextProcessor.cleanSpokenText(nextLine.speakOutMsg)
             if (spokenNext.isEmpty()) continue
             val nextKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, activeGapMs, spokenNext)
+            val nextSlot = slotKeyFor(nextLine, nextKey)
 
             val (alreadyQueued, isFullOrEmpty, activeGen) = synchronized(edgeTrackLock) {
                 Triple(
-                    edgeQueuedByKey.containsKey(nextKey),
+                    edgeQueuedBySlot.containsKey(nextSlot),
                     edgeFifoQueue.isEmpty() || edgeFifoQueue.size >= maxQueuedAhead,
                     edgePlayGeneration.get(),
                 )
@@ -1316,7 +1238,6 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
 
             val readyNext = consumePreparedNext(nextKey) ?: return // Keep queue strictly contiguous
             if (readyNext.fallbackPlayer != null || readyNext.fallbackFile != null) {
-                // Leave MediaPlayer fallback for foreground path (do not mix into AudioTrack stream)
                 val evicted = synchronized(preparedLock) { putPreparedAudioLocked(nextKey, readyNext) }
                 if (evicted.isNotEmpty()) {
                     ttsIoScope.launch { evicted.forEach(::disposePreparedAudio) }
@@ -1336,26 +1257,18 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                     abs(edgeTrackAppliedPitch - readyNext.playbackPitch) <= 0.005f
             }
             if (!compatible) {
-                val evicted = synchronized(preparedLock) { putPreparedAudioLocked(nextKey, readyNext) }
-                if (evicted.isNotEmpty()) {
-                    ttsIoScope.launch { evicted.forEach(::disposePreparedAudio) }
-                }
                 return
             }
 
             val nextPlayId = nextQueueId()
             val queued = enqueueEdgePcmClip(
                 playId = nextPlayId,
-                key = nextKey,
+                slotKey = nextSlot,
                 clip = readyNext,
                 resetStream = false,
                 expectedGenForAppend = activeGen,
             )
             if (queued == null) {
-                val evicted = synchronized(preparedLock) { putPreparedAudioLocked(nextKey, readyNext) }
-                if (evicted.isNotEmpty()) {
-                    ttsIoScope.launch { evicted.forEach(::disposePreparedAudio) }
-                }
                 return
             }
         }
@@ -1471,7 +1384,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
                                 val canAppendNow = synchronized(edgeTrackLock) {
                                     edgeFifoQueue.isNotEmpty() &&
                                         edgeFifoQueue.size < 4 &&
-                                        edgeFifoQueue.first().key == currentKey
+                                        edgeFifoQueue.first().slotKey.audioKey == currentKey
                                 }
                                 if (canAppendNow) {
                                     tryPreQueueNextEdgeClip(
@@ -1515,14 +1428,15 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         }
 
         val currentKey = PreparedAudioKey(voiceName, activeSpeed, activePitch, activeGapMs, spokenCurrent)
+        val currentSlot = slotKeyFor(line, currentKey)
 
-        // Prefetch upcoming sentences + pre-decode N+1..N+3 PCM in parallel while N prepares/plays
+        // Prefetch upcoming sentences + pre-decode N+1..N+6 PCM in parallel while N prepares/plays
         schedulePrePrepareNext(currentKey, lookaheadLines, voiceName, activeSpeed, activePitch, activeGapMs, action)
 
         // FAST PATH (exact System TTS QUEUE_ADD parity): if this sentence is already pre-queued in
         // the unbroken AudioTrack ring buffer, return its playId immediately with 0ms underrun gap.
         val preQueuedId = synchronized(edgeTrackLock) {
-            edgeQueuedByKey[currentKey]?.takeIf { id ->
+            edgeQueuedBySlot[currentSlot]?.takeIf { id ->
                 edgeFifoQueue.any { it.playId == id }
             }
         }
@@ -1544,31 +1458,53 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
             }
         }
 
+        val hasSpeakableWords = EdgeTtsProtocol.normalizeEdgeSpeechText(spokenCurrent)
+            .any { it.isLetterOrDigit() }
+
         val preparedClip: PreparedEdgeAudio = if (readyPrepared != null && !action()) {
             readyPrepared
         } else {
             readyPrepared?.let { stale ->
-                ttsIoScope.launch { disposePreparedAudio(stale) }
+                if (stale.fallbackPlayer != null || stale.fallbackFile != null) {
+                    ttsIoScope.launch { disposePreparedAudio(stale) }
+                }
             }
-            val synthAudio = try {
-                edgeSynthesizer.synthesizeWithMeta(
-                    text = spokenCurrent,
-                    voice = voiceName,
-                    speed = activeSpeed,
-                    pitch = activePitch,
-                    shouldAbort = action,
-                )
-            } catch (_: CancellationException) {
-                return null
-            } catch (t: Throwable) {
-                if (!action()) {
-                    val hasSpeakableWords = EdgeTtsProtocol.normalizeEdgeSpeechText(spokenCurrent)
-                        .any { it.isLetterOrDigit() }
-                    if (hasSpeakableWords) {
-                        edgeLastError = true
-                        val detail = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-                        showEdgeErrorToast("Edge TTS error: $detail")
+            var synthAudio: EdgeSynthAudio? = null
+            var lastSynthError: Throwable? = null
+            for (attempt in 0..1) {
+                if (action()) return null
+                try {
+                    val candidate = edgeSynthesizer.synthesizeWithMeta(
+                        text = spokenCurrent,
+                        voice = voiceName,
+                        speed = activeSpeed,
+                        pitch = activePitch,
+                        shouldAbort = action,
+                    )
+                    if (candidate.mp3Bytes.isNotEmpty() || !hasSpeakableWords) {
+                        synthAudio = candidate
+                        break
                     }
+                    if (attempt == 0) {
+                        edgeSynthesizer.clearCache()
+                    }
+                } catch (_: CancellationException) {
+                    return null
+                } catch (t: Throwable) {
+                    lastSynthError = t
+                    if (attempt == 0 && !action()) {
+                        delay(80L)
+                    }
+                }
+            }
+
+            if (synthAudio == null) {
+                if (!action() && hasSpeakableWords) {
+                    edgeLastError = true
+                    val detail = lastSynthError?.message?.takeIf { it.isNotBlank() }
+                        ?: lastSynthError?.javaClass?.simpleName
+                        ?: "Empty synthesis audio"
+                    showEdgeErrorToast("Edge TTS error: $detail")
                 }
                 return null
             }
@@ -1599,7 +1535,9 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         }
 
         if (action()) {
-            ttsIoScope.launch { disposePreparedAudio(preparedClip) }
+            if (preparedClip.fallbackPlayer != null || preparedClip.fallbackFile != null) {
+                ttsIoScope.launch { disposePreparedAudio(preparedClip) }
+            }
             return null
         }
 
@@ -1609,7 +1547,7 @@ class TTSSession(val context: Context, event: (TTSHelper.TTSActionType) -> Boole
         if (fallbackMp == null || fallbackFile == null) {
             return try {
                 val shouldReset = synchronized(edgeTrackLock) { edgeFifoQueue.isNotEmpty() }
-                val startedId = enqueueEdgePcmClip(playId, currentKey, preparedClip, resetStream = shouldReset)
+                val startedId = enqueueEdgePcmClip(playId, currentSlot, preparedClip, resetStream = shouldReset)
                     ?: return null
                 tryPreQueueNextEdgeClip(lookaheadLines, voiceName, activeSpeed, activePitch, activeGapMs)
                 startedId
@@ -2198,12 +2136,13 @@ object TTSHelper {
         return parseSpan(render, index)
     }
 
-    private fun isValidSpeakOutMsg(msg: String): Boolean = msg.any { it.isLetter() }
+    private fun isValidSpeakOutMsg(msg: String): Boolean = msg.any { it.isLetterOrDigit() }
     private val replaceWithSpaceChars =
-        Regex("[-<>_^«»「」—–¿*~【】〈〉❬❭〈〉❰❱《》〚〛⟦⟧〘〙❲❳❴❵\\[\\]\u200C]")
+        Regex("[<>_^«»「」—–¿*~【】〈〉❬❭〈〉❰❱《》〚〛⟦⟧〘〙❲❳❴❵\\[\\]\u200C\u200B\u200D\uFEFF\u00AD]")
+    private val strayHyphenRegex = Regex("(?<![\\p{L}\\p{N}])-|-(?![\\p{L}\\p{N}])")
     private val endAt = Regex("[.\n;?:!‽।॥\u2026]")
     private val startAt =
-        Regex("[^-<>_^/\\\\|()«»「」—–¿*~【】〈〉❬❭〈〉❰❱《》〚〛⟦⟧〘〙❲❳❴❵\\[\\]\u200C\u200B\uFEFF\u00A0\\s.\\n\"'’‘“”…,;?:!‽।॥]")
+        Regex("[^-<>_^/\\\\|()«»「」—–¿*~【】〈〉❬❭〈〉❰❱《》〚〛⟦⟧〘〙❲❳❴❵\\[\\]\u200C\u200B\u200D\uFEFF\u00AD\u00A0\\s.\\n\"'’‘“”…,;?:!‽।॥]")
     private val prePassRegex = arrayOf(
         "(?<=[a-z])\\.([a-z])".toRegex() to ",$1",
         "\\b([A-Z])\\.([A-Z])".toRegex() to "$1,$2",
@@ -2248,6 +2187,7 @@ object TTSHelper {
                 val trimLength = oldLength - newLength
 
                 msg = msg.replace(replaceWithSpaceChars, " ")
+                msg = msg.replace(strayHyphenRegex, " ")
                 msg = msg.replace("...", " ")
                 if (isValidSpeakOutMsg(msg)) {
                     ttsLines.add(TTSLine(msg, index, endIndex - trimLength, index = tag))

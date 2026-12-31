@@ -900,14 +900,18 @@ object SettingScreen : SearchableSettings {
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text("Bookmarks: ${summary.bookmarkCount}", style = MaterialTheme.typography.bodyMedium)
-                                Text("Custom categories: ${summary.customCategoryCount}", style = MaterialTheme.typography.bodyMedium)
+                                Text("Downloaded novels: ${summary.downloadCount}", style = MaterialTheme.typography.bodyMedium)
+                                Text("Custom folders: ${summary.customCategoryCount}", style = MaterialTheme.typography.bodyMedium)
                                 if (summary.collectionPackCount > 0) {
                                     Text(
                                         "Collection files: ${summary.collectionPackCount} (${summary.collectionNovelCount} books)",
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }
-                                Text("App settings: ${summary.settingsCount}", style = MaterialTheme.typography.bodyMedium)
+                                Text("App & reader settings: ${summary.settingsCount}", style = MaterialTheme.typography.bodyMedium)
+                                if (summary.extensionCount > 0) {
+                                    Text("Installed extensions: ${summary.extensionCount}", style = MaterialTheme.typography.bodyMedium)
+                                }
                                 Text("Progress & history entries: ${summary.progressCount}", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
@@ -2379,6 +2383,34 @@ object SettingScreen : SearchableSettings {
                         title = stringResource(R.string.tts_drag_clamp),
                         subtitle = stringResource(R.string.tts_drag_clamp_desc),
                         preference = ttsDragClampPref,
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        icon = painterResource(R.drawable.ic_baseline_pause_24),
+                        title = "When TTS is paused",
+                        subtitle = "Choose whether scrolling stays locked while TTS is paused",
+                        preference = settings.reader.ttsPauseScrollMode,
+                        entries = persistentMapOf(
+                            com.lagradost.quicknovel.TtsPauseScrollMode.MATCH_ACTIVE.prefValue to
+                                com.lagradost.quicknovel.TtsPauseScrollMode.MATCH_ACTIVE.label,
+                            com.lagradost.quicknovel.TtsPauseScrollMode.STRICT_LOCK.prefValue to
+                                com.lagradost.quicknovel.TtsPauseScrollMode.STRICT_LOCK.label,
+                            com.lagradost.quicknovel.TtsPauseScrollMode.FREE_SCROLL.prefValue to
+                                com.lagradost.quicknovel.TtsPauseScrollMode.FREE_SCROLL.label,
+                        ),
+                        onValueChanged = { selected ->
+                            context.setKey(com.lagradost.quicknovel.EPUB_TTS_PAUSE_SCROLL_MODE, selected)
+                            true
+                        },
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        icon = painterResource(R.drawable.ic_baseline_menu_book_24),
+                        title = "Lock scrolling within chapter during TTS",
+                        subtitle = "Prevent accidental infinite scrolling across adjacent chapters while TTS is active or paused",
+                        preference = settings.reader.ttsChapterLock,
+                        onValueChanged = { enabled ->
+                            context.setKey(com.lagradost.quicknovel.EPUB_TTS_CHAPTER_LOCK, enabled)
+                            true
+                        },
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         icon = painterResource(R.drawable.article_24px),

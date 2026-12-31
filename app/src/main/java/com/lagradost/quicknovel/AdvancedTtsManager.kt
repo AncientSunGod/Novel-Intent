@@ -4,6 +4,34 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.lagradost.quicknovel.mvvm.logError
 
+enum class TtsPauseScrollMode(
+    val prefValue: Int,
+    val label: String,
+    val description: String,
+) {
+    MATCH_ACTIVE(
+        prefValue = 0,
+        label = "Same as Playing",
+        description = "Keep the exact same scroll & lock behavior as when playing",
+    ),
+    STRICT_LOCK(
+        prefValue = 1,
+        label = "Strict Lock",
+        description = "Lock viewport on the paused sentence until resumed",
+    ),
+    FREE_SCROLL(
+        prefValue = 2,
+        label = "Free Scroll",
+        description = "Allow scrolling freely while TTS is paused",
+    );
+
+    companion object {
+        fun fromPref(value: Int?): TtsPauseScrollMode {
+            return entries.firstOrNull { it.prefValue == value } ?: MATCH_ACTIVE
+        }
+    }
+}
+
 enum class TtsSleepTimerMode(val prefValue: String, val label: String) {
     OFF("off", "Off"),
     DURATION("duration", "Timer"),

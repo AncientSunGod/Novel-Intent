@@ -632,4 +632,106 @@ object ExtensionRepositoryManager {
         }
         return removed
     }
+
+    internal data class ExtensionRawFiles(
+        val manifestJson: String,
+        val bundleJs: String,
+        val customJs: String?,
+        val customCss: String?,
+    )
+
+    internal fun replaceRepositories(context: Context, urls: List<String>) {
+        val valid = urls.mapNotNull { raw ->
+            val normalized = normalizeManifestUrlInput(raw)
+            normalized.takeIf { isValidManifestUrl(it) }
+        }.distinct()
+        saveRepositories(context, valid)
+    }
+
+    internal fun mergeRepositories(context: Context, urls: List<String>) {
+        val existing = getRepositories(context)
+        val existingLower = existing.map { it.lowercase(Locale.ROOT) }.toHashSet()
+        val additions = urls.mapNotNull { raw ->
+            val normalized = normalizeManifestUrlInput(raw)
+            normalized.takeIf { isValidManifestUrl(it) && existingLower.add(it.lowercase(Locale.ROOT)) }
+        }
+        if (additions.isNotEmpty()) {
+            saveRepositories(context, existing + additions)
+        }
+    }
+
+    internal fun readRawExtensionFiles(
+        context: Context,
+        id: String,
+        maxBundleBytes: Int = 2 * 1024 * 1024,
+    ): ExtensionRawFiles? {
+        if (!isValidExtensionId(id)) return null
+        val directory = File(File(context.filesDir, EXTENSIONS_DIR), id)
+        val manifestFile = File(directory, "manifest.json")
+        val bundleFile = File(directory, "plugin.js")
+        if (!manifestFile.isFile || !bundleFile.isFile) return null
+        if (manifestFile.length() > MAX_MANIFEST_BYTES || bundleFile.length() > maxBundleBytes) {
+            return null
+        }
+        return runCatching {
+            val manifestJson = manifestFile.readText(Charsets.UTF_8)
+            val bundleJs = bundleFile.readText(Charsets.UTF_8)
+            if (manifestJson.isBlank() || bundleJs.isBlank()) return@runCatching null
+            val customJsFile = File(directory, "custom.js")
+            val customCssFile = File(directory, "custom.css")
+            val customJs = customJsFile.takeIf { it.isFile && it.length() <= MAX_CUSTOM_ASSET_BYTES }
+                ?.readText(Charsets.UTF_8)
+            val customCss = customCssFile.takeIf { it.isFile && it.length() <= MAX_CUSTOM_ASSET_BYTES }
+                ?.readText(Charsets.UTF_8)
+            ExtensionRawFiles(
+                manifestJson = manifestJson,
+                bundleJs = bundleJs,
+                customJs = customJs,
+                customCss = customCss,
+            )
+        }.getOrNull()
+    }
+
+    internal fun restoreInstalledExtension(
+        context: Context,
+        id: String,
+        manifestJson: String,
+        bundleJs: String,
+        customJs: String?,
+        customCss: String?,
+    ): Boolean {
+        if (!isValidExtensionId(id)) return false
+        if (manifestJson.isBlank() || bundleJs.isBlank()) return false
+        if (bundleJs.toByteArray(Charsets.UTF_8).size > MAX_BUNDLE_BYTES) return false
+        return runCatching {
+            val directory = File(File(context.filesDir, EXTENSIONS_DIR), id)
+            if (!directory.exists() && !directory.mkdirs()) return@runCatching false
+            File(directory, "manifest.json").writeText(manifestJson, Charsets.UTF_8)
+            File(directory, "plugin.js").writeText(bundleJs, Charsets.UTF_8)
+            val jsFile = File(directory, "custom.js")
+            if (customJs != null && customJs.toByteArray(Charsets.UTF_8).size <= MAX_CUSTOM_ASSET_BYTES) {
+                jsFile.writeText(customJs, Charsets.UTF_8)
+            } else if (jsFile.exists()) {
+                jsFile.delete()
+            }
+            val cssFile = File(directory, "custom.css")
+            if (customCss != null && customCss.toByteArray(Charsets.UTF_8).size <= MAX_CUSTOM_ASSET_BYTES) {
+                cssFile.writeText(customCss, Charsets.UTF_8)
+            } else if (cssFile.exists()) {
+                cssFile.delete()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    internal fun clearInstalledExtensions(context: Context) {
+        val root = File(context.filesDir, EXTENSIONS_DIR)
+        root.listFiles().orEmpty().forEach { dir ->
+            val id = dir.name
+            dir.deleteRecursively()
+            if (isValidExtensionId(id)) {
+                ExtensionJsRuntime.clearExtensionData(context, id)
+            }
+        }
+    }
 }

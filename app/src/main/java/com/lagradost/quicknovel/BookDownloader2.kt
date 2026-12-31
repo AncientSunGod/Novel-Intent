@@ -1663,38 +1663,46 @@ object BookDownloader2 {
         val page: Int,
     )
 
-    private fun initDownloadProgress() = CoroutineScope(Dispatchers.Default).launchSafe {
+    fun reloadFromPrefs(clearMissing: Boolean = true) = CoroutineScope(Dispatchers.Default).launchSafe {
         downloadInfoMutex.withLock {
-            // 1. 1000ms startup time from reading the *first* key <- this cant be optimized without better db
-            // 2. 100ms to get all keys in DOWNLOAD_FOLDER
-            val keys = getKeys(DOWNLOAD_FOLDER) ?: return@withLock
+            val keys = getKeys(DOWNLOAD_FOLDER)
+            val seenIds = HashSet<Int>(keys.size)
             keys.forEach { key ->
-                val res =
-                    getKey<DownloadFragment.DownloadData>(key) ?: return@forEach
-
+                val res = getKey<DownloadFragment.DownloadData>(key) ?: return@forEach
                 val localId = generateId(res.apiName, res.author, res.name)
-
-                // 3. 1000ms to get all "downloadInfo"
+                seenIds.add(localId)
                 val info = BookDownloader2Helper.downloadInfo(
                     context,
                     res.author,
                     res.name,
                     res.apiName
-                ) ?: return@forEach
-
-                downloadData[localId] = res
-                downloadProgress[localId] = DownloadProgressState(
-                    state = DownloadState.Nothing,
-                    progress = info.progress,
-                    total = info.total,
-                    downloaded = info.downloaded,
-                    lastUpdatedMs = System.currentTimeMillis(),
-                    etaMs = null
                 )
+                val totalFallback = (getKey<Int>(DOWNLOAD_TOTAL, localId.toString()) ?: 0).toLong()
+                downloadData[localId] = res
+                val existingState = downloadProgress[localId]?.state
+                if (existingState != DownloadState.IsDownloading &&
+                    existingState != DownloadState.IsPending &&
+                    existingState != DownloadState.IsPaused
+                ) {
+                    downloadProgress[localId] = DownloadProgressState(
+                        state = DownloadState.Nothing,
+                        progress = info?.progress ?: 0L,
+                        total = (info?.total ?: totalFallback).coerceAtLeast(if (res.apiName == IMPORT_SOURCE || res.apiName == IMPORT_SOURCE_PDF) 1L else 0L),
+                        downloaded = info?.downloaded ?: 0L,
+                        lastUpdatedMs = System.currentTimeMillis(),
+                        etaMs = null
+                    )
+                }
+            }
+            if (clearMissing) {
+                downloadData.keys.removeAll { it !in seenIds && !currentDownloads.containsKey(it) }
+                downloadProgress.keys.removeAll { it !in seenIds && !currentDownloads.containsKey(it) }
             }
         }
         downloadDataRefreshed.invoke(0)
     }
+
+    private fun initDownloadProgress() = reloadFromPrefs(clearMissing = false)
 
     val currentDownloads: ConcurrentHashMap<Int, Unit> = ConcurrentHashMap()
 
@@ -2556,7 +2564,7 @@ object BookDownloader2 {
         val id = generateId(apiName, author, name)
 
         val load = EpubResponse(
-            url = "",
+            url = data.toString(),
             name = name,
             apiName = apiName,
             downloadLinks = emptyList(),

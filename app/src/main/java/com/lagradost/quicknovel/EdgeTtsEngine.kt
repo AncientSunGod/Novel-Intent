@@ -661,7 +661,10 @@ object EdgeTtsProtocol {
         Regex("^([a-z]{2,}(?:-[A-Z][a-z]{3})?-[A-Z]{2,})-")
 
     private val UNPRONOUNCEABLE_SYMBOLS_REGEX =
-        Regex("[\\u2500-\\u259F\\u25A0-\\u25FF]+")
+        Regex("[\\u2500-\\u259F\\u25A0-\\u25FF\\u200B-\\u200D\\uFEFF\\u00AD]+")
+
+    private val DECORATIVE_REPEAT_REGEX = Regex("[*_~=#|]{2,}|[-]{3,}")
+    private val COLLAPSE_SPACE_REGEX = Regex("\\s+")
 
     enum class SsmlMode {
         CANONICAL_PROSODY,
@@ -677,8 +680,17 @@ object EdgeTtsProtocol {
     }
 
     fun normalizeEdgeSpeechText(text: String): String {
-        val stripped = stripIncompatibleEdgeChars(text)
-        return UNPRONOUNCEABLE_SYMBOLS_REGEX.replace(stripped, " ").trim()
+        var cleaned = stripIncompatibleEdgeChars(text)
+        cleaned = UNPRONOUNCEABLE_SYMBOLS_REGEX.replace(cleaned, "")
+        cleaned = DECORATIVE_REPEAT_REGEX.replace(cleaned, " ")
+        cleaned = cleaned
+            .replace('—', ',')
+            .replace('–', ' ')
+            .replace("’", "'")
+            .replace("‘", "'")
+            .replace("“", "\"")
+            .replace("”", "\"")
+        return COLLAPSE_SPACE_REGEX.replace(cleaned, " ").trim()
     }
 
     fun computeServerSynthSpeed(requestedSpeed: Float, mode: SsmlMode): Float {
@@ -764,7 +776,7 @@ object EdgeTtsProtocol {
         requestedSpeed: Float,
         playbackSpeed: Float,
         basePauseMs: Long = DEFAULT_SENTENCE_GAP_MS,
-        silenceThreshold: Int = 100,
+        silenceThreshold: Int = 35,
         wallClockGapMsOverride: Long? = null,
     ): ShortArray {
         val channels = channelCount.coerceAtLeast(1)
@@ -798,14 +810,24 @@ object EdgeTtsProtocol {
                 }
             }
         }
-        if (firstActiveFrame == -1 || lastActiveFrame < firstActiveFrame) {
-            return ShortArray(0)
+
+        // Preserve quiet spoken utterances rather than collapsing them to empty audio.
+        val resolvedFirstActive = if (firstActiveFrame == -1 || lastActiveFrame < firstActiveFrame) {
+            0
+        } else {
+            firstActiveFrame
+        }
+        val resolvedLastActive = if (firstActiveFrame == -1 || lastActiveFrame < firstActiveFrame) {
+            totalFrames - 1
+        } else {
+            lastActiveFrame
         }
 
-        val leadFrames = ((4.0 * sampleRate) / 1000.0).roundToInt().coerceIn(0, 256)
-        val tailFrames = ((6.0 * sampleRate) / 1000.0).roundToInt().coerceIn(0, 384)
-        val startFrame = (firstActiveFrame - leadFrames).coerceAtLeast(0)
-        val endFrame = (lastActiveFrame + tailFrames).coerceAtMost(totalFrames - 1)
+        // Keep generous 26ms lead and 24ms tail margins so soft consonants (/s/, /f/, /h/) never clip.
+        val leadFrames = ((26.0 * sampleRate) / 1000.0).roundToInt().coerceIn(64, 1536)
+        val tailFrames = ((24.0 * sampleRate) / 1000.0).roundToInt().coerceIn(64, 1536)
+        val startFrame = (resolvedFirstActive - leadFrames).coerceAtLeast(0)
+        val endFrame = (resolvedLastActive + tailFrames).coerceAtMost(totalFrames - 1)
         val activeFrameCount = endFrame - startFrame + 1
         val activeSampleCount = activeFrameCount * channels
 
@@ -821,8 +843,9 @@ object EdgeTtsProtocol {
         val out = ShortArray(activeSampleCount + padSamples)
         System.arraycopy(samples, startFrame * channels, out, 0, activeSampleCount)
 
-        // Smooth fade-in over preserved lead-in margin
-        val actualLead = (firstActiveFrame - startFrame).coerceAtMost(activeFrameCount)
+        // Apply only a gentle 5ms anti-click ramp at the outer margin so phonemes stay at full level.
+        val maxFadeFrames = ((5.0 * sampleRate) / 1000.0).roundToInt().coerceIn(1, 256)
+        val actualLead = (resolvedFirstActive - startFrame).coerceAtMost(minOf(activeFrameCount, maxFadeFrames))
         if (actualLead > 1) {
             val invLead = 1.0f / actualLead.toFloat()
             if (channels == 1) {
@@ -841,8 +864,7 @@ object EdgeTtsProtocol {
             }
         }
 
-        // Smooth fade-out over preserved tail margin
-        val actualTail = (endFrame - lastActiveFrame).coerceAtMost(activeFrameCount)
+        val actualTail = (endFrame - resolvedLastActive).coerceAtMost(minOf(activeFrameCount, maxFadeFrames))
         if (actualTail > 1) {
             val invTail = 1.0f / actualTail.toFloat()
             if (channels == 1) {
