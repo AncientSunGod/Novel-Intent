@@ -296,7 +296,7 @@ function renderHtmlPage() {
           <span class="muted">Chunked browser transfer bypasses proxy size limits to deliver the complete ${apkMeta.sizeLabel} APK.</span>
         </div>
       </div>`
-    : `<div class="notice">Debug APK is not ready yet (if the workspace just restarted, it may still be restoring—wait ~30 seconds and refresh). To build the latest <code>v${getSourceVersionLabel()}</code> APK, run <code>./gradlew :app:assembleDebug</code> in Android Studio or via GitHub Actions.</div>`;
+    : `<div class="notice">No freshly built APK is in this workspace yet (Android Gradle is not installed in the preview container, so previous cached APKs will not contain your new edits). Push your updated code to GitHub to run the Android build workflow and download the latest <code>NovelIntent-debug-apk</code> artifact, or run <code>./gradlew :app:assembleDebug</code> locally in Android Studio for <code>v${getSourceVersionLabel()}</code>.</div>`;
 
   const updatedRow = apkMeta
     ? `<div class="meta-item"><span class="meta-label">Built</span><span class="meta-value">${apkMeta.updatedHuman}</span></div>`
