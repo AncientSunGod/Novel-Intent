@@ -12,6 +12,7 @@ import com.lagradost.quicknovel.DOWNLOAD_SETTINGS
 import com.lagradost.quicknovel.DataStore
 import com.lagradost.quicknovel.DataStore.getKey
 import com.lagradost.quicknovel.DataStore.mapper
+import com.lagradost.quicknovel.DataStore.setKey
 import com.lagradost.quicknovel.EPUB_BITSET_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION
 import com.lagradost.quicknovel.EPUB_CURRENT_POSITION_CHAPTER
