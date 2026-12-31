@@ -176,7 +176,9 @@ class EdgeTtsTest {
         assertEquals("en-GB", EdgeTtsProtocol.inferLocaleFromVoice("en-GB-HollieNeural"))
         assertEquals("fr-FR", EdgeTtsProtocol.inferLocaleFromVoice("fr-FR-HenriNeural"))
         assertEquals("en-US", EdgeTtsProtocol.inferLocaleFromVoice("unknown"))
-        assertEquals("Outer God  .", EdgeTtsProtocol.normalizeEdgeSpeechText("Outer God ■■■■■."))
+        assertEquals("Outer God .", EdgeTtsProtocol.normalizeEdgeSpeechText("Outer God ■■■■■."))
+        assertEquals("System alert", EdgeTtsProtocol.normalizeEdgeSpeechText("Sy\u200Bst\uFEFFem\u00AD alert"))
+        assertEquals("foo bar", EdgeTtsProtocol.normalizeEdgeSpeechText("foo■■■bar"))
     }
 
     @Test
@@ -270,11 +272,12 @@ class EdgeTtsTest {
             basePauseMs = 120L,
         )
 
-        // 400ms trailing + 150ms leading should be stripped down cleanly; 2.5x wall-clock duration is much shorter
+        // 400ms trailing + 150ms leading silence should be stripped down to ~26ms lead + ~24ms tail margins
+        // so soft consonants stay unclipped while speed-synced wall-clock duration remains shorter at 2.5x.
         val wallMs1x = (out1x.size.toDouble() / sampleRate.toDouble()) * 1000.0
         val wallMs25x = (out25x.size.toDouble() / sampleRate.toDouble()) * 1000.0 / 1.25
-        assertTrue(wallMs1x in 215.0..245.0)
-        assertTrue(wallMs25x in 130.0..155.0)
+        assertTrue(wallMs1x in 255.0..285.0)
+        assertTrue(wallMs25x in 155.0..185.0)
         assertTrue(out1x.takeLast(1200).all { it == 0.toShort() })
         assertTrue(out25x.takeLast(1000).all { it == 0.toShort() })
     }

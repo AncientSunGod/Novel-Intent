@@ -660,8 +660,11 @@ object EdgeTtsProtocol {
     private val VOICE_LOCALE_REGEX =
         Regex("^([a-z]{2,}(?:-[A-Z][a-z]{3})?-[A-Z]{2,})-")
 
+    private val ZERO_WIDTH_WATERMARK_REGEX =
+        Regex("[\\u200B-\\u200D\\uFEFF\\u00AD]+")
+
     private val UNPRONOUNCEABLE_SYMBOLS_REGEX =
-        Regex("[\\u2500-\\u259F\\u25A0-\\u25FF\\u200B-\\u200D\\uFEFF\\u00AD]+")
+        Regex("[\\u2500-\\u259F\\u25A0-\\u25FF]+")
 
     private val DECORATIVE_REPEAT_REGEX = Regex("[*_~=#|]{2,}|[-]{3,}")
     private val COLLAPSE_SPACE_REGEX = Regex("\\s+")
@@ -681,7 +684,8 @@ object EdgeTtsProtocol {
 
     fun normalizeEdgeSpeechText(text: String): String {
         var cleaned = stripIncompatibleEdgeChars(text)
-        cleaned = UNPRONOUNCEABLE_SYMBOLS_REGEX.replace(cleaned, "")
+        cleaned = ZERO_WIDTH_WATERMARK_REGEX.replace(cleaned, "")
+        cleaned = UNPRONOUNCEABLE_SYMBOLS_REGEX.replace(cleaned, " ")
         cleaned = DECORATIVE_REPEAT_REGEX.replace(cleaned, " ")
         cleaned = cleaned
             .replace('—', ',')

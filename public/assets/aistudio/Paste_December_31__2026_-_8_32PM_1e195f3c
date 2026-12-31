@@ -1,0 +1,284 @@
+Run ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:koverXmlReportDebug :app:koverHtmlReportDebug :app:assembleDebug
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+WARNING: The option setting 'android.usesSdkInManifest.disallowed=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.sdk.defaultTargetSdkToCompileSdkIfUnset=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.enableAppCompileTimeRClass=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.r8.optimizedResourceShrinking=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.defaults.buildfeatures.resvalues=true' is deprecated.
+The current default is 'false'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.enableJetifier=true' is deprecated.
+The current default is 'false'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+WARNING: The property android.dependency.excludeLibraryComponentsFromConstraints improves project import performance for very large projects. It should be enabled to improve performance.
+To suppress this warning, add android.generateSyncIssueWhenLibraryConstraintsAreEnabled=false to gradle.properties
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':app' is no longer required for Kotlin support since AGP 9.0.
+Solution: Remove both `android.builtInKotlin=true` and `android.newDsl=false` from `gradle.properties`, then migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugResValues
+> Task :app:dataBindingMergeDependencyArtifactsDebug
+> Task :app:generateDebugResources
+
+> Task :app:mergeDebugResources
+/home/runner/work/Novel-Intent/Novel-Intent/app/src/main/res/values/strings.xml:20:4: Multiple substitutions specified in non-positional format of string resource string/new_update_found_format. Did you mean to add the formatted="false" attribute?
+
+> Task :app:packageDebugResources
+> Task :app:processDebugNavigationResources
+
+> Task :app:mergeDebugResources
+/home/runner/work/Novel-Intent/Novel-Intent/app/src/main/res/values-tr/strings.xml:16:4: Multiple substitutions specified in non-positional format of string resource string/new_update_found_format. Did you mean to add the formatted="false" attribute?
+/home/runner/work/Novel-Intent/Novel-Intent/app/src/main/res/values-ru-rRU/strings.xml:208:4: Multiple substitutions specified in non-positional format of string resource string/new_update_found_format. Did you mean to add the formatted="false" attribute?
+/home/runner/work/Novel-Intent/Novel-Intent/app/src/main/res/values-es/strings.xml:14:4: Multiple substitutions specified in non-positional format of string resource string/new_update_found_format. Did you mean to add the formatted="false" attribute?
+
+> Task :app:generateDebugBuildConfig
+> Task :app:mapDebugSourceSetPaths
+> Task :app:checkDebugAarMetadata
+> Task :app:parseDebugLocalResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:compileDebugNavigationResources
+> Task :app:dataBindingGenBaseClassesDebug
+> Task :app:extractDeepLinksDebug
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:koverFindJar
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:generateDebugAndroidTestResValues
+> Task :app:extractProguardFiles
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :app:checkDebugDuplicateClasses
+> Task :app:desugarDebugFileDependencies
+> Task :app:processDebugResources
+> Task :app:mergeDebugJniLibFolders
+> Task :app:mergeLibDexDebug
+> Task :app:mergeDebugNativeLibs
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libtranslate_jni.so. Run with --info option to learn more.
+
+> Task :app:kaptGenerateStubsDebugKotlin
+w: ATTENTION!
+This build uses unsafe internal compiler arguments:
+
+-XXLanguage:+PropertyParamAnnotationDefaultTargetMode
+
+This mode is not recommended for production use,
+as no stability/compatibility guarantees are given on
+compiler or generated code. Use it at your own risk!
+
+
+> Task :app:kaptDebugKotlin SKIPPED
+> Task :app:mergeExtDexDebug
+> Task :app:compileDebugKotlin
+w: ATTENTION!
+This build uses unsafe internal compiler arguments:
+
+-XXLanguage:+PropertyParamAnnotationDefaultTargetMode
+
+This mode is not recommended for production use,
+as no stability/compatibility guarantees are given on
+compiler or generated code. Use it at your own risk!
+
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/BookDownloader2.kt:2018:18 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/BookDownloader2.kt:2063:18 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/CommonActivity.kt:88:19 'var view: View?' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/CommonActivity.kt:109:26 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/CommonActivity.kt:189:25 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/EdgeTtsEngine.kt:1191:49 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/MainAPI.kt:307:42 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/MainAPI.kt:309:18 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/MainActivity.kt:187:27 'fun loadPopup(resultCached: ResultCached): Unit' is deprecated. outdated.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/MainActivity.kt:878:33 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReadActivity2.kt:2337:75 'field scaledDensity: Float' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReadActivity2.kt:2865:36 'fun onBackPressed(): Unit' is deprecated. This method has been deprecated in favor of using the
+      {@link OnBackPressedDispatcher} via {@link #getOnBackPressedDispatcher()}.
+      The OnBackPressedDispatcher controls how back button events are dispatched
+      to one or more {@link OnBackPressedCallback} objects.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReadActivity2.kt:3825:45 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReadActivity2.kt:4935:18 Unnecessary safe call on a non-null receiver of type 'AlertDialog'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReadActivityViewModel.kt:288:49 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReadActivityViewModel.kt:1787:40 'static fun decode(p0: String!): String!' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReaderProgressEngine.kt:44:57 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SentenceResumePoint'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ReaderProgressEngine.kt:52:27 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/TTSHelper.kt:931:21 Unnecessary non-null assertion (!!) on a non-null receiver of type 'AudioTrack'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/TTSNotifications.kt:84:46 'fun <T : Parcelable!> getParcelableExtra(p0: String!): T?' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/TTSNotifications.kt:332:13 'when' is exhaustive so 'else' is redundant here.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/compose/KototoroBottomNav.kt:418:59 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/compose/KototoroBottomNav.kt:852:59 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/compose/KototoroBottomNav.kt:988:62 Unnecessary safe call on a non-null receiver of type 'LiquidGlassLensRuntimeEffect'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/compose/KototoroBottomNav.kt:1016:63 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/compose/KototoroBottomNav.kt:1250:51 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/extensions/ExtensionJsRuntime.kt:754:49 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SharedPreferences'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/extensions/ExtensionJsRuntime.kt:3112:44 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Int'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/extensions/ExtensionJsRuntime.kt:3540:58 Elvis operator (?:) always returns the left operand of non-nullable type 'Element'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/network/CloudflareVerificationActivity.kt:303:22 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/network/WebViewResolver.kt:310:38 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/network/WebViewResolver.kt:670:30 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/ChrysanthemumGardenProvider.kt:93:49 Unnecessary safe call on a non-null receiver of type 'Elements'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/ComrademaoProvider.kt:21:56 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/ComrademaoProvider.kt:77:56 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/DevilNovelsProvider.kt:89:45 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/HiraethTranslationProvider.kt:41:43 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/HiraethTranslationProvider.kt:77:34 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/HiraethTranslationProvider.kt:78:39 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/HiraethTranslationProvider.kt:100:43 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/HiraethTranslationProvider.kt:110:43 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/NovelArrowProvider.kt:496:13 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/NovelLightProvider.kt:54:39 Unnecessary safe call on a non-null receiver of type 'Element'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/NovelLightProvider.kt:126:77 Unnecessary safe call on a non-null receiver of type 'Elements'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/NovelLightProvider.kt:146:45 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/NovelLightProvider.kt:188:39 Unnecessary safe call on a non-null receiver of type 'Element'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/NovelsOnlineProvider.kt:139:13 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/PawReadProver.kt:85:46 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/RanobesProvider.kt:73:71 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/RanobesProvider.kt:125:34 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/ReadLightNovelProvider.kt:178:29 Unnecessary safe call on a non-null receiver of type 'Element'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/ReadNovelFullProvider.kt:114:22 Unnecessary safe call on a non-null receiver of type 'Element'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/ReadhiveProvider.kt:69:28 Unnecessary safe call on a non-null receiver of type 'Element'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/SonicMTLProvider.kt:140:13 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/WattpadProvider.kt:174:49 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/WeTriedTlsProvider.kt:437:18 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/WtrLabProvider.kt:563:67 Unnecessary safe call on a non-null receiver of type 'WtrLabProvider.RelatedInnerData'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/WtrLabProvider.kt:564:49 Unnecessary safe call on a non-null receiver of type 'WtrLabProvider.RelatedInnerData'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/providers/WtrLabProvider.kt:810:49 Unnecessary safe call on a non-null receiver of type 'String'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ui/common/ImmutableState.kt:563:35 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ui/common/SearchViews.kt:945:22 Unnecessary safe call on a non-null receiver of type 'Int'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ui/download/CategoryPackHelper.kt:259:37 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ui/download/CategoryPackHelper.kt:267:36 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ui/result/ResultFragment2.kt:53:39 No cast needed.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ui/result/ResultFragment2.kt:70:21 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/ui/result/ResultViewModel2.kt:633:41 Elvis operator (?:) always returns the left operand of non-nullable type 'Throwable'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/AppUtils.kt:45:81 'fun getRunningServices(p0: Int): (Mutable)List<ActivityManager.RunningServiceInfo!>!' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/ProviderMigrationHelper.kt:387:33 'var rating: Int?' is deprecated. Use score instead.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/ProviderMigrationHelper.kt:476:33 Condition is always 'true'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/TelegramBackupHelper.kt:97:41 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/TelegramBackupHelper.kt:152:41 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/UIHelper.kt:663:5 Expected performance impact from inlining is insignificant. Inlining works best for functions with parameters of function types.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/UIHelper.kt:698:5 Expected performance impact from inlining is insignificant. Inlining works best for functions with parameters of function types.
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/main/java/com/lagradost/quicknovel/util/UIHelper.kt:742:5 Expected performance impact from inlining is insignificant. Inlining works best for functions with parameters of function types.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:generateDebugLintReportModel
+> Task :app:generateDebugAndroidTestLintModel
+> Task :app:generateDebugUnitTestLintModel
+
+> Task :app:kaptGenerateStubsDebugUnitTestKotlin
+w: ATTENTION!
+This build uses unsafe internal compiler arguments:
+
+-XXLanguage:+PropertyParamAnnotationDefaultTargetMode
+
+This mode is not recommended for production use,
+as no stability/compatibility guarantees are given on
+compiler or generated code. Use it at your own risk!
+
+
+> Task :app:kaptDebugUnitTestKotlin SKIPPED
+
+> Task :app:compileDebugUnitTestKotlin
+w: ATTENTION!
+This build uses unsafe internal compiler arguments:
+
+-XXLanguage:+PropertyParamAnnotationDefaultTargetMode
+
+This mode is not recommended for production use,
+as no stability/compatibility guarantees are given on
+compiler or generated code. Use it at your own risk!
+
+w: file:///home/runner/work/Novel-Intent/Novel-Intent/app/src/test/java/com/lagradost/quicknovel/extensions/ExtensionMainAPITest.kt:57:37 'var rating: Int?' is deprecated. Use score instead.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+
+EdgeTtsTest > inferLocaleAndNormalizeEdgeSpeechText FAILED
+    org.junit.ComparisonFailure: expected:<Outer God [ ].> but was:<Outer God [].>
+        at app//org.junit.Assert.assertEquals(Assert.java:117)
+        at app//org.junit.Assert.assertEquals(Assert.java:146)
+        at app//com.lagradost.quicknovel.EdgeTtsTest.inferLocaleAndNormalizeEdgeSpeechText(EdgeTtsTest.kt:179)
+
+EdgeTtsTest > trimAndPadPcm_stripsEdgeSilenceAndAppendsSpeedSyncedTail FAILED
+    java.lang.AssertionError
+        at org.junit.Assert.fail(Assert.java:87)
+        at org.junit.Assert.assertTrue(Assert.java:42)
+        at org.junit.Assert.assertTrue(Assert.java:53)
+        at com.lagradost.quicknovel.EdgeTtsTest.trimAndPadPcm_stripsEdgeSilenceAndAppendsSpeedSyncedTail(EdgeTtsTest.kt:276)
+
+> Task :app:lintAnalyzeDebugAndroidTest
+> Task :app:lintAnalyzeDebug
+> Task :app:lintAnalyzeDebugUnitTest
+
+
+298 tests completed, 2 failed
+> Task :app:testDebugUnitTest FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798728757438.json
+
+
+FAILURE: Build failed with an exception.
+[Incubating] Problems report is available at: file:///home/runner/work/Novel-Intent/Novel-Intent/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+51 actionable tasks: 51 executed
+
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/Novel-Intent/Novel-Intent/app/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 4m 44s
+Error: Process completed with exit code 1.
+1s
+0s
+0s
+0s
+6s
+0s
+1s
