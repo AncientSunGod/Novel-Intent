@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -42,8 +43,9 @@ fun Modifier.animatedOutline(width: Dp = 2.dp, defaultPalette: List<Color>): Mod
         label = "scale"
     )
     return drawWithCache {
+        val centerOffset = Offset(size.width * 0.5f, size.height * 0.5f)
         val shader = SweepGradientShader(
-            center = center,
+            center = centerOffset,
             colors = defaultPalette
         )
         val matrix = Matrix()
@@ -55,7 +57,7 @@ fun Modifier.animatedOutline(width: Dp = 2.dp, defaultPalette: List<Color>): Mod
         onDrawWithContent {
             drawContent()
             matrix.reset()
-            matrix.postRotate(rotation.value, center.x, center.y)
+            matrix.postRotate(rotation.value, centerOffset.x, centerOffset.y)
             shader.setLocalMatrix(matrix)
             drawOutline(
                 outline = outline,
