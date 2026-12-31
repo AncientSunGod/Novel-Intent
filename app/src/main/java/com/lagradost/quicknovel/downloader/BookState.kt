@@ -204,14 +204,16 @@ object BookState {
             copy(
                 timeOfChapterDownloaded = timeOfChapterDownloaded,
                 timeOfCached = creationTime,
-                downloadState = downloadState?.copy(
-                    error = null,
-                    chapterProgress = null,
-                    estimateDownloadTime = null,
-                    pendingChapters = BitSet(),
-                    downloadStatus = BookDownloadStatus.Done,
-                    savedDownloadedCount = if (downloadedChapters.isEmpty) savedDownloadedCount else 0,
-                )
+                downloadState = downloadState?.let { ds ->
+                    ds.copy(
+                        error = null,
+                        chapterProgress = null,
+                        estimateDownloadTime = null,
+                        pendingChapters = BitSet(),
+                        downloadStatus = BookDownloadStatus.Done,
+                        savedDownloadedCount = if (ds.downloadedChapters.isEmpty) ds.savedDownloadedCount else 0,
+                    )
+                }
             )
         }
 
